@@ -130,7 +130,8 @@ describe('evaluateQuality', () => {
   it('framing gives the direction from the user point of view and detects camera roll', () => {
     // camera shifted toward the person's left: the person appears on the image left and must move to their left
     const offLeft = evaluateQuality(buildInput({ camera: { lateralOffsetM: 0.9 } }));
-    expect(check(offLeft, 'framing').status).toBe('fail');
+    // off-centre is advice (warn) unless the body is near the frame edge
+    expect(check(offLeft, 'framing').status).toBe('warn');
     expect(check(offLeft, 'framing').fix).toBe('Move a little to your left.');
     const offRight = evaluateQuality(buildInput({ camera: { lateralOffsetM: -0.9 } }));
     expect(check(offRight, 'framing').fix).toBe('Move a little to your right.');
@@ -140,6 +141,7 @@ describe('evaluateQuality', () => {
     expect(check(evaluateQuality(mirrored), 'framing').fix).toBe('Move a little to your left.');
     const rolled = evaluateQuality(buildInput({ camera: { rollDeg: 12 } }));
     expect(check(rolled, 'framing').message).toBe('The camera is tilted');
+    expect(check(rolled, 'framing').status).toBe('warn');
   });
 
   it('lighting fails in the dark and with strong backlight, and tolerates missing optional fields', () => {
@@ -158,11 +160,11 @@ describe('evaluateQuality', () => {
     expect(none.allRequiredPass).toBe(false);
   });
 
-  it('camera_motion fails with a moving background', () => {
+  it('camera_motion warns (does not block) with a moving background', () => {
     const r = evaluateQuality(buildInput({ stats: goodStats().map((s) => ({ ...s, backgroundMotion: 25 })) }));
-    expect(check(r, 'camera_motion').status).toBe('fail');
+    expect(check(r, 'camera_motion').status).toBe('warn');
     expect(check(r, 'camera_motion').fix).toBe('Rest the camera on a stable surface.');
-    expect(r.primaryIssue?.id).toBe('camera_motion');
+    expect(r.allRequiredPass).toBe(true);
   });
 
   it('occlusion fails when the legs have low visibility', () => {
@@ -179,7 +181,8 @@ describe('evaluateQuality', () => {
   it('stability is only checked when the user should stand still', () => {
     const moving = (t: number) => sampleClip('squat', 0.2 + t);
     const still = evaluateQuality(buildInput({ pose: moving, expectStill: true }));
-    expect(check(still, 'stability').status).toBe('fail');
+    // movement during setup is advice only, so it never delays the start
+    expect(check(still, 'stability').status).toBe('warn');
     expect(check(still, 'stability').fix).toBe('Hold still for a moment.');
     const notExpected = evaluateQuality(buildInput({ pose: moving, expectStill: false }));
     expect(check(notExpected, 'stability')).toMatchObject({ status: 'pass', message: 'Not checked while moving' });
@@ -205,25 +208,31 @@ describe('QualityGate', () => {
   const pass = { checks: [], allRequiredPass: true, detectedView: 'frontal' } as QualityReport;
   const fail = { ...pass, allRequiredPass: false };
 
-  it('opens after holdMs of continuous passing, then counts down', () => {
+  it('opens after a short hold (700 ms default) of passing, then counts down', () => {
     const g = new QualityGate();
     expect(g.update(pass, 0)).toEqual({ open: false, passingForMs: 0, countdownMs: null });
-    expect(g.update(pass, 1000).open).toBe(false);
-    const opened = g.update(pass, 1500);
-    expect(opened).toEqual({ open: true, passingForMs: 1500, countdownMs: 3000 });
-    expect(g.update(pass, 3000).countdownMs).toBe(1500);
+    expect(g.update(pass, 500).open).toBe(false);
+    const opened = g.update(pass, 700);
+    expect(opened).toEqual({ open: true, passingForMs: 700, countdownMs: 3000 });
+    expect(g.update(pass, 2200).countdownMs).toBe(1500);
     expect(g.update(pass, 9000).countdownMs).toBe(0);
   });
 
-  it('any required failure resets the hold and the countdown', () => {
-    const g = new QualityGate(1500, 3000);
+  it('ignores brief blips but resets after a sustained failure', () => {
+    const g = new QualityGate(1500, 3000, 400);
     g.update(pass, 0);
     g.update(pass, 2000);
-    expect(g.update(fail, 2100)).toEqual({ open: false, passingForMs: 0, countdownMs: null });
-    expect(g.update(pass, 2200).passingForMs).toBe(0);
-    expect(g.update(pass, 3600).open).toBe(false);
-    expect(g.update(pass, 3700).open).toBe(true);
+    // a 200 ms blip does not reset the hold or close the countdown
+    expect(g.update(fail, 2100).open).toBe(true);
+    expect(g.update(fail, 2300).open).toBe(true);
+    expect(g.update(pass, 2400).passingForMs).toBe(2400);
+    // a failure lasting >= 400 ms resets everything
+    g.update(fail, 2500);
+    expect(g.update(fail, 2900)).toEqual({ open: false, passingForMs: 0, countdownMs: null });
+    expect(g.update(pass, 3000).passingForMs).toBe(0);
+    expect(g.update(pass, 4400).open).toBe(false);
+    expect(g.update(pass, 4500).open).toBe(true);
     g.reset();
-    expect(g.update(pass, 3800).open).toBe(false);
+    expect(g.update(pass, 4600).open).toBe(false);
   });
 });

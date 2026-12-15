@@ -18,7 +18,7 @@ import {
   type VideoGeometry,
 } from '@moveguard/core';
 
-export const QUALITY_WINDOW_MS = 1500;
+export const QUALITY_WINDOW_MS = 1000;
 /** On slow devices (< ~7 fps) keep at least this many frames so the gate (which needs 10) can still evaluate... */
 export const QUALITY_MIN_FRAMES = 12;
 /** ...but never let the window grow beyond this. */
@@ -43,7 +43,7 @@ export interface PipelineFrameResult {
 export class LivePipeline {
   private smoother = new PoseSmoother();
   private monitor: TrackingMonitor;
-  private gate = new QualityGate(1500, 3000);
+  private gate = new QualityGate(700, 3000, 400);
   private window: SmoothedFrame[] = [];
   private stats: FrameStats[] = [];
   private lastEvalAt = -Infinity;

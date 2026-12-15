@@ -298,7 +298,9 @@ function checkFraming(w: WindowInfo, protocolView: CameraView): QualityCheckResu
   const C = COPY.framing;
   if (w.midHipX < Q.midHipXMin || w.midHipX > Q.midHipXMax) {
     const dir: 1 | -1 = w.midHipX < Q.midHipXMin ? 1 : -1;
-    return result('framing', 'fail', true, C.offCentre, { fix: `${moveToward(dir, view, w.facing)}.`, value: w.midHipX });
+    // Off-centre only blocks when the body is close to the edge; full-body visibility is checked separately.
+    const far = w.midHipX < 0.15 || w.midHipX > 0.85;
+    return result('framing', far ? 'fail' : 'warn', true, C.offCentre, { fix: `${moveToward(dir, view, w.facing)}.`, value: w.midHipX });
   }
   if (w.detectedView === 'frontal') {
     const rolls: number[] = [];
@@ -309,7 +311,7 @@ function checkFraming(w: WindowInfo, protocolView: CameraView): QualityCheckResu
       if (parts.length) rolls.push(parts.reduce((s, v) => s + v, 0) / parts.length);
     }
     const roll = rolls.length ? Math.abs(median(rolls)) : 0;
-    if (roll > Q.maxRollDeg) return result('framing', 'fail', true, C.tilted, { fix: C.tiltedFix, value: w.midHipX });
+    if (roll > Q.maxRollDeg) return result('framing', 'warn', true, C.tilted, { fix: C.tiltedFix, value: w.midHipX });
   }
   return result('framing', 'pass', true, C.pass, { value: w.midHipX });
 }
@@ -356,7 +358,7 @@ function checkOcclusion(w: WindowInfo, protocolView: CameraView): QualityCheckRe
 
 function checkStability(w: WindowInfo, expectStill: boolean, protocolView: CameraView = 'frontal'): QualityCheckResult {
   const C = COPY.stability;
-  if (!expectStill) return result('stability', 'pass', true, C.notChecked);
+  if (!expectStill || protocolView === 'sagittal') return result('stability', 'pass', true, C.notChecked);
   if (!w.tl) return pending('stability');
   const idx = setsFor(w, protocolView).stability;
   let sq = 0, cnt = 0;
@@ -374,7 +376,7 @@ function checkStability(w: WindowInfo, expectStill: boolean, protocolView: Camer
   const rms = Math.sqrt(sq / cnt) / w.tl;
   return rms < Q.stabilityRmsTL
     ? result('stability', 'pass', true, C.pass, { value: rms })
-    : result('stability', 'fail', true, C.fail, { fix: C.fix, value: rms });
+    : result('stability', 'warn', true, C.fail, { fix: C.fix, value: rms });
 }
 
 function checkCameraMotion(stats: readonly FrameStats[]): QualityCheckResult {
@@ -386,7 +388,7 @@ function checkCameraMotion(stats: readonly FrameStats[]): QualityCheckResult {
   const v = median(m);
   return v < Q.backgroundMotionMax
     ? result('camera_motion', 'pass', true, C.pass, { value: v })
-    : result('camera_motion', 'fail', true, C.fail, { fix: C.fix, value: v });
+    : result('camera_motion', 'warn', true, C.fail, { fix: C.fix, value: v });
 }
 
 /** Evaluate every check for the current window. Never throws on empty input (returns 'pending'). */
@@ -442,13 +444,27 @@ export interface GateState {
 /** Stateful helper implementing "pass continuously for 1.5 s, then a 3 s hold-steady countdown". */
 export class QualityGate {
   private passingSince: number | null = null;
+  private failSince: number | null = null;
 
-  constructor(public holdMs = 1500, public countdownMs = 3000) {}
+  /**
+   * holdMs: continuous passing before the countdown (short, so capture starts quickly once the person is in place).
+   * graceMs: a failure shorter than this (one noisy frame, a hand passing the lens) is ignored instead of resetting.
+   */
+  constructor(public holdMs = 700, public countdownMs = 3000, public graceMs = 400) {}
 
   update(report: QualityReport, nowMs: number): GateState {
-    if (!report.allRequiredPass || !Number.isFinite(nowMs)) {
-      this.passingSince = null;
-      return { open: false, passingForMs: 0, countdownMs: null };
+    if (!Number.isFinite(nowMs)) return { open: false, passingForMs: 0, countdownMs: null };
+    if (!report.allRequiredPass) {
+      if (this.passingSince === null) return { open: false, passingForMs: 0, countdownMs: null };
+      if (this.failSince === null) this.failSince = nowMs;
+      if (nowMs - this.failSince >= this.graceMs) {
+        this.passingSince = null;
+        this.failSince = null;
+        return { open: false, passingForMs: 0, countdownMs: null };
+      }
+      // brief blip: keep the gate state as if still passing
+    } else {
+      this.failSince = null;
     }
     if (this.passingSince === null || nowMs < this.passingSince) this.passingSince = nowMs;
     const passingForMs = nowMs - this.passingSince;
@@ -459,5 +475,6 @@ export class QualityGate {
 
   reset(): void {
     this.passingSince = null;
+    this.failSince = null;
   }
 }

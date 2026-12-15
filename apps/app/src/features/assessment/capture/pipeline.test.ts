@@ -59,8 +59,9 @@ describe('live pipeline on synthetic frames', () => {
     );
     expect(pipeline.latestQuality?.allRequiredPass).toBe(true);
     expect(gateOpenAt).not.toBeNull();
-    // ≥ 10 frames and 1.5 s of continuous passing are needed first
-    expect(gateOpenAt!).toBeGreaterThanOrEqual(1500);
+    // ≥ 10 frames must be collected first
+    // opens quickly: the 1 s quality window fills, then a 700 ms hold
+    expect(gateOpenAt!).toBeGreaterThanOrEqual(700);
     expect(gateOpenAt!).toBeLessThan(leadEnd);
     expect(recorder.completedReps).toBeGreaterThanOrEqual(7);
     expect(recorder.completedReps).toBeLessThanOrEqual(8);

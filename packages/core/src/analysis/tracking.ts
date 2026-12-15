@@ -83,8 +83,23 @@ export function computeTrackingSummary(
   const good: boolean[] = new Array(n);
   let goodCount = 0;
   let visSum = 0, visCount = 0, llSum = 0, llCount = 0;
+  // Side-on (sagittal) the far limbs are hidden behind the body: judge tracking on the side facing the camera.
+  let required: readonly number[] = REQUIRED_FOR_ANALYSIS;
+  let lowerLimb: readonly number[] = LOWER_LIMB;
+  if (requiredView === 'sagittal') {
+    const left = [11, 23, 25, 27, 29, 31], right = [12, 24, 26, 28, 30, 32];
+    let ls = 0, rs = 0;
+    for (const f of frames) {
+      const l = f.landmarks;
+      if (!l) continue;
+      for (const j of left) ls += Number.isFinite(l[j]?.visibility) ? l[j]!.visibility : 0;
+      for (const j of right) rs += Number.isFinite(l[j]?.visibility) ? l[j]!.visibility : 0;
+    }
+    required = ls >= rs ? left : right;
+    lowerLimb = required.slice(1);
+  }
   for (let i = 0; i < n; i++) {
-    good[i] = REQUIRED_FOR_ANALYSIS.every((j) => prep.mask[i * N + j] === 1);
+    good[i] = required.every((j) => prep.mask[i * N + j] === 1);
     if (good[i]) goodCount++;
     const lms = frames[i]!.landmarks;
     if (!lms) continue;
@@ -94,7 +109,7 @@ export function computeTrackingSummary(
       visSum += v;
       visCount++;
     }
-    for (const j of LOWER_LIMB) {
+    for (const j of lowerLimb) {
       const v = lms[j]?.visibility;
       if (v === undefined || !Number.isFinite(v)) continue;
       llSum += v;

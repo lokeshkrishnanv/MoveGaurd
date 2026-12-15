@@ -226,14 +226,14 @@
     "durationMs": 11265.792,
     "validFrameRatio": 1,
     "meanVisibility": 0.832103,
-    "lowerLimbVisibility": 0.854636,
+    "lowerLimbVisibility": 0.973112,
     "longestGapMs": 0,
     "jitter": 0.035207,
     "detectedView": "sagittal",
     "viewScore": 1,
     "validReps": 31,
     "requiredReps": 16,
-    "confidence": 0.871647,
+    "confidence": 0.9,
     "confidenceLevel": "high"
   },
   "risk": {

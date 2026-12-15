@@ -55,7 +55,7 @@ export class LivePipeline {
     private readonly protocol: { type: AssessmentType; view: CameraView },
     private video: VideoGeometry,
   ) {
-    this.monitor = new TrackingMonitor({ video });
+    this.monitor = new TrackingMonitor({ video, view: this.protocol.view });
   }
 
   get geometry(): VideoGeometry {
@@ -69,7 +69,7 @@ export class LivePipeline {
   /** New camera (or orientation): restart every filter and window. */
   setVideo(video: VideoGeometry): void {
     this.video = video;
-    this.monitor = new TrackingMonitor({ video });
+    this.monitor = new TrackingMonitor({ video, view: this.protocol.view });
     this.reset();
   }
 

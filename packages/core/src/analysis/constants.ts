@@ -46,7 +46,8 @@ export const CONFIDENCE_MEDIUM = 0.6;
 // §5 view detection
 export const VIEW_WINDOW_MS = 1500;
 export const VIEW_FRONTAL_SWR = 0.5;
-export const VIEW_SAGITTAL_SWR = 0.25;
+/** Real side views often project the shoulders slightly apart; 0.4 matches the live quality gate. */
+export const VIEW_SAGITTAL_SWR = 0.4;
 
 // §6 squat / single-leg segmentation
 export const SQUAT_BASELINE_PERCENTILE = 10;

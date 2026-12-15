@@ -27,6 +27,8 @@ export interface TrackingMonitorOptions {
   torsoLengthPx?: number;
   /** ms without all required landmarks before status becomes 'lost' (default 500) */
   lostAfterMs?: number;
+  /** protocol camera view; side-on ('sagittal') the far limbs are hidden, so the side facing the camera is required */
+  view?: 'frontal' | 'sagittal';
 }
 
 export type TrackingFailure = 'glitch' | 'visibility_collapse';
@@ -135,6 +137,15 @@ export class TrackingMonitor {
 
     const { width, height } = this.options.video;
     const usable = lms.map((l) => isUsableLandmark(l));
+    // Required set: both sides when facing the camera; the near-side chain when side-on.
+    let REQ: readonly number[] = REQUIRED_FOR_ANALYSIS;
+    let LL: readonly number[] = LOWER_LIMB;
+    if (this.options.view === 'sagittal') {
+      const left = [11, 23, 25, 27, 29, 31], right = [12, 24, 26, 28, 30, 32];
+      const sum = (idx: number[]) => idx.reduce((a, j) => a + visOf(lms[j]), 0);
+      REQ = sum(left) >= sum(right) ? left : right;
+      LL = REQ.slice(1);
+    }
     const frameTL = frameTorsoLengthPx(lms, this.options.video);
     const tl = this.currentTL(frameTL);
     const prev = this.prev && t - this.prev.t <= TRACKING_GLITCH_MAX_DT_MS && t > this.prev.t ? this.prev : null;
@@ -152,7 +163,7 @@ export class TrackingMonitor {
 
     const glitchLandmarks: number[] = [];
     if (tl) {
-      for (const j of REQUIRED_FOR_ANALYSIS) {
+      for (const j of REQ) {
         const ref = this.refs[j];
         if (!usable[j] || !ref) continue;
         const dt = t - ref.t;
@@ -182,18 +193,18 @@ export class TrackingMonitor {
     let collapse = false;
     if (prev) {
       let dropped = 0, prevSum = 0, curSum = 0;
-      for (const j of REQUIRED_FOR_ANALYSIS) {
+      for (const j of REQ) {
         const pv = visOf(prev.lms[j]);
         const cv = visOf(lms[j]);
         prevSum += pv;
         curSum += cv;
         if (pv >= TRACKING_USABLE_VISIBILITY && cv < TRACKING_USABLE_VISIBILITY) dropped++;
       }
-      const n = REQUIRED_FOR_ANALYSIS.length;
+      const n = REQ.length;
       collapse = dropped >= 3 || (prevSum / n - curSum / n >= 0.3 && curSum / n < TRACKING_USABLE_VISIBILITY);
     }
 
-    const requiredUsable = REQUIRED_FOR_ANALYSIS.every((j) => usable[j] && !glitchSet.has(j));
+    const requiredUsable = REQ.every((j) => usable[j] && !glitchSet.has(j));
     if (requiredUsable) {
       this.lastGoodT = t;
       if (frameTL && !glitchSet.has(11) && !glitchSet.has(12) && !glitchSet.has(23) && !glitchSet.has(24)) {
@@ -211,10 +222,10 @@ export class TrackingMonitor {
     }
 
     const meanVis = (idx: readonly number[]) => idx.reduce((s, j) => s + visOf(lms[j]), 0) / idx.length;
-    const confidence = meanVis(REQUIRED_FOR_ANALYSIS);
-    const lowerLimbConfidence = meanVis(LOWER_LIMB);
+    const confidence = meanVis(REQ);
+    const lowerLimbConfidence = meanVis(LL);
     const msSinceGood = t - (this.lastGoodT ?? this.startT);
-    const heldLower = heldLandmarks.some((j) => LOWER_LIMB.includes(j));
+    const heldLower = heldLandmarks.some((j) => LL.includes(j));
     const failure: TrackingFailure | null = glitchLandmarks.length ? 'glitch' : collapse ? 'visibility_collapse' : null;
 
     let status: TrackingState['status'];

@@ -33,25 +33,25 @@ import { COPY, moveToward, regionList, regionVerb, sortRegions } from './copy';
 export const QUALITY_THRESHOLDS = {
   minFrames: 10,
   personPresentRatio: 0.8,
-  fullBodyVisibility: 0.6,
+  fullBodyVisibility: 0.5,
   fullBodyMargin: 0.02,
-  fullBodyRatio: 0.9,
+  fullBodyRatio: 0.8,
   distanceMin: 0.5,
   distanceMax: 0.9,
   midHipXMin: 0.3,
   midHipXMax: 0.7,
   maxRollDeg: 8,
-  lumaMin: 60,
-  lumaMax: 235,
+  lumaMin: 40,
+  lumaMax: 245,
   lumaStdMin: 18,
   personToBackgroundLuma: 0.6,
-  lowerLimbVisibility: 0.7,
+  lowerLimbVisibility: 0.6,
   requiredVisibility: 0.5,
   maxLowVisibilityShare: 0.3,
-  stabilityRmsTL: 0.02,
+  stabilityRmsTL: 0.035,
   backgroundMotionMax: 12,
   frontalSWR: 0.5,
-  sagittalSWR: 0.25,
+  sagittalSWR: 0.4,
   midHipYMin: 0.35,
   midHipYMax: 0.75,
   statsSamples: 5,
@@ -77,8 +77,24 @@ const REGION_OF: readonly (BodyRegion | null)[] = (() => {
   return r;
 })();
 const ARM_CHECK = [13, 14, 15, 16];
-const BODY_CHECK = [...FULL_BODY_GATE, ...ARM_CHECK];
-const GATE_SET = new Set(FULL_BODY_GATE);
+/** Side-on, the far limbs are hidden behind the body: side-view checks use the side facing the camera. */
+const CHAIN = { left: [11, 23, 25, 27, 29, 31], right: [12, 24, 26, 28, 30, 32] } as const;
+const ARM_OF = { left: [13, 15], right: [14, 16] } as const;
+function nearSide(present: readonly Landmark[][]): 'left' | 'right' {
+  let l = 0, r = 0;
+  for (const f of present) {
+    for (const j of CHAIN.left) l += finiteLm(f[j]) ? f[j]!.visibility : 0;
+    for (const j of CHAIN.right) r += finiteLm(f[j]) ? f[j]!.visibility : 0;
+  }
+  return l >= r ? 'left' : 'right';
+}
+interface CheckSets { gate: readonly number[]; arms: readonly number[]; lowerLimb: readonly number[]; required: readonly number[]; stability: readonly number[] }
+function setsFor(w: { present: Landmark[][] }, view: CameraView): CheckSets {
+  if (view !== 'sagittal') return { gate: FULL_BODY_GATE, arms: ARM_CHECK, lowerLimb: LOWER_LIMB, required: REQUIRED_FOR_ANALYSIS, stability: [25, 26, 27, 28] };
+  const side = nearSide(w.present);
+  const chain = CHAIN[side];
+  return { gate: [0, ...chain], arms: ARM_OF[side], lowerLimb: chain.slice(1), required: chain, stability: [chain[2]!, chain[3]!] };
+}
 
 const finiteLm = (l: Landmark | undefined): l is Landmark =>
   !!l && Number.isFinite(l.x) && Number.isFinite(l.y) && Number.isFinite(l.visibility);
@@ -167,6 +183,10 @@ function edgeFix(edge: FrameEdge | undefined, regions: readonly BodyRegion[], vi
 
 function checkFullBody(w: WindowInfo, protocolView: CameraView): QualityCheckResult {
   const n = w.present.length;
+  const sets = setsFor(w, protocolView);
+  const GATE = sets.gate, ARMS = sets.arms;
+  const BODY_CHECK = [...GATE, ...ARMS];
+  const GATE_SET = new Set(GATE);
   const ok = (l: Landmark | undefined) =>
     finiteLm(l) && l.visibility >= Q.fullBodyVisibility && l.x >= Q.fullBodyMargin && l.x <= 1 - Q.fullBodyMargin && l.y >= Q.fullBodyMargin && l.y <= 1 - Q.fullBodyMargin;
   const fails = new Map<number, number>();
@@ -201,23 +221,23 @@ function checkFullBody(w: WindowInfo, protocolView: CameraView): QualityCheckRes
     return best;
   };
   if (passRatio >= Q.fullBodyRatio) {
-    const arms = failingRegions(ARM_CHECK, 0.1);
+    const arms = failingRegions(ARMS, 0.1);
     if (arms.length) {
       return result('full_body', 'warn', true, COPY.full_body.armsWarn, { fix: COPY.full_body.armsFix, value: passRatio, regions: arms, edge: mainEdge(armEdges) });
     }
     return result('full_body', 'pass', true, COPY.full_body.pass, { value: passRatio });
   }
-  let regions = failingRegions(FULL_BODY_GATE, 1 - Q.fullBodyRatio);
+  let regions = failingRegions(GATE, 1 - Q.fullBodyRatio);
   if (!regions.length) {
     // Different landmarks fail in different frames: report the most frequent offenders.
-    const worst = Math.max(...FULL_BODY_GATE.map((j) => fails.get(j) ?? 0));
-    regions = sortRegions(FULL_BODY_GATE.filter((j) => (fails.get(j) ?? 0) === worst).map((j) => REGION_OF[j]!));
+    const worst = Math.max(...GATE.map((j) => fails.get(j) ?? 0));
+    regions = sortRegions(GATE.filter((j) => (fails.get(j) ?? 0) === worst).map((j) => REGION_OF[j]!));
   }
-  regions = sortRegions([...regions, ...failingRegions(ARM_CHECK, 0.5)]);
+  regions = sortRegions([...regions, ...failingRegions(ARMS, 0.5)]);
   const edge = mainEdge(gateEdges);
   // Leaving through opposite edges means the body is too big for the frame: step back instead of tilting.
   const failingEdges = new Set<FrameEdge>();
-  for (const j of FULL_BODY_GATE) {
+  for (const j of GATE) {
     if ((fails.get(j) ?? 0) / n > 1 - Q.fullBodyRatio) for (const e of edgesByLandmark.get(j) ?? []) failingEdges.add(e);
   }
   const opposite = (failingEdges.has('top') && failingEdges.has('bottom')) || (failingEdges.has('left') && failingEdges.has('right'));
@@ -252,7 +272,8 @@ function checkDistance(w: WindowInfo, view: CameraView): QualityCheckResult {
 function checkViewAngle(w: WindowInfo, protocolView: CameraView): QualityCheckResult {
   if (w.swr === null) return pending('view_angle');
   const C = COPY.view_angle;
-  if (w.detectedView !== protocolView) {
+  const sideOk = protocolView === 'sagittal' && w.detectedView === 'ambiguous';
+  if (w.detectedView !== protocolView && !sideOk) {
     const message = w.detectedView === 'ambiguous' ? C.angled : w.detectedView === 'sagittal' ? C.sideOn : C.facing;
     return result('view_angle', 'fail', true, message, { fix: protocolView === 'frontal' ? C.faceFix : C.sideFix, value: w.swr });
   }
@@ -306,36 +327,38 @@ function checkLighting(stats: readonly FrameStats[]): QualityCheckResult {
   const pb = s.filter((x) => Number.isFinite(x.personLuma) && Number.isFinite(x.backgroundLuma) && (x.backgroundLuma as number) > 0);
   const ratio = pb.length ? median(pb.map((x) => (x.personLuma as number) / (x.backgroundLuma as number))) : null;
   if (mean < Q.lumaMin) return result('lighting', 'fail', true, C.dark, { fix: C.darkFix, value: mean });
-  if (ratio !== null && ratio < Q.personToBackgroundLuma) return result('lighting', 'fail', true, C.backlit, { fix: C.backlitFix, value: mean });
+  if (ratio !== null && ratio < Q.personToBackgroundLuma) return result('lighting', 'warn', true, C.backlit, { fix: C.backlitFix, value: mean });
   if (mean > Q.lumaMax) return result('lighting', 'fail', true, C.bright, { fix: C.brightFix, value: mean });
-  if (Number.isFinite(std) && std < Q.lumaStdMin) return result('lighting', 'fail', true, C.flat, { fix: C.flatFix, value: mean });
+  if (Number.isFinite(std) && std < Q.lumaStdMin) return result('lighting', 'warn', true, C.flat, { fix: C.flatFix, value: mean });
   return result('lighting', 'pass', true, C.pass, { value: mean });
 }
 
-function checkOcclusion(w: WindowInfo): QualityCheckResult {
+function checkOcclusion(w: WindowInfo, protocolView: CameraView): QualityCheckResult {
   const n = w.present.length;
+  const sets = setsFor(w, protocolView);
+  const LIMB = sets.lowerLimb, REQ = sets.required;
   let llSum = 0;
   const low = new Map<number, number>();
   for (const l of w.present) {
     let s = 0;
-    for (const j of LOWER_LIMB) s += finiteLm(l[j]) ? l[j]!.visibility : 0;
-    llSum += s / LOWER_LIMB.length;
-    for (const j of REQUIRED_FOR_ANALYSIS) if (!finiteLm(l[j]) || l[j]!.visibility < Q.requiredVisibility) low.set(j, (low.get(j) ?? 0) + 1);
+    for (const j of LIMB) s += finiteLm(l[j]) ? l[j]!.visibility : 0;
+    llSum += s / LIMB.length;
+    for (const j of REQ) if (!finiteLm(l[j]) || l[j]!.visibility < Q.requiredVisibility) low.set(j, (low.get(j) ?? 0) + 1);
   }
   const ll = llSum / n;
-  const hidden = REQUIRED_FOR_ANALYSIS.filter((j) => (low.get(j) ?? 0) / n > Q.maxLowVisibilityShare);
+  const hidden = REQ.filter((j) => (low.get(j) ?? 0) / n > Q.maxLowVisibilityShare);
   const C = COPY.occlusion;
   if (ll >= Q.lowerLimbVisibility && !hidden.length) return result('occlusion', 'pass', true, C.pass, { value: ll });
   const regions = sortRegions(hidden.map((j) => REGION_OF[j]!).filter(Boolean));
-  const legs = ll < Q.lowerLimbVisibility || hidden.some((j) => LOWER_LIMB.includes(j));
+  const legs = ll < Q.lowerLimbVisibility || hidden.some((j) => LIMB.includes(j));
   return result('occlusion', 'fail', true, legs ? C.legs : C.body, { fix: legs ? C.legsFix : C.bodyFix, value: ll, regions: regions.length ? regions : undefined });
 }
 
-function checkStability(w: WindowInfo, expectStill: boolean): QualityCheckResult {
+function checkStability(w: WindowInfo, expectStill: boolean, protocolView: CameraView = 'frontal'): QualityCheckResult {
   const C = COPY.stability;
   if (!expectStill) return result('stability', 'pass', true, C.notChecked);
   if (!w.tl) return pending('stability');
-  const idx = [25, 26, 27, 28];
+  const idx = setsFor(w, protocolView).stability;
   let sq = 0, cnt = 0;
   for (const j of idx) {
     const pts = w.present.map((l) => l[j]).filter(usable);
@@ -394,9 +417,9 @@ export function evaluateQuality(input: QualityInput): QualityReport {
       view_angle: enoughPose ? checkViewAngle(w, protocolView) : pending('view_angle'),
       framing: enoughPose ? checkFraming(w, protocolView) : pending('framing'),
       lighting: checkLighting(stats),
-      occlusion: enoughPose ? checkOcclusion(w) : pending('occlusion'),
+      occlusion: enoughPose ? checkOcclusion(w, protocolView) : pending('occlusion'),
       camera_motion: checkCameraMotion(stats),
-      stability: enoughPose ? checkStability(w, safe.expectStill) : pending('stability'),
+      stability: enoughPose ? checkStability(w, safe.expectStill, protocolView) : pending('stability'),
     };
     checks = QUALITY_CHECK_ORDER.map((id) => byId[id]);
   }

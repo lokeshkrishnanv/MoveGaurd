@@ -1,6 +1,6 @@
 # MoveGuard movement-quality model, trained with Adaption
 
-**Status (2026-12-15):** we built a real dataset, real baselines and a real AutoScientist run on real data, and wired the integration end to end. Held-out evaluation of the Adaption-trained model is in [§7](#7-evaluation-of-the-adaption-model-on-held-out-participants) (it runs offline because Adaption does not host inference for trained checkpoints). In the app the result is always labelled **"Experimental model trained with Adaption"**. It never feeds the risk score.
+**Status (2026-12-15, 12:45 IST):** we built a real dataset, real baselines and a real AutoScientist model on real data, and wired the integration end to end. Run `8e691965` (Qwen3.5-2B LoRA) succeeded with a best win rate of 0.8897, and its checkpoint is downloaded (§5.1). The participant-level test of that checkpoint is **pending**: Adaption does not host inference for trained checkpoints, and the 4.5 GB base weights needed to run it offline had not finished downloading by the deadline ([§7](#7-evaluation-of-the-adaption-model-on-held-out-participants)). **No test metric for the Adaption model is claimed.** In the app the result is always labelled **"Experimental model trained with Adaption"**. It never feeds the risk score.
 
 Owner: adaption-train agent. Code: `ml/adaption/`. Integration: `apps/app/api/quality-model.ts` and `apps/app/src/services/ai/adaption.ts`.
 
@@ -129,25 +129,34 @@ The script is `ml/adaption/run_autoscientist.py`. It runs pre-flight checks (≥
 |---|---|---|---|
 | `3548d37b-a6fb-49ae-908d-1fdc0df4afaa` | Qwen3.5-4B (auto-selected) | Cancelled after ~1.5 min | We had not requested a model, because none of our preferred small models was listed, so AutoScientist chose 4B. We switched to the smallest listed model. |
 | `8156adaa-b3d8-48b1-b353-81e4b06df8b8` | Qwen3.5-2B | **Failed** after 1 iteration (14 min); `error: null`, no win rate | We exported the materialised dataset to diagnose it. Raw-mode upload stores our rows as `original_prompt`/`original_completion` and leaves `enhanced_prompt`/`enhanced_completion` **empty** (4,737/4,737 null). The run had no explicit mapping (`column_mapping: null`, i.e. the platform inferred it). The most likely cause is that it trained on the empty `enhanced_*` columns. |
-| `43235ec1-6d17-4ea6-9fc8-b578bca94a73` (see §5.1) | Qwen3.5-2B | Launched 2026-12-15 06:04 UTC with the explicit `column_mapping={"prompt": "original_prompt", "completion": "original_completion"}` (accepted by the platform), `max_iterations=2`, `target_win_rate=0.9` | The platform-default target (0.70 against the base model) is a low bar for a classifier: any model that emits the JSON format beats a chatty base model, so a higher target keeps AutoScientist optimising its recipe. Iterations were capped at 2 so the run could finish before the submission deadline. Run creation is rate-limited (about 20 min between creations); an earlier relaunch attempt hit that limit and was never created. |
+| `43235ec1-6d17-4ea6-9fc8-b578bca94a73` (see §5.1) | Qwen3.5-2B | Launched 2026-12-15 06:04 UTC with the explicit `column_mapping={"prompt": "original_prompt", "completion": "original_completion"}` (accepted by the platform), `max_iterations=2`, `target_win_rate=0.9` | The platform-default target (0.70 against the base model) is a low bar for a classifier: any model that emits the JSON format beats a chatty base model, so a higher target keeps AutoScientist optimising its recipe. Iterations were capped at 2 so the run could finish before the submission deadline. Run creation is rate-limited (about 20 min between creations); an earlier relaunch attempt hit that limit and was never created. **Succeeded** (best win rate 0.4319, §5.1), but the checkpoint's own `trainer_state.json` shows it is under-trained: 21 optimiser steps in total, train loss 3.94 → 2.64 and eval loss 2.65 per completion token. A model that had learnt a ~20-token deterministic JSON label would be far below 1. |
+| `8e691965-0197-4c87-8b46-774d94e9c80a` (see §5.1) | Qwen3.5-2B | Launched 06:41 UTC with the same mapping and three recipe overrides chosen from the evidence above: `n_epochs=3`, `learning_rate=2e-4` (a standard LoRA rate, 20× the auto choice) and `batch_size=8` (the platform maximum for this model; 16 was rejected with a 400 that named the range). `max_iterations=1`. Everything else is left to AutoScientist. | Tests whether the low win rate came from the recipe rather than the data. The overrides were decided from training-side evidence only (loss curve, win rate), never from test results. |
 
 **What the win rate is (and is not).** Adaption's `best_win_rate` is the share of head-to-head comparisons the adapted model wins against the base model, on evaluations Adaption derives from **our uploaded training data** (an internal holdout of rows). It is a training-side signal. It is **not** a participant-level test result. Because each episode appears in three renderings, an internal holdout row can share an episode with a training row. Our only test numbers come from s09/s10 (§7).
 
 ### 5.1 Run state at hand-off
 
-Authoritative, timestamped record: `ml/adaption/reports/runs/43235ec1-6d17-4ea6-9fc8-b578bca94a73.json` (copied from the platform's run object; no secrets).
+Authoritative, timestamped records (copied from the platform's run objects; no secrets): `ml/adaption/reports/runs/<run_id>.json`. The two successful runs:
 
-| | |
-|---|---|
-| Run | `43235ec1-6d17-4ea6-9fc8-b578bca94a73`, created 2026-12-15 06:04:55 UTC, completed 06:22:51 UTC (18 min) |
-| Status | **succeeded**: 1 of 2 iterations completed; `error: null`; checkpoint download available |
-| Base model / method | `Qwen/Qwen3.5-2B`, instruction SFT (`training_method="instruction"`) on `original_prompt` → `original_completion` |
-| Recipe chosen by AutoScientist (`best_hyperparams`) | LoRA r = 16, alpha = 32, dropout 0, all attention and MLP projections (`q,k,v,o,gate,up,down_proj`); 1 epoch; learning rate 1e-5, cosine schedule (min ratio 0.1, warm-up 3 %); batch size "max"; loss on completions only (`train_on_inputs: false`) |
-| **Best win rate** | **0.4319** (target 0.9) |
+| | `43235ec1-6d17-4ea6-9fc8-b578bca94a73` | **`8e691965-0197-4c87-8b46-774d94e9c80a`** (selected) |
+|---|---|---|
+| Created → completed (UTC, 2026-12-15) | 06:04:55 → 06:22:51 | 06:41:32 → 06:59:46 |
+| Status | succeeded (1 of 2 iterations) | succeeded (1 of 1 iteration) |
+| Base model / method | `Qwen/Qwen3.5-2B`, instruction SFT on `original_prompt` → `original_completion` | same |
+| Recipe (`best_hyperparams`) | AutoScientist's own: 1 epoch, learning rate 1e-5, batch "max" | Our overrides: 3 epochs, learning rate 2e-4, batch 8. The rest is AutoScientist's choice. |
+| Shared recipe | LoRA r = 16, alpha = 32, dropout 0, all attention and MLP projections (`q,k,v,o,gate,up,down_proj`); cosine schedule (min ratio 0.1, warm-up 3 %); loss on completions only (`train_on_inputs: false`) | same |
+| Optimiser steps (`trainer_state.json`) | 21 | 63 |
+| Train loss, first → last | 3.94 → 2.64 | 3.94 → 0.144 |
+| Eval loss on Adaption's internal holdout (training participants' rows) | 2.65 | **0.143** |
+| **Best win rate** (target 0.9) | 0.4319 | **0.8897** |
+| Checkpoint (`D:\MoveGuardData\runs\adaption\<run_id>\`) | `best-checkpoint.tar.zst`, 43.1 MB | `best-checkpoint.tar.zst`, 44.3 MB |
 
-**What 0.4319 means.** On Adaption's own head-to-head evaluation (rows from the 8 training participants), the adapted model was preferred over the base model in 43 % of comparisons. So by the platform's metric it did **not** beat the base model; we report that as it is. The win rate is a judge's preference between two free-text answers, not label accuracy. Our task has one short JSON answer, so a preference judge says little about whether the label is right. The recipe was also conservative (one epoch at learning rate 1e-5), and the run stopped after one of the two allowed iterations. Whether the adapter actually learned the labels can only be answered by the participant-level test in §7.
+**Reading these numbers honestly.**
+- **Win rate.** On Adaption's own head-to-head evaluation, the first run was preferred over the base model in 43 % of comparisons, so it did not beat the base model. Its loss curve explains why: 21 steps at learning rate 1e-5 leave the per-token loss at 2.6, so it had not learnt the label format. The rerun changed only the recipe. Its loss fell to 0.14 and its win rate rose to 0.89. The win rate is a judge's preference between two answers, not label accuracy.
+- **These are training-side numbers.** Every row behind them, including the eval loss, comes from the 8 training participants. Each episode appears in three renderings, so the platform's internal holdout can share an episode with a training row. **None of these numbers is a test result.**
+- **Which model we evaluate was decided in advance.** We pre-registered **`8e691965`** as the model to evaluate on s09/s10 and to serve. The choice used training-side evidence only (lower internal eval loss, higher win rate); no test row had been scored by either adapter when we made it.
 
-**Checkpoint.** `poll_run.py` downloads the archive to `D:\MoveGuardData\runs\adaption\43235ec1-6d17-4ea6-9fc8-b578bca94a73\best-checkpoint.tgz` and extracts it safely (stdlib tar `data` filter) to `...\best-checkpoint\`. Checkpoints are never committed to the repository.
+**Checkpoint format.** The platform serves a zstd-compressed tar (magic `28 b5 2f fd`) despite the generic "download" name. `adaption_client.download_checkpoint` detects this and names it `.tar.zst`. It decompresses with `zstandard` if installed, otherwise with libarchive's `bsdtar` (System32 `tar.exe` on Windows), and always extracts through the stdlib tar `data` filter, which is tested against path traversal. The archive contains `adapter_model.safetensors` (192 LoRA tensors, fp32), `adapter_config.json` (base `togethercomputer/Qwen3.5-2B`, class `Qwen3_5ForConditionalGeneration`), the tokenizer and chat template used in training, and `trainer_state.json`. Checkpoints are never committed to the repository.
 
 ## 6. Integration in the hosted app
 
@@ -168,7 +177,7 @@ phone camera → MediaPipe → on-device analysis (FeatureSet)
   - `ADAPTION_INFERENCE_URL` (https, or http://localhost in development);
   - `ADAPTION_MODEL_ID`;
   - `ADAPTION_API_KEY`, or `ADAPTION_INFERENCE_KEY` for a self-hosted server.
-- **Serving.** Adaption's Inference Stacks host base models only; trained checkpoints are not documented as servable (checked 2026-12-15). The downloaded LoRA is therefore served with any OpenAI-compatible server, for example `vllm serve Qwen/Qwen3.5-2B --enable-lora --lora-modules moveguard=<checkpoint dir>`, which gives `ADAPTION_MODEL_ID=moveguard`. If Adaption later lists the trained model under `GET /api/v1/models`, set `ADAPTION_INFERENCE_URL=https://api.prod.adaptionlabs.ai/api/v1` and no code change is needed (same OpenAI-compatible shape).
+- **Serving.** Adaption's Inference Stacks host base models only; trained checkpoints are not documented as servable (checked 2026-12-15). The downloaded LoRA is therefore served with any OpenAI-compatible server, for example `vllm serve Qwen/Qwen3.5-2B --enable-lora --max-lora-rank 16 --lora-modules moveguard=D:\MoveGuardData\runs\adaption\8e691965-0197-4c87-8b46-774d94e9c80a\best-checkpoint`, which gives `ADAPTION_MODEL_ID=moveguard`. The checkpoint ships the chat template used in training. It differs from the base model's template only by one dropped check (an exception for conversations with no user message). For our single user message both render identically, including the empty `<think></think>` block, so a plain `/chat/completions` call reproduces the training format. **Do not enable this on a public deployment before §7.1 has test results.** If Adaption later lists the trained model under `GET /api/v1/models`, set `ADAPTION_INFERENCE_URL=https://api.prod.adaptionlabs.ai/api/v1` and no code change is needed (same OpenAI-compatible shape).
 - **Client** (`apps/app/src/services/ai/adaption.ts`): `classifySquatQuality(record)` returns `QualityModelResult | null`. It never throws and returns `null` for non-squats, retakes, missing metrics, a 503, offline use or malformed output.
 
 ### Feature mapping (app → model) and the sensor domain gap
@@ -186,7 +195,7 @@ phone camera → MediaPipe → on-device analysis (FeatureSet)
 
 ## 7. Evaluation of the Adaption model on held-out participants
 
-- **Hosted inference:** not available for AutoScientist checkpoints according to the docs (Inference Stacks list hosted base models and `stack:` slugs only; the run object has no inference model id). Evaluation is therefore **offline**, on the downloaded LoRA checkpoint.
+- **Hosted inference:** not available for AutoScientist checkpoints according to the docs (Inference Stacks list hosted base models and `stack:` slugs only; the run object has no inference model id). Re-checked with our key on 2026-12-15 06:30 UTC: `GET /api/v1/models` lists 9 hosted models (large base models such as `gemma-4-31b-it` and `qwen3.5-397b`), and none of them is one of our runs. Evaluation is therefore **offline**, on the downloaded LoRA checkpoint. The checkpoint's `adapter_config.json` names `togethercomputer/Qwen3.5-2B` as its base, a mirror of `Qwen/Qwen3.5-2B`; it needs the 4.5 GB base weights.
 - **Tooling:** `ml/adaption/evaluate_adaption.py`.
   - The `local` backend uses transformers + peft (`requirements-eval.txt`).
   - The `endpoint` backend works with any OpenAI-compatible server, for example vLLM with the LoRA.
@@ -195,7 +204,22 @@ phone camera → MediaPipe → on-device analysis (FeatureSet)
 
 ### 7.1 Held-out results
 
-_Filled in at the end of the build from `ml/adaption/reports/adaption_eval.json` if the checkpoint was available in time._
+**Pending. No held-out metric exists for the Adaption model, and none is claimed anywhere.**
+
+Why, concretely:
+- Adaption does not host our trained checkpoints (re-checked above), so the LoRA has to run on our side on top of the base `Qwen3.5-2B` weights (4,548 MB, one safetensors file).
+- On build day the network delivered 0.25–2.5 MB/s with repeated DNS drop-outs. `huggingface_hub` restarted from zero after each drop, so we wrote `ml/adaption/fetch_base_weights.py`, a resumable, sha256-verified downloader pinned to a revision. At hand-off it had about 0.9 GB of 4.5 GB.
+- After the weights, the CPU pass over the 120 deep-squat test rows (40 episodes × 3 feature profiles) takes an estimated 20–40 min on this laptop, which did not fit before the 14:00 IST deadline.
+
+What is ready, so that finishing takes three commands (see §9):
+1. `fetch_base_weights.py` resumes the download.
+2. `evaluate_adaption.py local --checkpoint …\8e691965-…\best-checkpoint --exercises m01` scores the deep-squat rows of s09/s10 in all three profiles.
+   - It loads the base in bfloat16 (about 4.5 GB RAM) with the same model class Adaption trained, `Qwen3_5ForConditionalGeneration`.
+   - It refuses to run if the LoRA tensors did not attach.
+   - It uses the checkpoint's own chat template.
+3. `--squat-only-camera` then widens the run to all 400 full-profile test episodes (exercise and form tasks), reusing the cached squat predictions.
+
+The tasks, metrics and Wilson CIs are the same as for the baselines in §4, so the results can be compared directly with the logistic-regression and gradient-boosting test numbers. The evaluated model is the pre-registered `8e691965` (§5.1).
 
 ## 8. Limitations
 
@@ -222,19 +246,20 @@ ml/adaption/.venv/Scripts/python ml/adaption/baselines.py
 ml/adaption/.venv/Scripts/python -m pytest ml/adaption/tests -q
 npx vitest run apps/app/src/services/ai/adaption.test.ts
 # 6. Adaption (ADAPTION_API_KEY in the environment or D:\MoveGuardData\secrets\moveguard.env)
-ml/adaption/.venv/Scripts/python ml/adaption/run_autoscientist.py --dataset-id de223879-685b-48c9-927f-fd2d74014b88 --model Qwen/Qwen3.5-2B --max-iterations 2 --target-win-rate 0.9 --max-wait-min 100
-ml/adaption/.venv/Scripts/python ml/adaption/poll_run.py --run-id 43235ec1-6d17-4ea6-9fc8-b578bca94a73 --max-wait-min 120
-# 7. held-out evaluation of the downloaded checkpoint
+ml/adaption/.venv/Scripts/python ml/adaption/run_autoscientist.py --dataset-id de223879-685b-48c9-927f-fd2d74014b88 --model Qwen/Qwen3.5-2B --max-iterations 1 --target-win-rate 0.9 --hyperparams-json '{"n_epochs": 3, "learning_rate": 0.0002, "batch_size": 8}' --max-wait-min 80
+# 7. held-out evaluation of the pre-registered checkpoint (run 8e691965)
 ml/adaption/.venv/Scripts/python -m pip install -r ml/adaption/requirements-eval.txt
+ml/adaption/.venv/Scripts/python ml/adaption/poll_run.py --run-id 8e691965-0197-4c87-8b46-774d94e9c80a --max-wait-min 0   # downloads + safely extracts if missing
+ml/adaption/.venv/Scripts/python ml/adaption/fetch_base_weights.py                                                         # resumable, sha256-verified
 #    (squat rows first, the in-app use case; cached predictions are reused when the pass is widened)
-ml/adaption/.venv/Scripts/python ml/adaption/evaluate_adaption.py local --checkpoint D:\MoveGuardData\runs\adaption\<run_id>\best-checkpoint --base-model Qwen/Qwen3.5-2B --exercises m01
-ml/adaption/.venv/Scripts/python ml/adaption/evaluate_adaption.py local --checkpoint D:\MoveGuardData\runs\adaption\<run_id>\best-checkpoint --base-model Qwen/Qwen3.5-2B --squat-only-camera
+ml/adaption/.venv/Scripts/python ml/adaption/evaluate_adaption.py local --run-id 8e691965-0197-4c87-8b46-774d94e9c80a --checkpoint D:\MoveGuardData\runs\adaption\8e691965-0197-4c87-8b46-774d94e9c80a\best-checkpoint --exercises m01
+ml/adaption/.venv/Scripts/python ml/adaption/evaluate_adaption.py local --run-id 8e691965-0197-4c87-8b46-774d94e9c80a --checkpoint D:\MoveGuardData\runs\adaption\8e691965-0197-4c87-8b46-774d94e9c80a\best-checkpoint --squat-only-camera
 ```
 
 ## 10. Files
 
 - `ml/adaption/uiprmd_adaption/`: `constants.py` (layout, channels, split), `io.py`, `features.py`, `render.py`, `metrics.py`, `secrets.py` (never prints values), `adaption_client.py`.
-- `ml/adaption/{extract_ui_prmd,build_dataset,baselines,run_autoscientist,poll_run,evaluate_adaption}.py`.
+- `ml/adaption/{extract_ui_prmd,build_dataset,baselines,run_autoscientist,poll_run,evaluate_adaption,fetch_base_weights}.py`.
 - `ml/adaption/tests/`: formulas, rendering, extraction and tar safety, secrets, metrics, poller retry on transient network errors.
 - `ml/adaption/reports/`:
   - `DATA_CARD.md`, `data_summary.json`;

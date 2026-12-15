@@ -4,12 +4,13 @@
  * The frame loop advances the physics, poses the pendulum, updates the planes and writes the DOM wipe,
  * all from the same projected points in the same frame.
  */
-import { Component, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { getCurrentTheme, subscribeTheme, type ThemeName } from '@moveguard/ui';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { KneeJoint, StudioLighting, VariationModel, type ModelQuality, type VariationId } from '../../models';
 import { objectMeta } from '../objectLabel';
-import { writeClip, type HeroBridge } from '../bridge';
+import { clearShift, stepAnalysis, writeClip, type HeroBridge } from '../bridge';
 import { canvasToWorld, modelScale, physicsFor, type HeroLayout } from '../layout';
 import { getVariation } from '../variations';
 import { halfPlanePolygon, toClipPath } from '../wipe/geometry';
@@ -51,21 +52,32 @@ interface ModelPairProps {
   reducedMotion: boolean;
 }
 
+/** Current site theme, kept in sync with the theme switch. */
+function useSiteTheme(): ThemeName {
+  const [theme, setThemeState] = useState<ThemeName>(() => getCurrentTheme());
+  useEffect(() => subscribeTheme(setThemeState), []);
+  return theme;
+}
+
 function ModelPair({ id, planes, appear, quality, reducedMotion }: ModelPairProps) {
   const v = getVariation(id);
+  const theme = useSiteTheme();
   const common = { accent: v.accent, secondaryAccent: v.secondary, appear, quality, reducedMotion };
+  // On the light analysis surface, bright accents (lemon, mint, sky) wash out: use the accessible ink shade
+  // for lines/markers and the base accent as the secondary colour.
+  const analysis = theme === 'light' ? { ...common, accent: v.ink, secondaryAccent: v.accent } : common;
   if (id === 'knee-alignment') {
     return (
       <>
         <KneeJoint mode="anatomy" clippingPlanes={planes.listA} {...common} />
-        <KneeJoint mode="analysis" clippingPlanes={planes.listB} {...common} />
+        <KneeJoint mode="analysis" clippingPlanes={planes.listB} {...analysis} />
       </>
     );
   }
   return (
     <>
       <VariationModel id={id} mode="anatomy" clippingPlanes={planes.listA} {...common} />
-      <VariationModel id={id} mode="analysis" clippingPlanes={planes.listB} {...common} />
+      <VariationModel id={id} mode="analysis" clippingPlanes={planes.listB} {...analysis} />
     </>
   );
 }
@@ -100,6 +112,8 @@ function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: 
       probe: new THREE.Vector3(),
       bottom: new THREE.Vector3(),
       ndc: new THREE.Vector3(),
+      edgeA: new THREE.Vector3(),
+      edgeB: new THREE.Vector3(),
     }),
     [],
   );
@@ -120,7 +134,7 @@ function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: 
   }, [bridge, layout, meta, scale]);
 
   useFrame((state, delta) => {
-    const { anchor, hang, dir, up, eye, probe, bottom, ndc } = tmp;
+    const { anchor, hang, dir, up, eye, probe, bottom, ndc, edgeA, edgeB } = tmp;
     const swing = bridge.swing;
     swing.update(delta);
     const s = swing.pendulum.state;
@@ -144,15 +158,8 @@ function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: 
     }
     if (fixture.current) fixture.current.position.copy(anchor);
 
-    // Split plane through the eye, the anchor and the hang point: it projects exactly onto the screen line.
-    state.camera.updateMatrixWorld();
-    eye.setFromMatrixPosition(state.camera.matrixWorld);
-    planes.a.setFromCoplanarPoints(eye, anchor, hang);
-    probe.set(anchor.x - 10, anchor.y, 0); // a point screen-left of the line: the A side
-    if (planes.a.distanceToPoint(probe) < 0) planes.a.negate();
-    planes.b.copy(planes.a).negate();
-
     // Same points, projected for the DOM wipe and for pointer hit tests.
+    state.camera.updateMatrixWorld();
     const w = state.size.width;
     const h = state.size.height;
     const project = (v: THREE.Vector3) => {
@@ -171,8 +178,31 @@ function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: 
     hit.radius = (meta.width * scale * layout.ppu) / 2;
     hit.lengthPx = layout.cordLength + 0.48 * meta.height * scale * layout.ppu;
 
+    // The edge is the cord, slid left (parallel, in screen space) while the analysis view is on, so the whole
+    // hero turns State B while the object stays in its own zone.
+    const shiftPx = stepAnalysis(bridge, delta, reducedMotion) * clearShift(P, Q, h);
+    const EP = shiftPx > 0 ? { x: P.x - shiftPx, y: P.y } : P;
+    const EQ = shiftPx > 0 ? { x: Q.x - shiftPx, y: Q.y } : Q;
+    const unproject = (p: { x: number; y: number }, out: THREE.Vector3) =>
+      out.set((p.x / w) * 2 - 1, 1 - (p.y / h) * 2, 0.5).unproject(state.camera);
+
+    // Split plane through the eye and two points on the edge: it projects exactly onto the screen line.
+    eye.setFromMatrixPosition(state.camera.matrixWorld);
+    if (shiftPx > 0) {
+      unproject(EP, edgeA);
+      unproject(EQ, edgeB);
+      unproject({ x: EP.x - 10, y: EP.y }, probe); // screen-left of the line: the A side
+    } else {
+      edgeA.copy(anchor);
+      edgeB.copy(hang);
+      probe.set(anchor.x - 10, anchor.y, 0);
+    }
+    planes.a.setFromCoplanarPoints(eye, edgeA, edgeB);
+    if (planes.a.distanceToPoint(probe) < 0) planes.a.negate();
+    planes.b.copy(planes.a).negate();
+
     const win = layout.window;
-    const poly = halfPlanePolygon(win, { x: P.x + win.x, y: P.y + win.y }, { x: Q.x + win.x, y: Q.y + win.y }, -1);
+    const poly = halfPlanePolygon(win, { x: EP.x + win.x, y: EP.y + win.y }, { x: EQ.x + win.x, y: EQ.y + win.y }, -1);
     writeClip(bridge, toClipPath(poly));
   }, -4);
 

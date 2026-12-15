@@ -11,7 +11,7 @@ export interface StageCopy {
   body: string;
 }
 
-export const SECTION_EYEBROW = 'How it works';
+export const SECTION_EYEBROW = 'Movement analysis';
 export const SECTION_TITLE = 'How MoveGuard turns camera input into movement insight';
 
 export const STAGE_COPY: readonly StageCopy[] = [

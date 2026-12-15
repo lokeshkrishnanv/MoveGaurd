@@ -20,7 +20,14 @@ export type ExplainReason = 'unconfigured' | 'needs_account' | 'clinician_only' 
 export type GuardDecision =
   | { kind: 'allow' }
   | { kind: 'loading' }
-  | { kind: 'redirect'; to: string; /** remember where the person was going */ keepFrom?: boolean }
+  | {
+      kind: 'redirect';
+      to: string;
+      /** remember where the person was going */
+      keepFrom?: boolean;
+      /** go to the remembered destination (location.state.from) instead of `to` when there is a safe one */
+      resumeFrom?: boolean;
+    }
   | { kind: 'error' }
   | { kind: 'explain'; reason: ExplainReason };
 
@@ -76,7 +83,7 @@ export function decideProtected(s: GuardState, opts: ProtectedOptions): GuardDec
   if (s.status === 'loading') return LOADING;
   if (s.status === 'signed_out') return { kind: 'redirect', to: signedOutHome(s.mode), keepFrom: true };
   if (!s.me) return s.meError ? { kind: 'error' } : LOADING;
-  if (opts.requireOnboarded && !isOnboarded(s.me)) return { kind: 'redirect', to: '/onboarding' };
+  if (opts.requireOnboarded && !isOnboarded(s.me)) return { kind: 'redirect', to: '/onboarding', keepFrom: true };
   if (opts.cloudOnly && s.mode !== 'cloud') return { kind: 'explain', reason: 'needs_account' };
   return ALLOW;
 }
@@ -85,7 +92,7 @@ export function decideProtected(s: GuardState, opts: ProtectedOptions): GuardDec
 export function decideOnboarding(s: GuardState): GuardDecision {
   const base = decideProtected(s, { requireOnboarded: false });
   if (base.kind !== 'allow') return base;
-  return isOnboarded(s.me) ? { kind: 'redirect', to: '/dashboard' } : ALLOW;
+  return isOnboarded(s.me) ? { kind: 'redirect', to: '/dashboard', resumeFrom: true } : ALLOW;
 }
 
 /** Clinician pages: verified clinicians only; everyone else gets an explanation (never a fake list). */

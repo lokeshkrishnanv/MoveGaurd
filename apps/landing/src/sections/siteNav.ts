@@ -1,4 +1,4 @@
-/** Primary navigation targets (home-page section ids). Order follows the product brief. */
+/** Primary navigation targets (home-page section ids), in the same order as the sections on the page. */
 export interface NavItem {
   id: string;
   label: string;
@@ -6,9 +6,9 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'home', label: 'Home' },
-  { id: 'how-it-works', label: 'How it works' },
-  { id: 'features', label: 'Features' },
   { id: 'movement-analysis', label: 'Movement analysis' },
+  { id: 'features', label: 'Features' },
+  { id: 'how-it-works', label: 'How it works' },
   { id: 'privacy', label: 'Privacy' },
   { id: 'about', label: 'About' },
   { id: 'faq', label: 'FAQ' },

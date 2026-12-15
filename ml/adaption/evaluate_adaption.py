@@ -64,7 +64,7 @@ class EndpointBackend:
 
 
 class LocalBackend:
-    def __init__(self, checkpoint: Path, base_model: str, prompt_style: str):
+    def __init__(self, checkpoint: Path, base_model: str, prompt_style: str, dtype_name: str = "bfloat16"):
         import os
 
         os.environ.setdefault("HF_HOME", r"D:\MoveGuardData\hf-cache")  # keep multi-GB weights off C:
@@ -76,13 +76,16 @@ class LocalBackend:
         tok_src = checkpoint if (checkpoint / "tokenizer.json").is_file() else base_model
         self.tok = AutoTokenizer.from_pretrained(tok_src)
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        dtype = torch.bfloat16 if device == "cuda" else torch.float32
+        dtype = getattr(torch, dtype_name)  # bfloat16 by default: the checkpoint's dtype, and half the RAM of fp32
+        # Adaption trains Qwen3.5 small models as Qwen3_5ForConditionalGeneration (adapter keys are
+        # model.language_model.layers.*), so load the image-text-to-text class first; a text-only class would
+        # leave the LoRA unattached (caught by _check_adapter_attached below).
         try:
-            base = AutoModelForCausalLM.from_pretrained(base_model, dtype=dtype)
-        except (ValueError, KeyError):  # Qwen3.5 small models are published as image-text-to-text
             from transformers import AutoModelForImageTextToText
 
             base = AutoModelForImageTextToText.from_pretrained(base_model, dtype=dtype)
+        except (ValueError, KeyError, ImportError):
+            base = AutoModelForCausalLM.from_pretrained(base_model, dtype=dtype)
         self.model = PeftModel.from_pretrained(base, str(checkpoint)).to(device).eval()
         self.adapter_check = self._check_adapter_attached()
         self.device, self.prompt_style = device, prompt_style
@@ -163,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     lo.add_argument("--checkpoint", type=Path, required=True)
     lo.add_argument("--base-model", default="Qwen/Qwen3.5-2B")
     lo.add_argument("--prompt-style", choices=("chat", "plain"), default="chat")
+    lo.add_argument("--dtype", choices=("bfloat16", "float32"), default="bfloat16",
+                    help="bfloat16 (checkpoint dtype, ~4.5 GB RAM) or float32 (~9 GB RAM)")
     for p in (e, lo):
         p.add_argument("--processed", type=Path, default=DEFAULT_PROCESSED_DIR)
         p.add_argument("--run-id", default=None)
@@ -178,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
 
     run_id = args.run_id or load_record().get("run", {}).get("id") or "unknown-run"
     backend = (EndpointBackend(args.base_url, args.model, args.key_name) if args.backend == "endpoint"
-               else LocalBackend(args.checkpoint, args.base_model, args.prompt_style))
+               else LocalBackend(args.checkpoint, args.base_model, args.prompt_style, args.dtype))
     df = load_test(args.processed)
     wanted = [x.strip() for x in args.profiles.split(",") if x.strip()]
     df = df[df.profile.isin(wanted)]

@@ -36,15 +36,34 @@
   --hero-accent-fg: var(--hero-accent);
 }
 
-/* State B re-scopes the tokens, so shared components (Button) render in the lab palette. */
+/*
+ * State B re-scopes the tokens, so shared components (Button) render in the analysis palette.
+ * Light theme: a cool lavender-grey lab surface (contrasts with the warm ivory State A, so the wipe edge
+ * stays visible) with dark ink. Dark theme: the deep lab palette below.
+ */
 .mg-hero__layer--b {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   user-select: none;
-  background: var(--mg-lab);
   clip-path: polygon(0px 0px, 0px 0px, 0px 0px);
+  background: #e8e6f4;
+  --mg-text: #1e1b36;
+  --mg-text-muted: #514d6b;
+  --mg-line: #cbc7e0;
+  --mg-line-strong: #9d98bb;
+  --mg-surface: #dfdcef;
+  --mg-surface-raised: #f2f0fa;
+  --mg-action-bg: #d81e6a;
+  --mg-action-fg: #fbf8f2;
+  --mg-action-bg-hover: #bf1a5d;
+  --mg-focus: #40349d;
+  --hero-accent-fg: var(--hero-accent-ink);
+}
+
+[data-theme='dark'] .mg-hero__layer--b {
+  background: var(--mg-lab);
   --mg-text: var(--mg-lab-text);
   --mg-text-muted: var(--mg-lab-muted);
   --mg-line: var(--mg-lab-line);

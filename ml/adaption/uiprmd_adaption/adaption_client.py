@@ -67,24 +67,77 @@ def save_record(record: dict, runs_dir: Path = DEFAULT_RUNS_DIR) -> Path:
     return p
 
 
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def _is_zstd(path: Path) -> bool:
+    with path.open("rb") as fh:
+        return fh.read(4) == ZSTD_MAGIC
+
+
+def _bsdtar() -> str | None:
+    """libarchive's bsdtar (ships with Windows 10+ as System32\\tar.exe) reads zstd archives."""
+    import os
+    import shutil
+
+    windows_tar = Path(os.environ.get("SystemRoot", r"C:\\Windows")) / "System32" / "tar.exe"
+    return str(windows_tar) if windows_tar.is_file() else shutil.which("bsdtar")
+
+
+def _zstd_to_tar(archive: Path) -> Path:
+    """Decompress a .tar.zst to a plain .tar WITHOUT extracting it (members are only written by tarfile below)."""
+    out = archive.with_name(archive.name.split(".")[0] + ".unpacked.tar")
+    try:
+        import zstandard  # optional dependency
+
+        with archive.open("rb") as src, out.open("wb") as dst:
+            zstandard.ZstdDecompressor().copy_stream(src, dst)
+        return out
+    except ImportError:
+        pass
+    import subprocess
+
+    tar = _bsdtar()
+    if not tar:
+        raise SystemExit(f"{archive} is zstd-compressed: pip install zstandard, or install bsdtar, then re-run")
+    # "-cf out @in" re-archives the members of `in` into an uncompressed tar; nothing is extracted to disk here.
+    subprocess.run([tar, "-cf", str(out), f"@{archive}"], check=True, capture_output=True)
+    return out
+
+
 def safe_extract_tgz(archive: Path, dest: Path) -> list[str]:
-    """Extract a checkpoint archive with the stdlib 'data' filter (blocks traversal, links, devices)."""
+    """Extract a checkpoint archive (gzip/bz2/xz/plain tar or zstd tar) with the stdlib 'data' filter
+    (blocks path traversal, absolute paths, links outside dest and device files)."""
     dest.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive, "r:*") as tf:
-        tf.extractall(dest, filter="data")
-        return sorted(m.name for m in tf.getmembers() if m.isfile())
+    source = _zstd_to_tar(archive) if _is_zstd(archive) else archive
+    try:
+        with tarfile.open(source, "r:*") as tf:
+            tf.extractall(dest, filter="data")
+            return sorted(m.name for m in tf.getmembers() if m.isfile())
+    finally:
+        if source != archive:
+            source.unlink(missing_ok=True)
 
 
 def download_checkpoint(client, run_id: str, runs_dir: Path = DEFAULT_RUNS_DIR) -> dict:
+    """Download (once) and safely extract the best checkpoint. The platform serves a zstd-compressed tar
+    (magic 28 b5 2f fd, verified for run 43235ec1), so the archive is named .tar.zst when it is one."""
     out_dir = runs_dir / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
-    archive = out_dir / "best-checkpoint.tgz"
-    part = archive.with_suffix(".tgz.part")
-    with client.autoscientist.with_streaming_response.download(run_id) as response:
-        response.stream_to_file(part)
-    part.replace(archive)
+    existing = [p for p in (out_dir / "best-checkpoint.tar.zst", out_dir / "best-checkpoint.tgz") if p.is_file()]
+    if existing:
+        archive = existing[0]
+    else:
+        part = out_dir / "best-checkpoint.download.part"
+        with client.autoscientist.with_streaming_response.download(run_id) as response:
+            response.stream_to_file(part)
+        archive = out_dir / ("best-checkpoint.tar.zst" if _is_zstd(part) else "best-checkpoint.tgz")
+        part.replace(archive)
+    if archive.suffix == ".tgz" and _is_zstd(archive):  # an earlier download may be zstd despite the old .tgz name
+        archive = archive.replace(archive.with_name("best-checkpoint.tar.zst"))
     files = safe_extract_tgz(archive, out_dir / "best-checkpoint")
-    return {"archive": str(archive), "bytes": archive.stat().st_size, "extracted_to": str(out_dir / "best-checkpoint"),
+    return {"archive": str(archive), "format": "tar+zstd" if archive.name.endswith(".zst") else "tar (gzip/other)",
+            "bytes": archive.stat().st_size, "extracted_to": str(out_dir / "best-checkpoint"),
             "files": files, "downloaded_at": now_iso()}
 
 

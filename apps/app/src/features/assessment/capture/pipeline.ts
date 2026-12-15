@@ -19,6 +19,10 @@ import {
 } from '@moveguard/core';
 
 export const QUALITY_WINDOW_MS = 1500;
+/** On slow devices (< ~7 fps) keep at least this many frames so the gate (which needs 10) can still evaluate... */
+export const QUALITY_MIN_FRAMES = 12;
+/** ...but never let the window grow beyond this. */
+export const QUALITY_WINDOW_MAX_MS = 4000;
 export const QUALITY_EVAL_INTERVAL_MS = 100;
 export const STATS_KEEP = 8;
 /** No person for this long during recording counts as tracking lost. */
@@ -97,7 +101,8 @@ export class LivePipeline {
     const smoothed = this.smoother.push(raw);
     const tracking = this.monitor.update(raw, smoothed.held);
     this.window.push(smoothed);
-    while (this.window.length > 0 && raw.t - this.window[0]!.t > QUALITY_WINDOW_MS) this.window.shift();
+    while (this.window.length > QUALITY_MIN_FRAMES && raw.t - this.window[0]!.t > QUALITY_WINDOW_MS) this.window.shift();
+    while (this.window.length > 0 && raw.t - this.window[0]!.t > QUALITY_WINDOW_MAX_MS) this.window.shift();
 
     if (raw.t - this.lastEvalAt >= QUALITY_EVAL_INTERVAL_MS) {
       this.lastEvalAt = raw.t;

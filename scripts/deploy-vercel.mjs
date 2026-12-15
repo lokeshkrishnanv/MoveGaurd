@@ -249,6 +249,13 @@ if (args.has('--git-only')) {
   process.exit(okGit ? 0 : 7);
 }
 const state = loadState();
+if (args.has('--landing-only')) {
+  if (!args.has('--skip-build') && !build('@moveguard/landing', state)) process.exit(2);
+  const u = deploy(stage('landing'));
+  const okL = u ? await check(u, 'id="root"') : false;
+  log(`landing-only: ${u ?? 'deploy failed'} check=${okL ? 'ok' : 'FAILED'}`);
+  process.exit(okL ? 0 : 4);
+}
 log(`start (args: ${[...args].join(' ') || 'none'}); target app=${state.appUrl} landing=${state.landingUrl}`);
 if (!args.has('--skip-build')) {
   if (!build('@moveguard/app', state) || !build('@moveguard/landing', state)) process.exit(2);

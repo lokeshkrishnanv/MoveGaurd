@@ -70,3 +70,40 @@ def test_secrets_parser_and_no_values_in_description(tmp_path, monkeypatch):
     assert desc == {"ADAPTION_API_KEY": True, "EMPTY": False, "OTHER": True}
     assert "pt_live_secret" not in repr(desc)
     assert load_secret("ADAPTION_API_KEY", Path(tmp_path / "missing.env")) is None
+
+
+def _zstd_archive(tmp_path, members):
+    """Build a .tar.zst like the one Adaption serves (needs libarchive's bsdtar, e.g. Windows System32\\tar.exe)."""
+    import subprocess
+
+    from uiprmd_adaption.adaption_client import _bsdtar
+
+    tar = _bsdtar()
+    if not tar:
+        pytest.skip("bsdtar not available")
+    plain = tmp_path / "plain.tar"
+    with tarfile.open(plain, "w") as tf:
+        for name, data in members:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    archive = tmp_path / "best-checkpoint.tar.zst"
+    subprocess.run([tar, "--zstd", "-cf", str(archive), f"@{plain}"], check=True, capture_output=True)
+    assert archive.read_bytes()[:4] == b"\x28\xb5\x2f\xfd"
+    return archive
+
+
+def test_safe_extract_handles_zstd_checkpoint(tmp_path):
+    archive = _zstd_archive(tmp_path, [("./adapter_config.json", b"{}"), ("./adapter_model.safetensors", b"w")])
+    files = safe_extract_tgz(archive, tmp_path / "out")
+    assert files == ["./adapter_config.json", "./adapter_model.safetensors"]
+    assert (tmp_path / "out" / "adapter_config.json").read_bytes() == b"{}"
+    assert not list(tmp_path.glob("*.unpacked.tar"))  # temporary plain tar is cleaned up
+
+
+def test_safe_extract_zstd_still_blocks_traversal(tmp_path):
+    archive = _zstd_archive(tmp_path, [("adapter_config.json", b"{}"), ("../evil.txt", b"x")])
+    (tmp_path / "out").mkdir()
+    with pytest.raises(tarfile.FilterError):
+        safe_extract_tgz(archive, tmp_path / "out" / "ckpt")
+    assert not (tmp_path / "out" / "evil.txt").exists()

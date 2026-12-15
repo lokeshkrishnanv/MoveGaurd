@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import type { AssessmentRecord } from '@moveguard/core';
-import { createAiService, toCoachInput, AiError, UNREACHABLE_STATUS } from './index';
+import { createAiService, toCoachInput, AiError, UNREACHABLE_STATUS, shouldProbeFunctions } from './index';
 import { parseCoachRequest } from '../../../api/_lib/coach-input';
 
 function record(overrides: Record<string, unknown> = {}): AssessmentRecord {
@@ -75,6 +75,18 @@ describe('AI client', () => {
     expect((await missing.getStatus()).unreachable).toBe(true);
   });
 
+  it('skips the status request on a page served from this computer (no 404 in the console)', async () => {
+    const fetchImpl = vi.fn();
+    const local = createAiService({ fetchImpl, probe: false });
+    expect(await local.getStatus()).toEqual(UNREACHABLE_STATUS);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(shouldProbeFunctions('localhost')).toBe(false);
+    expect(shouldProbeFunctions('127.0.0.1')).toBe(false);
+    expect(shouldProbeFunctions('[::1]')).toBe(false);
+    expect(shouldProbeFunctions('localhost', true)).toBe(true);
+    expect(shouldProbeFunctions('moveguard-app.vercel.app')).toBe(true);
+  });
+
   it('normalises and caches the status per session; retries an unreachable status later', async () => {
     let t = 0;
     const fetchImpl = vi.fn(async () =>
@@ -110,6 +122,26 @@ describe('AI client', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/coach');
     expect(JSON.parse(String(init.body))).toMatchObject({ mode: 'explain', assessment: { type: 'squat', routineExerciseIds: ['clamshell'] } });
+  });
+
+  it('shows a sentence repeated for both sides only once', async () => {
+    const same = 'Knees drifting inward is a common movement pattern.';
+    const fetchImpl = vi.fn(async () =>
+      json({
+        summary: 'S',
+        observations: [
+          { tagId: 'knee_valgus', side: 'left', text: same },
+          { tagId: 'knee_valgus', side: 'right', text: ` ${same} ` },
+          { tagId: 'stiff_landing', text: 'Other' },
+        ],
+        nextSteps: [],
+        model: 'gemini',
+        speechText: 'S',
+        speechSig: 'v1.1.x',
+      }),
+    );
+    const out = await createAiService({ fetchImpl }).explain(record());
+    expect(out.observations.map((o) => o.text)).toEqual([same, 'Other']);
   });
 
   it.each([

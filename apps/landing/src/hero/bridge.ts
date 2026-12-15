@@ -29,6 +29,10 @@ export interface HeroBridge {
   /** Last clip-path written (skip identical writes). */
   clip: string;
   hit: ObjectHit;
+  /** "Show analysis view" is on: the wipe edge slides left, parallel to the cord, until the whole hero is State B. */
+  analysis: boolean;
+  /** Progress of that slide, 0 (edge on the cord) .. 1 (whole window State B); advanced by the frame loop. */
+  analysisProgress: number;
 }
 
 export function createBridge(reducedMotion: boolean): HeroBridge {
@@ -38,6 +42,8 @@ export function createBridge(reducedMotion: boolean): HeroBridge {
     layerB: null,
     clip: CLIP_NONE,
     hit: { valid: false, top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 }, radius: 0, anchor: { x: 0, y: 0 }, lengthPx: 1 },
+    analysis: false,
+    analysisProgress: 0,
   };
 }
 
@@ -46,4 +52,30 @@ export function writeClip(bridge: HeroBridge, clip: string): void {
   if (clip === bridge.clip || !bridge.layerB) return;
   bridge.layerB.style.clipPath = clip;
   bridge.clip = clip;
+}
+
+/** Duration of the analysis-view edge slide (s). */
+export const ANALYSIS_SLIDE_S = 0.9;
+
+/** Advances the analysis-view slide and returns its eased amount, 0..1 (instant under reduced motion). */
+export function stepAnalysis(bridge: HeroBridge, delta: number, reducedMotion: boolean): number {
+  const target = bridge.analysis ? 1 : 0;
+  const p = bridge.analysisProgress;
+  if (reducedMotion) bridge.analysisProgress = target;
+  else if (p !== target) {
+    const step = Math.min(0.1, Math.max(0, delta)) / ANALYSIS_SLIDE_S;
+    bridge.analysisProgress = target > p ? Math.min(target, p + step) : Math.max(target, p - step);
+  }
+  const t = bridge.analysisProgress;
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+/**
+ * Horizontal shift (px, toward screen-left) that puts the whole window on the B side of the line through
+ * `p` and `q` (canvas px, `q` below `p`), plus a margin.
+ */
+export function clearShift(p: Vec2, q: Vec2, height: number, margin = 24): number {
+  const dy = q.y - p.y;
+  const xAt = (y: number) => (Math.abs(dy) < 1e-6 ? p.x : p.x + ((q.x - p.x) * (y - p.y)) / dy);
+  return Math.max(0, Math.max(xAt(0), xAt(height)) + margin);
 }

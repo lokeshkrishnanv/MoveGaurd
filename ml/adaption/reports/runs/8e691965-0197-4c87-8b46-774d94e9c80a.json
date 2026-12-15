@@ -1,0 +1,311 @@
+{
+  "created_by": "ml/adaption/run_autoscientist.py",
+  "started_at": "2026-12-15T06:41:30+00:00",
+  "train_csv": "D:\\MoveGuardData\\processed\\ui_prmd\\adaption\\train.csv",
+  "train_rows": 4737,
+  "column_mapping": {
+    "prompt": "instruction",
+    "completion": "response"
+  },
+  "augmentation": "none (no synthetic rows requested; every training row is real UI-PRMD data)",
+  "held_out_test_subjects": [
+    "s09",
+    "s10"
+  ],
+  "test_rows_uploaded": 0,
+  "superseded_runs": [],
+  "previous_runs": [
+    "43235ec1-6d17-4ea6-9fc8-b578bca94a73"
+  ],
+  "note": "Run 43235ec1 succeeded but was under-trained: AutoScientist's recipe made only 21 optimiser steps (1 epoch, lr 1e-5) and its own trainer_state shows train loss 3.94 -> 2.64 and eval loss 2.65 per completion token, far from fitting a ~20-token deterministic JSON label. This run overrides n_epochs=3, learning_rate=2e-4 (standard for LoRA r16) and batch_size=8 (the platform maximum for this model); everything else is AutoScientist's choice.",
+  "dataset_id": "de223879-685b-48c9-927f-fd2d74014b88",
+  "ingested_rows": 4737,
+  "models_listed": [
+    {
+      "id": "google/gemma-3-4b-pt",
+      "size": "4B",
+      "methods": [
+        "sft"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "google/gemma-4-31B-it",
+      "size": "31B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "google/gemma-4-31B-it-VLM",
+      "size": "31B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "openai/gpt-oss-120b",
+      "size": "120B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "openai/gpt-oss-20b",
+      "size": "20B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "meta-llama/Llama-3.3-70B-Instruct-Reference",
+      "size": "70B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+      "size": "109B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 10485760.0
+    },
+    {
+      "id": "mistralai/Mixtral-8x7B-Instruct-v0.1",
+      "size": "46.7B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 32768.0
+    },
+    {
+      "id": "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16",
+      "size": "30B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16",
+      "size": "120B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3-4B-Base",
+      "size": "4B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 32768.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-122B-A10B",
+      "size": "122B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-2B",
+      "size": "2B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-4B",
+      "size": "4B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-9B",
+      "size": "9B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.6-27B",
+      "size": "27B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.6-35B-A3B",
+      "size": "35B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    }
+  ],
+  "requested_model": "Qwen/Qwen3.5-2B",
+  "hyperparams_override": {
+    "n_epochs": 3,
+    "learning_rate": 0.0002,
+    "batch_size": 8
+  },
+  "create_column_mapping": {
+    "prompt": "original_prompt",
+    "completion": "original_completion"
+  },
+  "run": {
+    "id": "8e691965-0197-4c87-8b46-774d94e9c80a",
+    "dataset_id": "de223879-685b-48c9-927f-fd2d74014b88",
+    "model": "Qwen/Qwen3.5-2B",
+    "status": "succeeded",
+    "created_at": "2026-12-15T06:41:32.252000Z",
+    "completed_at": "2026-12-15T06:59:46.214000Z",
+    "iterations_completed": 1.0,
+    "max_iterations": 1.0,
+    "target_win_rate": 0.9,
+    "best_win_rate": 0.8897,
+    "training_method": "instruction",
+    "best_hyperparams": {
+      "training_type": "lora",
+      "n_epochs": 3.0,
+      "learning_rate": 0.0002,
+      "batch_size": 8,
+      "lora_r": 16.0,
+      "lora_alpha": 32.0,
+      "lora_dropout": 0.0,
+      "lora_trainable_modules": "k_proj,up_proj,o_proj,q_proj,down_proj,v_proj,gate_proj",
+      "lr_scheduler_type": "cosine",
+      "min_lr_ratio": 0.1,
+      "scheduler_num_cycles": 0.5,
+      "warmup_ratio": 0.03,
+      "max_grad_norm": 1.0,
+      "weight_decay": 0.0,
+      "train_on_inputs": false,
+      "dpo_beta": null,
+      "dpo_normalize_logratios_by_length": null,
+      "rpo_alpha": null,
+      "simpo_gamma": null
+    },
+    "column_mapping": {
+      "prompt": "original_prompt",
+      "completion": "original_completion",
+      "reasoning_trace": null,
+      "chosen": null,
+      "rejected": null
+    },
+    "download_available": true,
+    "error": null,
+    "score_metric": "win_rate"
+  },
+  "updated_at": "2026-12-15T07:08:26+00:00",
+  "checkpoint": {
+    "archive": "D:\\MoveGuardData\\runs\\adaption\\8e691965-0197-4c87-8b46-774d94e9c80a\\best-checkpoint.tar.zst",
+    "format": "tar+zstd",
+    "bytes": 44335371,
+    "extracted_to": "D:\\MoveGuardData\\runs\\adaption\\8e691965-0197-4c87-8b46-774d94e9c80a\\best-checkpoint",
+    "files": [
+      "./README.md",
+      "./adapter_config.json",
+      "./adapter_model.safetensors",
+      "./chat_template.jinja",
+      "./config.json",
+      "./preprocessor_config.json",
+      "./processor_config.json",
+      "./special_tokens_map.json",
+      "./tokenizer.json",
+      "./tokenizer_config.json",
+      "./trainer_state.json"
+    ],
+    "downloaded_at": "2026-12-15T07:08:26+00:00"
+  }
+}

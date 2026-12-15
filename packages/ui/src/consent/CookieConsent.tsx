@@ -82,7 +82,8 @@ export function CookieConsent({ privacyHref, focusFallbackId = 'main', className
               {CONSENT_COPY.bannerTitle}
             </h2>
             <p className="mg-consent__body">
-              {CONSENT_COPY.bannerBody}
+              <span className="mg-consent__body-long">{CONSENT_COPY.bannerBody}</span>
+              <span className="mg-consent__body-short">{CONSENT_COPY.bannerBodyShort}</span>
               {privacyHref && (
                 <>
                   {' '}

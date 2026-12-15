@@ -15,10 +15,12 @@ export interface BackToTopProps {
   threshold?: number;
   /** Element to focus after scrolling (e.g. the skip-link target); default: the top of the document. */
   focusTargetId?: string;
+  /** CSS selector of full-screen (pinned) sections: the button hides while one of them is behind it. */
+  hideOver?: string;
   className?: string;
 }
 
-export function BackToTop({ label = 'Back to top', threshold, focusTargetId, className }: BackToTopProps) {
+export function BackToTop({ label = 'Back to top', threshold, focusTargetId, hideOver, className }: BackToTopProps) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -26,7 +28,15 @@ export function BackToTop({ label = 'Back to top', threshold, focusTargetId, cla
     const update = () => {
       frame = 0;
       const limit = threshold ?? window.innerHeight;
-      setVisible(window.scrollY > limit);
+      const vh = window.innerHeight;
+      // Hidden while a pinned section spans the bottom of the viewport, where the button sits.
+      const covered = hideOver
+        ? Array.from(document.querySelectorAll(hideOver)).some((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top < vh - 72 && r.bottom > vh - 16;
+          })
+        : false;
+      setVisible(window.scrollY > limit && !covered);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -39,7 +49,7 @@ export function BackToTop({ label = 'Back to top', threshold, focusTargetId, cla
       window.removeEventListener('resize', onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [threshold]);
+  }, [threshold, hideOver]);
 
   const goTop = () => {
     window.scrollTo({ top: 0, behavior: scrollBehavior() });

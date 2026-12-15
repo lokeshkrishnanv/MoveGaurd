@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { listProtocols } from '@moveguard/core';
 import { Banner, Button, CameraIcon, LockIcon, MicIcon, Steps, TextField, type StepItem } from '@moveguard/ui';
 import { PRIVACY_URL, TERMS_URL } from '../../config';
-import { useAuth } from '../../services/auth';
+import { safeReturnPath, useAuth } from '../../services/auth';
 import { useRepository } from '../../services/data';
 import { clearAttribution, readAttribution } from '../../services/data/attribution';
 import { DISPLAY_NAME_MAX } from '../../services/data/profile';
@@ -36,6 +36,7 @@ export default function OnboardingPage() {
   const auth = useAuth();
   const repo = useRepository();
   const navigate = useNavigate();
+  const location = useLocation();
   const initial = useMemo(readDraft, []);
   const [step, setStep] = useState(initial.step);
   const [name, setName] = useState(initial.name);
@@ -81,7 +82,8 @@ export default function OnboardingPage() {
       clearDraft();
       if (auth.applyProfile) auth.applyProfile(saved);
       else await auth.refreshMe();
-      navigate('/dashboard', { replace: true });
+      // A deep link that was sent here first (e.g. /assess/squat) opens once the intro is done.
+      navigate(safeReturnPath((location.state as { from?: unknown } | null)?.from) ?? '/dashboard', { replace: true });
     } catch (err) {
       setError(userMessage(err, 'We could not save your profile. Please try again.'));
       setSaving(null);

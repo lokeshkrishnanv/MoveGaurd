@@ -52,7 +52,7 @@ export interface HeroLayout {
   /** Swing angle at which the edge clears the whole sweep region (rad, negative). */
   sweepAngle: number;
   /**
-   * Angle held by the "Show analysis view" toggle (rad, negative): the further-left of `holdAngle` and
+   * Kept for composition checks (the analysis view now slides the edge instead of holding an angle): the further-left of `holdAngle` and
    * `sweepAngle`, so the whole copy column (eyebrow and headline included) shows State B. In the wide
    * layout this parks the object in the open band above the copy instead of across the headline.
    */

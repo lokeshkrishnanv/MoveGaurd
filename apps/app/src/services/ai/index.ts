@@ -11,8 +11,23 @@ export { createAiService, UNREACHABLE_STATUS, type AiServiceOptions } from './cl
 
 let service: AiService | null = null;
 
+/**
+ * The functions are deployed only with the hosted app. A page served from this computer (vite dev/preview or the
+ * static preview server) has no /api, so the status probe is skipped there instead of logging a 404.
+ * Set VITE_AI_LOCAL_FUNCTIONS=true when running the functions locally (for example with `vercel dev`).
+ */
+export function shouldProbeFunctions(hostname: string, localFunctions = false): boolean {
+  if (localFunctions) return true;
+  return !/^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)$/i.test(hostname);
+}
+
 /** Shared instance: status is fetched once per page session (an unreachable result is retried after 30 s). */
 export function getAiService(): AiService {
-  service ??= createAiService();
+  service ??= createAiService({
+    probe: shouldProbeFunctions(
+      typeof location === 'undefined' ? '' : location.hostname,
+      import.meta.env.VITE_AI_LOCAL_FUNCTIONS === 'true',
+    ),
+  });
   return service;
 }

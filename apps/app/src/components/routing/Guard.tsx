@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { ErrorState } from '@moveguard/ui';
-import { useAuth, type GuardDecision, type GuardState } from '../../services/auth';
+import { safeReturnPath, useAuth, type GuardDecision, type GuardState } from '../../services/auth';
 import { RouteFallback } from '../layout/RouteFallback';
 import { GuardExplanation } from './GuardExplanation';
 
@@ -49,7 +49,13 @@ export function Guard({ decide, children }: { decide: Decide; children?: ReactNo
     case 'loading':
       return <RouteFallback fullscreen />;
     case 'redirect':
-      return <Navigate to={decision.to} replace state={decision.keepFrom ? { from: location } : undefined} />;
+      return (
+        <Navigate
+          to={(decision.resumeFrom && safeReturnPath((location.state as { from?: unknown } | null)?.from)) || decision.to}
+          replace
+          state={decision.keepFrom ? { from: location } : undefined}
+        />
+      );
     case 'error':
       return <ProfileError />;
     case 'explain':

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toPoseLoadError } from './errors';
 import { formatModelProgress, ModelFetchError, parseContentLength, readWithProgress, type ModelProgress } from './model';
-import { toCoreLandmarks } from './engine';
+import { isMediapipeInfoLine, toCoreLandmarks } from './engine';
 import { isLowEndDevice } from './device';
 
 function streamResponse(chunks: number[], contentLength: string | null): Response {
@@ -51,6 +51,12 @@ describe('model download progress', () => {
 });
 
 describe('pose engine helpers', () => {
+  it('drops only the MediaPipe start-up INFO line that the runtime prints as an error', () => {
+    expect(isMediapipeInfoLine(['INFO: Created TensorFlow Lite XNNPACK delegate for CPU.'])).toBe(true);
+    expect(isMediapipeInfoLine(['Model failed to load'])).toBe(false);
+    expect(isMediapipeInfoLine(['INFO: Created TensorFlow Lite XNNPACK delegate for CPU.', new Error('x')])).toBe(false);
+  });
+
   it('maps load failures to honest states', () => {
     expect(toPoseLoadError(new ModelFetchError('Failed to fetch', null, true), 'fetch').kind).toBe('offline');
     expect(toPoseLoadError(new ModelFetchError('HTTP 404', 404, false), 'fetch').kind).toBe('network');

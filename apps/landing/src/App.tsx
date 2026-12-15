@@ -54,7 +54,7 @@ export default function App() {
         </ErrorBoundary>
       </main>
       <Footer />
-      <BackToTop focusTargetId="main" />
+      <BackToTop focusTargetId="main" hideOver=".tf--pinned" />
       <OfflineIndicator offlineMessage="You are offline. This page stays readable; opening the app needs a connection." />
       <FloatingContact />
       <CookieConsent privacyHref="/privacy" />

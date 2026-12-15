@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   readonly VITE_ENABLE_LOCAL_DEVICE_MODE?: string;
   readonly VITE_SUPPORT_EMAIL?: string;
+  /** "true" to call the AI functions from a localhost page (only when they run locally, e.g. `vercel dev`). */
+  readonly VITE_AI_LOCAL_FUNCTIONS?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;

@@ -32,6 +32,24 @@ export interface PoseEngineStats {
   model: PoseModelVariant | null;
 }
 
+/**
+ * The MediaPipe WebAssembly runtime prints its informational start-up line ("INFO: Created TensorFlow Lite XNNPACK
+ * delegate for CPU.") through console.error, which reads as a failure in the console. Only that exact
+ * informational line is dropped; every other message passes through unchanged.
+ */
+let mediapipeInfoFilterInstalled = false;
+export function isMediapipeInfoLine(args: readonly unknown[]): boolean {
+  return args.length === 1 && typeof args[0] === 'string' && /^INFO: Created TensorFlow Lite XNNPACK delegate for CPU\.?$/.test(args[0]);
+}
+function installMediapipeInfoFilter(): void {
+  if (mediapipeInfoFilterInstalled || typeof console === 'undefined') return;
+  mediapipeInfoFilterInstalled = true;
+  const original = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    if (!isMediapipeInfoLine(args)) original(...args);
+  };
+}
+
 const VIDEO_OPTIONS: PoseLandmarkerOptions = {
   runningMode: 'VIDEO',
   numPoses: 1,
@@ -120,6 +138,7 @@ export class PoseEngine {
     if (!bytes) throw new PoseLoadError('init', 'Model not loaded');
     let landmarker: PoseLandmarker;
     let delegate: PoseDelegate;
+    installMediapipeInfoFilter();
     try {
       const fileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_PATH);
       const preferGpu = !isSoftwareRenderer();

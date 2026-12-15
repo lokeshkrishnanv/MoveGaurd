@@ -283,5 +283,25 @@
     "error": null,
     "score_metric": "win_rate"
   },
-  "updated_at": "2026-12-15T06:24:24+00:00"
+  "updated_at": "2026-12-15T06:40:35+00:00",
+  "checkpoint": {
+    "archive": "D:\\MoveGuardData\\runs\\adaption\\43235ec1-6d17-4ea6-9fc8-b578bca94a73\\best-checkpoint.tar.zst",
+    "format": "tar+zstd",
+    "bytes": 43108272,
+    "extracted_to": "D:\\MoveGuardData\\runs\\adaption\\43235ec1-6d17-4ea6-9fc8-b578bca94a73\\best-checkpoint",
+    "files": [
+      "./README.md",
+      "./adapter_config.json",
+      "./adapter_model.safetensors",
+      "./chat_template.jinja",
+      "./config.json",
+      "./preprocessor_config.json",
+      "./processor_config.json",
+      "./special_tokens_map.json",
+      "./tokenizer.json",
+      "./tokenizer_config.json",
+      "./trainer_state.json"
+    ],
+    "downloaded_at": "2026-12-15T06:40:35+00:00"
+  }
 }

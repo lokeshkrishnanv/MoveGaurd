@@ -56,7 +56,9 @@ export default function VoiceCommandButton({ commands, onCommand, compact = fals
   else if (state.error) status = state.error;
   else if (state.lastHeard) status = `Heard "${HEARD_LABEL[state.lastHeard]}".`;
 
-  const label = state.listening ? 'Listening… press to stop' : 'Voice command';
+  // Compact (camera screen): the opt-in hint would not fit in the toolbar, so the icon button itself opens the opt-in.
+  const compactOptIn = compact && !ready && state.supported;
+  const label = state.listening ? 'Listening… press to stop' : compactOptIn ? 'Turn on voice commands' : 'Voice command';
 
   return (
     <div className={['vc', compact && 'vc--compact', state.listening && 'vc--listening'].filter(Boolean).join(' ')}>
@@ -64,24 +66,29 @@ export default function VoiceCommandButton({ commands, onCommand, compact = fals
         <button
           type="button"
           className="vc__button"
-          disabled={!ready}
-          aria-pressed={state.listening}
+          disabled={!ready && !compactOptIn}
+          aria-pressed={compactOptIn ? undefined : state.listening}
           aria-describedby={`${statusId}${ready ? '' : ` ${hintId}`}`}
-          onClick={() => (state.listening ? controller.cancel() : void controller.listenOnce())}
+          title={compact ? label : undefined}
+          onClick={() => {
+            if (compactOptIn) setOptIn(true);
+            else if (state.listening) controller.cancel();
+            else void controller.listenOnce();
+          }}
         >
           <span className="vc__icon" aria-hidden="true">
             {ready ? <MicIcon size={20} /> : <MicOffIcon size={20} />}
           </span>
           <span className={compact ? 'mg-visually-hidden' : 'vc__label'}>{label}</span>
         </button>
-        <p id={statusId} className="vc__status mg-body-s" role="status" aria-live="polite">
+        <p id={statusId} className={compact ? 'mg-visually-hidden' : 'vc__status mg-body-s'} role="status" aria-live="polite">
           {status}
         </p>
       </div>
       {!ready ? (
-        <p id={hintId} className="vc__hint mg-body-s mg-muted">
+        <p id={hintId} className={compact ? 'mg-visually-hidden' : 'vc__hint mg-body-s mg-muted'}>
           {state.supported ? 'Voice commands are off. ' : VOICE_MESSAGES.unsupported}
-          {state.supported && (
+          {state.supported && !compact && (
             <button type="button" className="vc__link" onClick={() => setOptIn(true)}>
               Turn on voice commands
             </button>

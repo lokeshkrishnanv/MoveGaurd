@@ -3,13 +3,14 @@
  * (initial contact, peak knee-in, settled, squat bottoms) and a playhead synced to the replay.
  * The chart is a visual aid; its text alternative summarises the phases.
  */
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { ReplayData } from '@moveguard/core';
 import type { DemoSeries } from './demoModel';
 
-const W = 640;
-const H = 150;
-const PAD = { l: 34, r: 10, t: 14, b: 22 };
+/** Drawn 1:1 in CSS pixels (the width is measured), so labels keep their normal font size at any width. */
+const DEFAULT_W = 640;
+const H = 170;
+const PAD = { l: 40, r: 12, t: 14, b: 24 };
 
 export interface TimelineProps {
   replay: ReplayData;
@@ -40,7 +41,7 @@ const KIND_CLASS: Record<string, string> = {
   foot_strike: 'contact',
 };
 
-const StaticChart = memo(function StaticChart({ replay, series }: Omit<TimelineProps, 'frame'>) {
+const StaticChart = memo(function StaticChart({ replay, series, W }: Omit<TimelineProps, 'frame'> & { W: number }) {
   const n = series.t.length;
   const t0 = series.t[0] ?? 0;
   const t1 = series.t[n - 1] ?? 1;
@@ -77,6 +78,21 @@ const StaticChart = memo(function StaticChart({ replay, series }: Omit<TimelineP
 });
 
 export function Timeline({ replay, series, frame }: TimelineProps) {
+  const figRef = useRef<HTMLElement>(null);
+  const [W, setW] = useState(DEFAULT_W);
+  useLayoutEffect(() => {
+    const el = figRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.round(el.clientWidth);
+      if (w > 0) setW((prev) => (Math.abs(prev - w) > 1 ? w : prev));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const n = series.t.length;
   const t0 = series.t[0] ?? 0;
   const t1 = series.t[n - 1] ?? 1;
@@ -84,7 +100,7 @@ export function Timeline({ replay, series, frame }: TimelineProps) {
   const px = xt(series.t[Math.min(Math.max(frame, 0), n - 1)] ?? t0);
   const kinds = new Set(replay.keyFrames.map((k) => KIND_CLASS[k.kind] ?? 'other'));
   return (
-    <figure className="lp-tl">
+    <figure className="lp-tl" ref={figRef}>
       <figcaption className="lp-tl__head">
         <span className="lp-tl__title">Movement timeline: knee-in angle</span>
         <span className="lp-tl__legend" aria-hidden="true">
@@ -96,8 +112,8 @@ export function Timeline({ replay, series, frame }: TimelineProps) {
           {kinds.has('bottom') && <span className="lp-tl__key lp-tl__key--bottom">Bottom of rep</span>}
         </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="lp-tl__svg" role="img" aria-label={`Knee-in angle over time for both knees with ${replay.keyFrames.length} phase markers: ${replay.keyFrames.map((k) => k.label).join('; ')}.`}>
-        <StaticChart replay={replay} series={series} />
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="lp-tl__svg" role="img" aria-label={`Knee-in angle over time for both knees with ${replay.keyFrames.length} phase markers: ${replay.keyFrames.map((k) => k.label).join('; ')}.`}>
+        <StaticChart replay={replay} series={series} W={W} />
         <line x1={px} x2={px} y1={PAD.t - 6} y2={H - PAD.b} className="lp-tl__playhead" />
       </svg>
     </figure>

@@ -88,7 +88,7 @@ describe('protected pages', () => {
   });
 
   it('requires onboarding first', () => {
-    expect(decideProtected(local({ me: me(null) }), onboarded)).toEqual({ kind: 'redirect', to: '/onboarding' });
+    expect(decideProtected(local({ me: me(null) }), onboarded)).toEqual({ kind: 'redirect', to: '/onboarding', keepFrom: true });
     expect(decideProtected(local({ me: me(null) }), { requireOnboarded: false })).toEqual({ kind: 'allow' });
   });
 
@@ -101,7 +101,7 @@ describe('protected pages', () => {
 describe('onboarding route', () => {
   it('is open until onboarding is complete, then leads to the dashboard', () => {
     expect(decideOnboarding(local({ me: me(null) }))).toEqual({ kind: 'allow' });
-    expect(decideOnboarding(local())).toEqual({ kind: 'redirect', to: '/dashboard' });
+    expect(decideOnboarding(local())).toEqual({ kind: 'redirect', to: '/dashboard', resumeFrom: true });
   });
 });
 

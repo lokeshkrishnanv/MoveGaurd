@@ -7,7 +7,6 @@ import { findThreshold, type MetricId } from '@moveguard/core';
 import {
   AngleReadout,
   ConfidenceMeter,
-  InfoIcon,
   PoseReplay,
   ScoreDial,
   Switch,
@@ -17,7 +16,6 @@ import {
 import { SECTIONS } from './content';
 import {
   computeDemo,
-  DEMO_DATA_LABEL,
   DEMO_SCENARIOS,
   frameAt,
   metric,
@@ -248,13 +246,6 @@ export function Demo() {
           </p>
         </header>
 
-        <p className="lp-demo__label" role="note">
-          <InfoIcon size={20} />
-          <span>
-            <strong>{DEMO_DATA_LABEL}.</strong> Score source: development heuristic (not validated).
-          </span>
-        </p>
-
         <fieldset className="lp-demo__scenarios">
           <legend className="lp-demo__legend">Scenario</legend>
           {DEMO_SCENARIOS.map((sc, i) => (
@@ -299,11 +290,13 @@ export function Demo() {
                 <Switch size="sm" label="Knee-in angle arcs" checked={arcs} onCheckedChange={setArcs} />
               </div>
               <LiveReadout result={result} frame={frame} />
-              <Timeline replay={result.replay} series={result.series} frame={frame} />
             </div>
             <div className="lp-demo__panel">
               <ResultSummary result={result} />
               <Measurements result={result} />
+            </div>
+            <div className="lp-demo__timeline-row">
+              <Timeline replay={result.replay} series={result.series} frame={frame} />
             </div>
           </div>
         )}

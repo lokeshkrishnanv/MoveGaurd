@@ -182,10 +182,6 @@ export default function Hero() {
     };
   }, [bridge]);
 
-  // Keep the analysis-view hold angle in step with the composition.
-  useEffect(() => {
-    if (analysisOn && layout) bridge.swing.setHold(layout.analysisAngle);
-  }, [bridge, analysisOn, layout]);
 
   // Motion: intro and variation switches (anime.js). Callbacks read the latest values through a ref.
   const callbacks = useRef<MotionCallbacks>({
@@ -312,10 +308,13 @@ export default function Hero() {
   // ── Object controls ──
   const push = () => bridge.swing.push(-1, amps?.push ?? 0.25);
   const nudge = (direction: -1 | 1) => bridge.swing.push(direction, amps?.nudge ?? 0.08);
+  // Analysis view: the edge slides across the whole hero (scene frame loop) while the object stays in its
+  // zone, fully visible; a small push keeps it alive (no push under reduced motion).
   const toggleAnalysis = () => {
     const on = !analysisOn;
     setAnalysisOn(on);
-    bridge.swing.setHold(on && layout ? layout.analysisAngle : null);
+    bridge.analysis = on;
+    if (on && !reducedMotion) nudge(-1);
   };
 
   const objectLabel = metaForLabel(shown);

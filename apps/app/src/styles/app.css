@@ -328,8 +328,13 @@
     flex-direction: column;
     height: 100dvh;
     padding: var(--mg-space-5) var(--mg-space-4);
-    border-right: 1px solid var(--mg-line);
     overflow-y: auto;
+  }
+
+  /* The divider lives on the content column: it stretches to the full page height, while the sticky
+     sidebar is only one viewport tall (a border on the sidebar stopped after the first screen). */
+  .app-body {
+    border-left: 1px solid var(--mg-line);
   }
 
   .app-sidebar .app-brand {

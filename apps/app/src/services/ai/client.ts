@@ -22,6 +22,11 @@ export interface AiServiceOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   now?: () => number;
+  /**
+   * false when the page is known to be served without the functions (a local static preview): getStatus()
+   * then reports "unreachable" without a request, so no 404 is logged. Default true.
+   */
+  probe?: boolean;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -59,8 +64,13 @@ function parseExplanation(body: unknown): CoachExplanation {
     throw new AiError('invalid_output', 'The AI coach returned an unexpected answer.');
   }
   const observations: CoachExplanation['observations'] = [];
+  // A pattern found on both sides often comes back with the same sentence twice; show each sentence once.
+  const seen = new Set<string>();
   for (const o of body.observations.filter(isObj)) {
     if (typeof o.tagId !== 'string' || typeof o.text !== 'string') continue;
+    const key = o.text.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
     const side: Side | undefined = o.side === 'left' ? 'left' : o.side === 'right' ? 'right' : undefined;
     observations.push({ tagId: o.tagId as ErrorTagId, ...(side ? { side } : {}), text: o.text });
   }
@@ -138,6 +148,7 @@ export function createAiService(options: AiServiceOptions = {}): AiService {
   }
 
   async function fetchStatus(): Promise<AiStatus> {
+    if (options.probe === false) return UNREACHABLE_STATUS;
     try {
       const res = await call('/api/ai-status', { method: 'GET', headers: { Accept: 'application/json' } }, AI_TIMEOUTS.statusMs);
       if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return UNREACHABLE_STATUS;

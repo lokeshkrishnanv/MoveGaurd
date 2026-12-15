@@ -6,7 +6,7 @@
 |---|---|
 | Landing site | https://moveguard-rho.vercel.app |
 | Web application (no account required) | https://moveguard-app.vercel.app |
-| Source repository | https://github.com/lokeshkrishnanv/moveguard |
+| Source repository | https://github.com/lokeshkrishnanv/MoveGaurd |
 
 > **Screening, not diagnosis.** MoveGuard helps people notice movement patterns. It does not diagnose injuries or medical conditions, and its scores are not injury probabilities. Anyone with pain or an injury should consult a qualified professional.
 

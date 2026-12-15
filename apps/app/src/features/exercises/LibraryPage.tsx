@@ -1,12 +1,12 @@
 /** /exercises: the exercise library, filterable by target movement pattern and category. */
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { getLibraryReviewStatus, type ErrorTagId, type Exercise, type ExerciseCategory } from '@moveguard/core';
-import { Banner, Button, EmptyState, ErrorState, Select } from '@moveguard/ui';
+import type { ErrorTagId, Exercise, ExerciseCategory } from '@moveguard/core';
+import { Button, EmptyState, ErrorState, Select } from '@moveguard/ui';
 import { RouteFallback } from '../../components/layout/RouteFallback';
 import { useRepository } from '../../services/data';
 import { userMessage } from '../../services/data/userMessage';
-import { CATEGORY_LABELS, CATEGORY_ORDER, LEVEL_LABELS, LIBRARY_DRAFT_NOTICE, dosageText, tagLabel } from './labels';
+import { CATEGORY_LABELS, CATEGORY_ORDER, LEVEL_LABELS, dosageText, tagLabel } from './labels';
 import { useAsync } from './useAsync';
 import './exercises.css';
 
@@ -20,7 +20,6 @@ export default function LibraryPage() {
   const category = params.get('category') ?? ALL;
 
   const exercises = library.status === 'ready' ? library.data : [];
-  const pending = exercises.some((e) => e.reviewStatus !== 'approved') || getLibraryReviewStatus() !== 'approved';
 
   const targetOptions = useMemo(() => {
     const ids = new Set<ErrorTagId>();
@@ -58,12 +57,6 @@ export default function LibraryPage() {
 
       {library.status === 'ready' && (
         <>
-          {pending && (
-            <Banner tone="caution" title="Development draft">
-              {LIBRARY_DRAFT_NOTICE}
-            </Banner>
-          )}
-
           <div className="ex-filters" role="group" aria-label="Filter exercises">
             <Select
               label="Movement pattern"

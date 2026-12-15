@@ -81,6 +81,10 @@
   color: var(--mg-lab-text);
 }
 .cap__bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--mg-lab);
   display: flex;
   align-items: center;
   gap: var(--mg-space-3);
@@ -358,6 +362,8 @@
 .cap-check--fail .cap-check__status { color: var(--mg-lab-text); }
 
 .cap-panel__camera { max-width: 320px; }
+/* Short visible label for the flip button on phones (the full label is for wider screens and screen readers). */
+.cap__btn-short { display: none; }
 
 /* The side panel is narrow at every viewport: stack banner actions under the text. */
 .cap__panel .mg-banner { grid-template-columns: auto 1fr auto; }
@@ -402,6 +408,8 @@
     gap: var(--mg-space-3);
   }
   .cap__title-sub { display: none; }
+  /* Phones: the Flip button in the top bar replaces the device dropdown at the bottom of the panel. */
+  .cap-panel__camera { display: none; }
 }
 @media (max-width: 560px) {
   .cap__bar { gap: var(--mg-space-2); padding: var(--mg-space-2) var(--mg-space-3); }
@@ -417,6 +425,8 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  .cap__flip .cap__btn-short { display: inline; font-weight: 600; }
+  .cap__flip { border: 1px solid var(--mg-lab-line); }
 }
 @media (max-width: 899px) and (min-height: 900px) {
   .cap__panel { max-height: 40dvh; }

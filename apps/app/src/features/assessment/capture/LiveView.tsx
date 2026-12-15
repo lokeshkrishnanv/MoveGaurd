@@ -128,6 +128,7 @@ export function LiveView(props: {
           {canSwitch && (
             <Button variant="ghost" size="sm" className="cap__flip" iconStart={<CameraSwitchIcon size={18} />} onClick={flipCamera} aria-label={flipLabel} title={flipLabel}>
               <span className="cap__btn-label">{flipLabel}</span>
+              <span className="cap__btn-short" aria-hidden="true">Flip</span>
             </Button>
           )}
           {snap.audio.available && (

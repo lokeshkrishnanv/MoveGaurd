@@ -77,7 +77,8 @@ if (opts['fake-camera']) {
     `--use-file-for-fake-video-capture=${path.resolve(String(opts['fake-camera']))}`,
   );
 } else if (opts['fake-media']) {
-  args.push('--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream');
+  const n = Number(opts['fake-devices'] ?? 0);
+  args.push(n > 1 ? `--use-fake-device-for-media-stream=device-count=${n}` : '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream');
 }
 
 const report = { console: [], pageErrors: [], failedRequests: [], evals: [] };

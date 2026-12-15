@@ -4,6 +4,7 @@ import {
   Banner,
   BatteryLowIcon,
   Button,
+  CameraSwitchIcon,
   ChevronLeftIcon,
   PauseIcon,
   PlayIcon,
@@ -91,6 +92,18 @@ export function LiveView(props: {
   const running = protocol.type === 'running';
   const countdown = snap.countdownRemainingMs === null ? null : Math.max(1, Math.ceil(snap.countdownRemainingMs / 1000));
   const canSwitch = (phase === 'setup' || phase === 'revalidating' || phase === 'paused') && snap.devices.length > 1;
+  // Phones: swap front/back by facing mode. Laptops with several webcams (facing unknown): go to the next camera.
+  const facing = camera?.facing ?? null;
+  const flipLabel = facing === 'environment' ? 'Use front camera' : facing === 'user' ? 'Use back camera' : 'Switch camera';
+  const flipCamera = (): void => {
+    if (facing) {
+      void c.switchCamera();
+      return;
+    }
+    const ids = snap.devices.map((d) => d.deviceId);
+    const next = ids[(ids.indexOf(camera?.deviceId ?? '') + 1) % ids.length];
+    void c.switchCamera(next);
+  };
 
   const onVoice = (cmd: VoiceCommand): void => {
     if (cmd === 'pause') c.pause();
@@ -112,6 +125,11 @@ export function LiveView(props: {
           <span className="cap__title-sub"> · tracked on this device</span>
         </p>
         <div className="cap__bar-actions">
+          {canSwitch && (
+            <Button variant="ghost" size="sm" className="cap__flip" iconStart={<CameraSwitchIcon size={18} />} onClick={flipCamera} aria-label={flipLabel} title={flipLabel}>
+              <span className="cap__btn-label">{flipLabel}</span>
+            </Button>
+          )}
           {snap.audio.available && (
             <Button
               variant="ghost"

@@ -281,7 +281,7 @@ The ML pipeline has its own virtual environment and tests: `ml/adaption/.venv/Sc
 | Gemini AI coach (Explain / Ask) | **Working** on the demo deployment, with server-side grounding checks and safety declines. |
 | ElevenLabs live speech (Listen) | **Working** on the demo deployment, for signed coach text only. |
 | Progress, baseline comparison, Risk Passport (print/PDF) | **Working** in device-only mode. |
-| Adaption movement-quality model | **Trained** (AutoScientist run succeeded, win rate 0.4319). Held-out evaluation **pending**. Serving **not enabled**, so the block is hidden. |
+| Adaption movement-quality model | **Trained** (selected AutoScientist run 8e691965 succeeded: win rate 0.89, eval loss 0.143). Held-out evaluation **pending**. Serving **not enabled**, so the block is hidden. |
 | Trained risk model (ONNX contract, server loader) | **Planned.** The contract and loader exist; there is no model yet ([docs/MODEL.md](docs/MODEL.md)). |
 | General ML pipeline (`ml/moveguard_ml`) | **Partially built.** Four dataset dossiers reviewed (UI-PRMD, KIMORE, BioCV, Stanford FAIR); only UI-PRMD is used so far. |
 | Cloud accounts, passport sharing, clinician dashboard | **Implemented in code, not enabled in the demo.** Firestore emulator tests and Cloud Run deployment have not been run. |

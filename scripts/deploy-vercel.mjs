@@ -223,7 +223,7 @@ function gitPublish() {
       return false;
     }
   }
-  const msg = `MoveGuard ${args.has('--fallback') ? 'automatic safety deployment' : 'submission build'}\n\nLanding page and device-only app with Gemini coach, ElevenLabs voice and an Adaption-trained model.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`;
+  const msg = `MoveGuard ${args.has('--fallback') ? 'automatic safety deployment' : 'submission build'}\n\nLanding page and device-only app with Gemini coach, ElevenLabs voice and an Adaption-trained model.`;
   const msgFile = path.join(DEPLOY, 'commit-msg.txt');
   fs.writeFileSync(msgFile, msg);
   const c = g(['commit', '-F', msgFile]);

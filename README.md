@@ -1,307 +1,534 @@
 # MoveGuard
 
-**Phone-camera movement screening that explains what it saw and coaches you through the fix.** Pose tracking runs on your device, and the camera video never leaves it.
+**Camera-based movement screening with on-device pose analysis, grounded AI explanation and voice coaching.**
 
-| | |
+| Resource | Location |
 |---|---|
-| Landing page | https://moveguard-rho.vercel.app |
-| App (no login) | https://moveguard-app.vercel.app |
-| Repository | https://github.com/lokeshkrishnanv/moveguard |
+| Landing site | https://moveguard-rho.vercel.app |
+| Web application (no account required) | https://moveguard-app.vercel.app |
+| Source repository | https://github.com/lokeshkrishnanv/moveguard |
 
-> **Screening, not diagnosis.** MoveGuard helps people notice movement patterns. It does not diagnose injuries or medical conditions, and its scores are not injury probabilities. Anyone with pain or an injury should see a qualified professional.
-
----
-
-## What it does
-
-MoveGuard follows the loop **scan → analyse → understand → correct → coach → re-test → track**:
-
-1. **Scan.** A guided camera assessment: jump landing, bodyweight squat, single-leg squat or treadmill running. A live quality gate makes sure the camera can see you properly before recording starts.
-2. **Analyse.** Joint angles, depth, alignment, left/right differences and consistency are measured on the device from 33 body landmarks per frame.
-3. **Understand.** You see plain-language results and the measurements behind them. An optional AI coach (Google Gemini) explains them and answers follow-up questions, using only your measurements.
-4. **Correct and coach.** A routine is planned from a curated exercise library. A routine player gives spoken cues (ElevenLabs voices).
-5. **Re-test and track.** Later assessments are compared against your *own* baseline. A printable **Risk Passport** summarises your history.
-
-An experimental movement-quality model, trained with **Adaption AutoScientist** on a public rehabilitation dataset, is integrated behind a feature flag. See [Adaption](#adaption-movement-quality-model).
+> **Screening, not diagnosis.** MoveGuard helps people notice movement patterns. It does not diagnose injuries or medical conditions, and its scores are not injury probabilities. Anyone with pain or an injury should consult a qualified professional.
 
 ---
 
-## 2-minute demo for judges
+## Contents
 
-You need a device with a camera and about 3 m of floor space.
-
-1. **Open the app** at https://moveguard-app.vercel.app. There is no sign-up. A device-only profile is created silently, and the short introduction can be skipped.
-2. **Start an assessment** and choose **Bodyweight squat** (8 squats) or **Jump landing** (3 landings). Allow camera access.
-3. **Set up.** Place the device 2.5–3.5 m away at about hip height, then face it. The quality gate tells you what to fix, on screen and by voice ("Step back", "Show your feet", "More light"). Once every check has passed for 1.5 s, a 3-second countdown starts the recording. Reps are counted aloud.
-4. **Results.** You get the score and category (labelled *Development heuristic (not validated)*), the confidence, the patterns that stood out, the measurements, a left/right comparison and a replay of key moments.
-5. **AI coach**, on the results page:
-   - **Explain my results** gives a Gemini explanation grounded in your measurements.
-   - **Ask the coach** answers follow-up questions, for example "What does knee-in angle mean?". Try "Is my knee injured?" to see the safety decline.
-   - **Listen** reads the explanation or answer aloud with ElevenLabs.
-6. **Routine.** Open the planned routine and press play. Spoken cues ("Next exercise", rest timers, "Stop if you feel pain") come from the pre-generated Sarah/George voice pack. Every voice command also has a button. You can switch voices in Settings.
-7. **Passport.** Open the Passport and choose **Print or save as PDF**.
-
-Everything in this path is stored only in the browser (IndexedDB). Settings has **Download my data** and **Delete all my data**.
+1. [Overview](#1-overview)
+2. [System architecture](#2-system-architecture)
+3. [Movement analysis pipeline](#3-movement-analysis-pipeline)
+4. [AI components](#4-ai-components)
+   - 4.1 [Google Gemini: grounded movement coach](#41-google-gemini-grounded-movement-coach)
+   - 4.2 [ElevenLabs: voice coaching](#42-elevenlabs-voice-coaching)
+   - 4.3 [Adaption: movement-quality model](#43-adaption-movement-quality-model)
+5. [Privacy, security and safety](#5-privacy-security-and-safety)
+6. [Technology stack](#6-technology-stack)
+7. [Repository structure](#7-repository-structure)
+8. [Local development](#8-local-development)
+9. [Deployment](#9-deployment)
+10. [Implementation status](#10-implementation-status)
+11. [Limitations and future work](#11-limitations-and-future-work)
+12. [Credits and licences](#12-credits-and-licences)
+13. [Further documentation](#13-further-documentation)
 
 ---
 
-## How we used Google Gemini, ElevenLabs and Adaption (stage study guide)
+## 1. Overview
 
-**The one-line story:** your phone camera sees your movement, MoveGuard measures it on your device, **Gemini explains** what the numbers mean in plain language, **ElevenLabs speaks** to you while you move, and **Adaption trained our own movement-quality model** on real lab data.
+### 1.1 Problem
+
+Movement faults such as knees collapsing inward on landing, shallow or uneven squats, and overstriding when running are linked to a higher risk of lower-limb injury. Assessing them normally needs a clinician or a motion-capture lab. Most people never get that assessment. When they do get feedback, it often arrives as numbers they cannot interpret.
+
+### 1.2 Solution
+
+MoveGuard turns an ordinary phone or laptop camera into a guided movement-screening tool. It works as a closed loop:
+
+| Stage | What happens |
+|---|---|
+| **Scan** | A guided camera assessment. A live quality gate confirms that the camera can see the person properly before recording starts. |
+| **Analyse** | Joint angles, depth, alignment, left/right differences and consistency are computed on the device from 33 body landmarks per frame. |
+| **Understand** | Results are shown in plain language with the underlying measurements. An optional AI coach (Google Gemini) explains them and answers follow-up questions, using only those measurements. |
+| **Correct** | A corrective routine is planned from a curated exercise library. |
+| **Coach** | A routine player gives spoken guidance using ElevenLabs voices, so the user does not need to watch the screen. |
+| **Re-test and track** | Later assessments are compared with the user's own baseline. A printable **Risk Passport** summarises their history. |
+
+A movement-quality model trained with **Adaption AutoScientist** on a public rehabilitation dataset is integrated behind a feature flag (Section 4.3).
+
+### 1.3 Design principles
+
+- **On-device analysis.** Pose estimation, quality checks, measurement and scoring all run in the browser. Camera video never leaves the device.
+- **Grounded AI.** Language models explain measured facts; they never produce the facts. Every model output is checked on the server against the input before it is shown.
+- **Graceful degradation.** Each AI feature has a non-AI fallback: template explanations, a device speech engine and a hidden model block. The core assessment works with no network services at all.
+- **Transparency.** The score is labelled as a development heuristic, AI output is attributed to its source, and features that are not validated are not presented as if they were.
+
+---
+
+## 2. System architecture
+
+### 2.1 High-level architecture
+
+MoveGuard is a client-heavy web application. All movement analysis runs in the browser. A small set of stateless serverless functions on Vercel acts as a secure gateway to the external AI services, so that no API key ever reaches the client.
 
 ```
-Camera ──▶ MediaPipe (on device, 33 body points) ──▶ measurements (knee angles, landing, symmetry…)
-                                                        │
-   ElevenLabs voice cues guide you while you move ◀─────┤
-                                                        ├──▶ Gemini: "what does this mean for me?" (explain + Q&A)
-                                                        │        └──▶ ElevenLabs reads the explanation aloud ("Listen")
-                                                        └──▶ Adaption-trained model: "does this repetition look correct?"
+┌──────────────────────────── BROWSER (user's device) ────────────────────────────┐
+│                                                                                  │
+│  Camera ─▶ MediaPipe Pose Landmarker (WebAssembly) ─▶ 33 landmarks per frame     │
+│              │                                                                   │
+│              ▼                                                                   │
+│  One Euro smoothing + tracking monitor (gaps, glitches, confidence)              │
+│              │                                                                   │
+│              ▼                                                                   │
+│  Quality gate (9 checks) ──fail──▶ corrective instruction (on screen + voice)    │
+│              │ pass                                                              │
+│              ▼                                                                   │
+│  Protocol state machine: rep / foot-strike detection + live voice cues           │
+│              │                                                                   │
+│              ▼                                                                   │
+│  Feature extraction ─▶ development heuristic score + movement tags               │
+│              │                                                                   │
+│              ▼                                                                   │
+│  Rule-based planner (curated library) ─▶ corrective routine                      │
+│              │                                                                   │
+│              ▼                                                                   │
+│  IndexedDB: results, keypoint replays, progress, Risk Passport                   │
+│                                                                                  │
+└───────┬──────────────────────┬──────────────────────┬───────────────────────────┘
+        │ measurements only    │ signed text only     │ numeric features only
+        ▼                      ▼                      ▼
+┌────────────────────────── VERCEL SERVERLESS FUNCTIONS ──────────────────────────┐
+│  /api/coach            /api/tts               /api/quality-model   /api/ai-status│
+│  validate input        verify HMAC signature  validate features    report which  │
+│  safety rules          voice allow-list       render training      services are  │
+│  Gemini call           length + rate limits   text format          configured    │
+│  grounding checks      ElevenLabs call        call served model    (no secrets)  │
+│  sign speech text                                                                │
+└───────┬──────────────────────┬──────────────────────┬───────────────────────────┘
+        ▼                      ▼                      ▼
+   Google Gemini API      ElevenLabs TTS API     Adaption-trained LoRA model
+                                                 (serving not yet enabled)
+
+Static assets (no key, cacheable, work offline once loaded):
+  /models/*     MediaPipe pose models (self-hosted)
+  /mediapipe/*  MediaPipe WebAssembly runtime (self-hosted)
+  /voice/*      pre-generated ElevenLabs cue pack (59 cues × 2 voices)
 ```
 
-| | Problem it solves | What the judge sees | Status |
+### 2.2 Runtime components
+
+| Component | Technology | Responsibility |
+|---|---|---|
+| Landing site (`apps/landing`) | React 19, Three.js / React Three Fiber, anime.js | Product presentation: 3D hero scene, a scroll-driven transformation from phone to analysis pipeline, and an interactive simulated assessment |
+| Web application (`apps/app`) | React 19, MediaPipe Tasks Vision, IndexedDB | Camera assessment, results, AI coach, routine player, progress, Risk Passport, settings |
+| Domain core (`packages/core`) | Pure TypeScript, no browser dependencies | Landmark model, quality gate, tracking, feature extraction, heuristic scoring, tags, planner, cue catalogue, exercise library and thresholds |
+| UI kit (`packages/ui`) | TypeScript, CSS custom properties | Design tokens, fonts, accessible components, charts, light and dark themes |
+| Serverless functions (`apps/app/api`) | Vercel Node.js functions, web-standard `Request`/`Response` | Secure gateway to Gemini, ElevenLabs and the Adaption model; input validation, rate limiting, output verification |
+| ML pipeline (`ml/adaption`) | Python 3.13, NumPy, SciPy, scikit-learn, Adaption SDK | Dataset extraction, biomechanical features, baselines, AutoScientist training and evaluation |
+
+### 2.3 Assessment data flow
+
+1. The user selects a protocol and grants camera access. The front or back camera can be switched at any time from the top bar.
+2. Every video frame goes to MediaPipe in the browser. Only the resulting landmarks are kept; frames are discarded right away.
+3. The quality gate evaluates a rolling window of landmarks every 100 ms. When all required checks pass, a 3-second countdown starts recording.
+4. During recording, the protocol state machine detects repetitions or foot strikes and triggers spoken cues.
+5. When recording ends, features are computed, scored, tagged and turned into a routine. Everything is saved to IndexedDB.
+6. On the results page, the user may ask the AI coach for an explanation. Only a minimal, anonymous summary of measurements is sent.
+
+### 2.4 Runtime modes
+
+| Mode | Storage | Accounts | Status |
 |---|---|---|---|
-| **Gemini** | Numbers like "knee-in 14°" mean nothing to most people | Results page: **Explain my results** and **Ask the coach** | Live on the hosted app |
-| **ElevenLabs** | You can't read a screen in the middle of a squat | Spoken coaching during the camera assessment and routine; **Listen** on results | Live on the hosted app |
-| **Adaption** | We need our *own* model that learns what correct vs faulty movement looks like | Real training runs, results and a ready integration (report: [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md)) | Model trained; live serving not enabled yet |
+| **Device-only** | Browser IndexedDB | None (a local profile is created silently) | Deployed |
+| **Cloud** | Firestore via a FastAPI service | Firebase Authentication; passport sharing and a clinician dashboard | Implemented in the repository, not deployed |
 
 ---
 
-### 1. Google Gemini: the grounded AI movement coach
+## 3. Movement analysis pipeline
 
-**Say this on stage (≈20 s):** "After your assessment, MoveGuard has precise measurements, but people don't think in degrees. So we built an AI coach with Gemini. It explains *your* result in plain language and answers your questions. The important part: Gemini only sees your measurements, and every sentence it writes is checked on our server. If it invents a number, mentions something we didn't measure, or uses medical language, we reject it."
+### 3.1 Assessment protocols
 
-**Demo moment:** finish an assessment (or open a result) → **Explain my results** → read the summary, the observation per movement pattern and the next steps → type a question in **Ask the coach**, e.g. *"Why does knee alignment matter?"* or *"Which exercise should I start with?"* → try a medical question (*"Do I have a torn ligament?"*) and show the polite decline.
+| Protocol | Camera view | Task | Principal measurements |
+|---|---|---|---|
+| Jump landing | Front | 3 landings from a low box or in place | Knee-in angle at landing, knee flexion, time to stabilise, trunk lean, left/right asymmetry |
+| Bodyweight squat | Front | 8 squats at a controlled pace | Knee alignment, depth, trunk lean, repetition consistency, form drift across the set |
+| Single-leg squat | Front | 5 squats on each leg, with a support nearby | Standing-knee alignment, pelvic drop, depth, lateral trunk lean, left/right difference |
+| Treadmill running | Side | 30–45 s at a comfortable pace | Cadence, overstride, vertical oscillation, knee flexion at foot strike, trunk lean, step-timing asymmetry |
 
-**How it works, step by step:**
-1. **The phone measures, not the AI.** All analysis (33 body points, knee angles, landing, symmetry) runs in the browser. Gemini is never shown video or body points.
-2. **A minimal, anonymous summary goes to our server:** assessment type, score and confidence, the movement patterns found (with side and severity), the measured values, a pain flag and the exercise ids in the routine. No name, no id, no video, no timestamps.
-3. **Our server function (`/api/coach`) calls Gemini** (`gemini-3.5-flash-lite`) with a strict system instruction (explain only these facts, no diagnosis, no injury prediction, only exercises from our library, calm plain language) and asks for **structured JSON** using a response schema: `summary`, `observations` per pattern, `nextSteps`.
-4. **We fact-check Gemini before showing anything.** The answer is rejected if it contains a number that isn't in the measurements, a movement pattern we didn't detect, an exercise outside the library, a link, diagnostic or predictive wording, or is too long. A rejected answer is retried once with the list of problems; if it fails again the app keeps its own on-device explanation (the user never sees a bad answer).
-5. **Safety rules run before the model.** Questions about pain, injury, diagnosis or treatment get a fixed, friendly reply ("please see a qualified professional") without calling Gemini at all; these replies are labelled as MoveGuard safety rules, not Gemini. If pain was reported, the first next step is always to see a professional.
-6. **Labelled and protected.** Answers show "Written by Gemini from your measurements" with the model name. The API key lives only on the server; requests are rate-limited (15/min per client, 150/min overall) and cross-site calls are refused.
+The camera is placed 2.5–3.5 m away at about hip height for every protocol.
 
-**Why this is a strong use of Gemini:** it turns raw biomechanics into personalised, understandable advice (the "chatbot that gives personalised advice" idea), but *grounded*: Gemini is used for what it is great at (language and explanation) while the facts come from our measurements and every output is verified.
+### 3.2 Pose estimation
 
-**Likely judge questions:**
-- *"What if Gemini hallucinates?"* → Every answer is validated on the server against the input; invented numbers, patterns or exercises are rejected and the app falls back to its own text.
-- *"Isn't it giving medical advice?"* → No: medical questions are declined by rules before Gemini is called, diagnostic words are blocked, and the app is framed as screening, not diagnosis.
-- *"What data does Google get?"* → Only an anonymous summary of measurements; never video, images, body points or identity.
+- **Model.** MediaPipe Pose Landmarker (`pose_landmarker_lite` or `full`), run in video mode through WebAssembly. Both the model files and the runtime are self-hosted.
+- **Output.** 33 image landmarks and 33 world landmarks per frame, each with visibility and presence scores.
+- **Smoothing.** A visibility-gated One Euro filter reduces jitter without adding noticeable lag.
+- **Tracking monitor.** Detects dropped frames, landmark glitches and tracking collapse, and produces a per-session tracking confidence.
 
-**Code:** `apps/app/api/coach.ts`, `apps/app/api/_lib/{coach-handler,coach-prompt,grounding,gemini,coach-input}.ts` (server); `apps/app/src/services/ai/` (client); `apps/app/src/features/assessment/results/AiCoachPanel.tsx` (UI); tests `apps/app/src/services/ai/api-*.test.ts`.
+### 3.3 Capture quality gate
+
+The quality gate keeps unreliable recordings from being analysed. It evaluates nine checks over a rolling window of about 1 second (at least 12 frames, extended to at most 4 seconds when the frame rate is low):
+
+| Check | Purpose | Effect on failure |
+|---|---|---|
+| Person present | A single person is detected | Blocks |
+| Full body visible | The required joints are visible and inside the frame | Blocks |
+| Distance | The person is neither too close nor too far | Blocks |
+| View angle | Facing the camera (front protocols) or side-on (running) | Blocks |
+| Framing | The body is roughly centred and the camera is level | Warns, and blocks only at the frame edge |
+| Lighting | The scene is neither too dark nor overexposed | Blocks when dark or overexposed; warns when backlit or flat |
+| Occlusion | The key joints are not hidden | Blocks |
+| Camera motion | The camera is held still | Warns |
+| Stability | The person is standing still before starting | Warns |
+
+Every failed check comes with a specific instruction, shown on screen and spoken aloud ("Step back", "Show your feet", "More light"). Recording starts once the required checks have passed for **0.7 s**, followed by a **3-second countdown**. A **0.4 s grace period** absorbs momentary detection blips, so a single noisy frame does not reset the countdown.
+
+**Side-view handling.** In a side view, the limbs farther from the camera are naturally hidden behind the body. For the running protocol, the full-body, occlusion and tracking checks therefore use only the near-side chain (shoulder, hip, knee, ankle, heel and foot). Analysis uses the same chain.
+
+### 3.4 Repetition detection and measurement
+
+A protocol-specific state machine segments the recording into repetitions, landings or foot strikes as they happen, and drives live cues such as repetition counts and form reminders.
+
+- **Per-repetition metrics:** knee-in angle, knee flexion, knee-to-ankle separation ratio, squat depth, trunk lean, lateral weight shift, time to stabilise after landing, pelvic drop, cadence, overstride and vertical oscillation.
+- **Derived metrics:** left/right asymmetry, repetition consistency and form drift across the set.
+- **Aggregation:** each metric is the median across valid repetitions, which makes it robust to a single poor repetition.
+
+The formulas, landmark definitions and validity rules are specified in [docs/ANALYSIS_SPEC.md](docs/ANALYSIS_SPEC.md).
+
+### 3.5 Scoring
+
+The score is a **development heuristic**, not a trained or validated model.
+
+- Each metric is mapped to a concern value between 0 and 1 using documented development thresholds (`packages/core/data/thresholds.json`).
+- A weighted average gives a 0–100 score, in three bands: **low** (below 35), **moderate** (35–64) and **elevated** (65 or above).
+- Movement tags (for example, knee valgus on landing or limited depth) record which patterns contributed.
+- The score is withheld, and a retake is requested, when tracking confidence is low or fewer than three metrics are available.
+- It is shown everywhere with the label **"Development heuristic (not validated)"**.
+
+A higher score means the measured movement differs more from the reference thresholds. It is not an injury probability.
+
+### 3.6 Exercise planning
+
+A deterministic rule set maps movement tags to exercises from a curated library of **19 exercises**. Each exercise has instructions, precautions, equipment, dosage and a difficulty level. All entries are marked `pending_clinical_review`.
+
+### 3.7 Progress and Risk Passport
+
+Each new assessment is compared with the user's own baseline, using a minimal detectable change for each metric, never a population norm. The Risk Passport summarises assessment history in a printable format that can be saved as a PDF.
 
 ---
 
-### 2. ElevenLabs: hands-free voice coaching
+## 4. AI components
 
-**Say this on stage (≈20 s):** "During a squat or a jump you can't look at your phone. So MoveGuard talks to you with ElevenLabs voices: it tells you to step back until your whole body is in frame, counts you in, reminds you to keep your knees aligned and to land softly, and guides you through the routine. And on the results page, one tap reads Gemini's explanation aloud."
+MoveGuard uses three AI services. Each has a separate, clearly defined role:
 
-**Demo moment:** start a camera assessment with sound on → hear setup guidance and the countdown → do the movement and hear the cues → open the routine player and hear "Next exercise", rest and "Switch sides" → on the results page press **Listen**.
+| Service | Role | Where it appears | Status |
+|---|---|---|---|
+| **Google Gemini** | Turns measured results into plain-language explanations and answers follow-up questions | Results page: *Explain my results* and *Ask the coach* | Live |
+| **ElevenLabs** | Speaks to the user while they move, and reads explanations aloud | Camera assessment, routine player, *Listen* on results | Live |
+| **Adaption** | Fine-tunes MoveGuard's own movement-quality model on real motion-capture data | Squat-form second opinion on the results page | Trained; serving not enabled |
 
-**How it works, step by step (two layers):**
-1. **A pre-recorded voice pack (no delay, works offline).** A script (`scripts/generate-voice-cues.mjs`) sent every coaching line in our cue catalogue to ElevenLabs once: **59 cues** (setup guidance, countdown, rep counts, form cues such as "Keep your knees aligned." and "Try a softer landing.", rest timers, safety and completion) in **two voices, Sarah (calm) and George (warm)**, model `eleven_flash_v2_5`. They are shipped as small MP3 files with the app (`apps/app/public/voice/`).
-2. **A smart audio coach plays them.** One utterance at a time (never overlapping), important/safety cues interrupt less important ones, frequent cues are throttled so it never chatters, and if a file is missing it falls back to the device's own voice. Because the files are static, the voice works offline and costs **zero credits** at runtime, and no key is ever in the browser.
-3. **Live speech for dynamic text.** Gemini's explanation is new every time, so **Listen** calls our server function `/api/tts`, which calls ElevenLabs and returns the audio.
-4. **Abuse-proof by design.** `/api/tts` only speaks text that carries a cryptographic signature (HMAC) issued by our own `/api/coach` endpoint, so nobody can use our key as a free text-to-speech service. Plus: a voice allow-list, a 900-character cap, rate limits (8/min per client, 60/min overall), and caching so replays don't spend credits again.
-5. **Credit-aware.** We run on a fixed free-tier quota, so the pack is generated once, live speech is short and cached, and if the quota ever runs out the app quietly switches to the device voice. "Voice by ElevenLabs" is credited wherever it's used.
+```
+Camera ─▶ MediaPipe (on device) ─▶ measurements (angles, landing, symmetry, cadence)
+                                        │
+   ElevenLabs cue pack guides the user ◀┤
+                                        ├─▶ Gemini: explanation and Q&A (server-verified)
+                                        │      └─▶ ElevenLabs reads the explanation aloud
+                                        └─▶ Adaption-trained model: "is this repetition correct?"
+```
 
-**Why this is a strong use of ElevenLabs:** voice is not decoration here; it makes the core experience (exercising in front of a camera) usable hands-free, and the signed-text design shows responsible use of an AI voice API.
+### 4.1 Google Gemini: grounded movement coach
 
-**Likely judge questions:**
-- *"Why pre-generate instead of calling the API live?"* → Coaching must be instant (no network delay mid-squat), work offline, and not burn credits; only truly dynamic text (Gemini's explanation) is synthesised live.
-- *"Can someone abuse your key?"* → No: live speech only accepts text signed by our own coach endpoint, with rate limits and length caps.
-- *"Does MoveGuard record my voice?"* → No. Speaker output (ElevenLabs) is separate from the optional push-to-talk voice commands, which are never continuous and never stored.
+**Purpose.** Biomechanical measurements such as "knee-in angle 14°" mean little to most users. Gemini turns the measured results into a personalised, plain-language explanation and answers the user's follow-up questions. It is constrained so that it can only describe facts that MoveGuard actually measured.
 
-**Code:** `scripts/generate-voice-cues.mjs`, `apps/app/public/voice/` (manifest + `sarah/` + `george/`), `apps/app/src/services/audio/` (voice pack, coach queue), `apps/app/api/tts.ts`, `apps/app/api/_lib/{tts-handler,signing}.ts`.
+**Model.** `gemini-3.5-flash-lite`, called from the server function `/api/coach` with structured JSON output.
 
----
+**Data sent.** A minimal, anonymous summary: assessment type, score and confidence, detected movement patterns (with side and severity), measured values, a pain flag and the exercise identifiers in the planned routine. No name, user identifier, video, image, landmarks or timestamps are sent. The request is made only when the user presses a coach button.
 
-### 3. Adaption: training MoveGuard's own movement-quality model
+**Request pipeline.**
 
-**Say this on stage (≈30 s):** "We didn't want to rely only on hand-written rules, so we trained our own AI model with Adaption's AutoScientist. We took UI-PRMD, a real public dataset where 10 people performed 10 exercises both correctly and incorrectly in a motion-capture lab. We turned every repetition into a biomechanics summary and asked a model to answer: which exercise is this, and was the form correct? We split the data by person, so two people were never shown to the model. Adaption fine-tuned a Qwen 2B model for us. Our first run under-trained; we diagnosed it from the loss curve, changed the recipe, and the second run reached a 0.89 win rate against the base model, with the loss dropping from 2.65 to 0.14."
+1. **Input validation.** The request body is size-capped and validated field by field against a strict schema. Unknown fields, tags and exercises are rejected.
+2. **Safety rules (before the model).** Questions about pain, injury, diagnosis or treatment get a fixed referral to a qualified professional without calling Gemini. These replies are labelled as MoveGuard safety rules, not as Gemini output. If pain was reported, the first next step is always a professional consultation.
+3. **Constrained generation.** A system instruction limits Gemini to explaining the supplied facts in calm, plain language, with no diagnosis, no injury prediction and only exercises from the library. A response schema enforces the output structure: `summary`, per-pattern `observations` and `nextSteps` in *explain* mode, and a single `answer` in *ask* mode.
+4. **Grounding verification (after the model).** Every response is checked before it is returned. A failed response is retried once with the list of problems. If it fails again, the app falls back to its own on-device template explanation, so the user never sees an unverified answer.
 
-**What AutoScientist is (one sentence):** Adaption's automated training loop; you upload your own data, it picks or accepts a training recipe, fine-tunes an open model (here with LoRA adapters), and evaluates the result against the base model with a **win rate**.
+| Verification rule | A response is rejected if it… |
+|---|---|
+| Numeric grounding | contains a number that does not appear in the supplied measurements |
+| Pattern grounding | mentions a movement pattern that was not detected |
+| Exercise grounding | recommends an exercise outside the curated library |
+| Medical language | uses diagnostic or predictive wording |
+| Content hygiene | contains links or exceeds the length limits |
 
-**How we did it, step by step:**
-1. **Real data, legally usable.** UI-PRMD (University of Idaho; public domain, PDDL 1.0): 10 healthy adults × 10 rehabilitation exercises (including the deep squat), each done correctly and deliberately "non-optimally", recorded with Vicon motion capture at 100 Hz. 1,979 of 1,980 repetitions were usable.
-2. **Biomechanics features.** For each repetition we compute 25 documented features with NumPy/SciPy (knee flexion range, hip/pelvis depth, trunk inclination, knee-to-ankle separation, left/right asymmetry, duration, speed, smoothness…). Each repetition is written three ways: all features, a *front-camera* subset and a *side-camera* subset, matching what MoveGuard can measure from a phone.
-3. **Fair split, fixed before training.** Participants s01–s08 for training (1,579 repetitions), **s09–s10 held out as the test set (400 repetitions) and never uploaded** to Adaption.
-4. **Training data for a language model.** Each row is a text summary of the features (prompt) and the answer as JSON (`{"exercise": …, "form": "correct" | "incorrect"}`): **4,737 real training rows**, no synthetic data.
-5. **Uploaded and trained with the Adaption Python SDK** (`ml/adaption/`). Along the way we found and fixed a real pipeline issue: in raw upload mode the platform stored our rows in different columns, so the first attempt trained on empty fields; we diagnosed it from the exported dataset and fixed it with an explicit column mapping.
-6. **Run 1 (AutoScientist's default recipe, 1 epoch):** succeeded but under-trained: 21 optimiser steps, loss 2.65, **win rate 0.43** (it did not beat the base model).
-7. **Run 2 (our recipe: 3 epochs, learning rate 2e-4, batch 8, chosen from the training-side evidence only):** 63 optimiser steps, loss **0.143**, **win rate 0.89** (target 0.90). The trained LoRA adapter (about 44 MB) was downloaded.
-8. **Integrated into the app, ready to switch on.** `POST /api/quality-model` takes only validated numbers (no video, no body points, no ids), writes them in exactly the same text format as training (checked byte-for-byte by shared tests) and calls the served model; the results page then shows a squat-form second opinion labelled **"Experimental model trained with Adaption"**. It never changes the risk score.
+5. **Speech signing.** The verified text is signed with an HMAC (SHA-256, with an expiry) so that it can later be voiced by `/api/tts` (Section 4.2).
+
+**Attribution and protection.** Responses are labelled "Written by Gemini from your measurements" with the model name. The API key exists only as a server environment variable. Requests are rate-limited to 15 per minute per client and 150 per minute overall, and cross-site requests are refused.
+
+**Source:** `apps/app/api/coach.ts`; `apps/app/api/_lib/{coach-handler,coach-input,coach-prompt,gemini,grounding,signing}.ts`; client in `apps/app/src/services/ai/`; UI in `apps/app/src/features/assessment/results/AiCoachPanel.tsx`.
+
+### 4.2 ElevenLabs: voice coaching
+
+**Purpose.** Users cannot read a screen while squatting, jumping or running. ElevenLabs voices make the assessment and the routine usable hands-free: they guide setup, count repetitions, give form cues and read the AI coach's explanation aloud.
+
+The integration has two layers.
+
+**Layer 1: pre-generated cue pack.**
+- The build script `scripts/generate-voice-cues.mjs` synthesised every line in the cue catalogue once: **59 cues** covering setup guidance, the countdown, repetition counts, form cues ("Keep your knees aligned", "Try a softer landing"), rest timers, safety reminders and completion.
+- There are **two voices**: Sarah (calm) and George (warm), selectable in Settings. Model: `eleven_flash_v2_5`.
+- The cues ship as static MP3 files (`apps/app/public/voice/`) with a manifest. They play instantly, work offline once loaded, need no API key in the browser and use no credits at runtime.
+
+**Audio coach.** A playback queue plays one utterance at a time and never overlaps them. Safety and high-priority cues take precedence over lower-priority ones, and frequent cues are throttled. If a file is unavailable, the device's built-in speech engine is used instead.
+
+**Layer 2: live speech for dynamic text.** Gemini's explanations are different every time, so *Listen* calls the server function `/api/tts`, which requests audio from ElevenLabs and returns it to the browser.
+
+**Abuse resistance.** `/api/tts` will only synthesise text that carries a valid, unexpired signature issued by `/api/coach`, so the endpoint cannot be used as a general-purpose text-to-speech service. Further controls:
+- a voice allow-list;
+- a 900-character limit and a 4 KB request-body cap;
+- rate limits of 8 requests per minute per client and 60 per minute overall;
+- a server-side audio cache keyed on voice, model and text, so a repeated request for the same text does not call ElevenLabs again.
+
+**Credit management.** The service runs on a fixed quota. Pre-generating the cue pack once keeps runtime usage to short, signed explanations. If the quota runs out, the app switches to the device voice without interrupting the user. "Voice by ElevenLabs" is credited wherever the voices are used.
+
+**Source:** `scripts/generate-voice-cues.mjs`; `apps/app/public/voice/`; `apps/app/src/services/audio/`; `apps/app/api/tts.ts`; `apps/app/api/_lib/{tts-handler,signing}.ts`.
+
+### 4.3 Adaption: movement-quality model
+
+**Purpose.** To complement the rule-based heuristic with a model that learns what correct and faulty movement look like from real laboratory data. The model was trained with **Adaption AutoScientist**, Adaption's automated fine-tuning loop. It takes a user-supplied dataset, fine-tunes an open base model with LoRA adapters and evaluates the result against the base model with a win rate.
+
+**Task formulation.** Adaption fine-tunes language models, so movement quality was framed as a structured-reading task. The model receives a text rendering of a repetition's biomechanical features and returns JSON:
+
+```json
+{ "exercise": "deep_squat", "form": "correct" }
+```
+
+Predicting the exercise as well as the form is a built-in sanity check. If the model does not recognise the movement as a squat, the app reports the result as uncertain.
+
+**Dataset.** UI-PRMD (University of Idaho; public domain, Open Data Commons PDDL 1.0): 10 healthy adults performing 10 rehabilitation exercises, including the deep squat. Each exercise was performed correctly and deliberately incorrectly, and recorded with Vicon motion capture at 100 Hz. 1,979 of 1,980 repetitions were usable.
+
+**Method.**
+
+1. **Feature extraction.** 25 documented biomechanical features are computed per repetition with NumPy and SciPy: knee flexion range, hip and pelvis depth, trunk inclination, knee-to-ankle separation, left/right asymmetry, duration, velocity, smoothness and others.
+2. **Camera-matched profiles.** Each repetition is rendered three times: with all features, with a front-camera subset and with a side-camera subset, matching what MoveGuard can measure from a phone.
+3. **Participant-level split, fixed before any modelling.** Participants s01–s08 are used for training (1,579 repetitions). Participants s09–s10 are held out as the test set (400 repetitions) and were **never uploaded** to Adaption.
+4. **Training data.** 4,737 real training rows (prompt: the feature text; completion: the JSON label). No synthetic data was used.
+5. **Training.** Data was uploaded and runs were managed with the Adaption Python SDK (`ml/adaption/`). An explicit column mapping was added after the exported dataset showed that raw-mode upload had placed the fields in unexpected columns.
 
 <!-- ADAPTION_RESULTS:START -->
-**Results (real runs, 2026-12-15; details in [§5.1 of the report](docs/ml/ADAPTION_MODEL.md#51-run-state-at-hand-off)):**
+**Training runs** (2026-12-15; full details in [§5.1 of the model report](docs/ml/ADAPTION_MODEL.md#51-run-state-at-hand-off)):
 
-| Run | Recipe | Optimiser steps | Eval loss (Adaption holdout) | Best win rate vs base model |
+| Run | Recipe | Optimiser steps | Evaluation loss (Adaption holdout) | Win rate vs base model |
 |---|---|---|---|---|
-| `43235ec1` | AutoScientist default (1 epoch, lr 1e-5) | 21 | 2.65 | 0.43 |
-| **`8e691965`** (selected) | our overrides (3 epochs, lr 2e-4, batch 8) on `Qwen/Qwen3.5-2B`, LoRA r16 | 63 | **0.143** | **0.89** (target 0.90) |
+| `43235ec1` | AutoScientist default: 1 epoch, learning rate 1e-5 | 21 | 2.65 | 0.43 |
+| **`8e691965`** (selected) | 3 epochs, learning rate 2e-4, batch size 8; base `Qwen/Qwen3.5-2B`, LoRA rank 16 | 63 | **0.143** | **0.89** |
 
-**Reference baselines on the same split (scikit-learn, held-out test people s09–s10):** exercise classification **91.8 %** (n = 400), correct-vs-incorrect form over all exercises **89.0 %** (n = 400), deep-squat form 95–97.5 % (n = 40, optimistic: leave-one-person-out validation of about 65–77 % is the realistic expectation for a new person). Source: `ml/adaption/reports/baselines.md`.
+The first run under-trained: 21 optimiser steps with a flat loss curve. The recipe for the second run was changed using training-side evidence only. Loss fell from 2.65 to 0.143, and the win rate rose from 0.43 to 0.89. The resulting LoRA adapter is about 44 MB.
+
+**Reference baselines** (scikit-learn, same split, evaluated on held-out participants s09–s10):
+
+| Task | Accuracy | n |
+|---|---|---|
+| Exercise classification | 91.8 % | 400 |
+| Correct vs incorrect form, all exercises | 89.0 % | 400 |
+| Correct vs incorrect form, deep squat | 95–97.5 % | 40 |
+
+The deep-squat figure is optimistic because of the small sample. Leave-one-participant-out validation (about 65–77 %) is the realistic expectation for a new person. Source: `ml/adaption/reports/baselines.md`.
 <!-- ADAPTION_RESULTS:END -->
 
-**Be honest about these on stage (judges respect it):**
-- The **win rate is Adaption's own training-side comparison** (on rows from the training participants), not a test accuracy. **Testing the Adaption model on the two held-out people is still pending**.
-- **Adaption doesn't host trained models**, so showing it live needs our own GPU server for the adapter (for example vLLM). Until then the app keeps the Adaption block hidden instead of faking it; the endpoint and UI are built and tested.
-- The cohort is small and healthy, the "incorrect" movements were performed on purpose, and the model has learned from lab motion capture, not phone cameras (the lab-to-phone gap is the next thing to close).
+**Application integration.**
+- `POST /api/quality-model` accepts only validated numeric squat features: no video, landmarks or identifiers.
+- The endpoint renders the features in exactly the same text format used in training. Shared fixture tests check this byte for byte.
+- It calls the served model and returns the prediction.
+- The results page shows the prediction as a squat-form second opinion labelled **"Experimental model trained with Adaption"**. It never changes the heuristic score.
 
-**Likely judge questions:**
-- *"Why a language model for a classification task?"* → Adaption's platform fine-tunes language models, so we framed movement quality as "read a structured biomechanics summary, answer in JSON". A 2B model with a 44 MB LoRA adapter is small, and the same model can later learn to explain its answer. We also predict the exercise, which works as a sanity check: if the model doesn't recognise a squat, the app shows "uncertain".
-- *"How do you know it's not cheating?"* → The split is by person, fixed before training, and the two test people were never uploaded.
-- *"What did you learn from run 1?"* → That the default recipe under-trained (21 steps, flat loss); we changed epochs and learning rate based on training-side evidence only and the loss fell from 2.65 to 0.14.
+**Current status.**
+- The **win rate** is Adaption's training-side comparison against the base model. It is not a held-out test accuracy.
+- Evaluation on the two held-out participants is **pending**.
+- Adaption does not host trained models, so live inference needs a separate GPU server for the adapter, such as vLLM. Until one is configured, the endpoint returns `503 not_configured` and the application hides the model block instead of showing placeholder output.
 
-**Code and report:** `ml/adaption/` (extraction, features, dataset, baselines, AutoScientist client, evaluation), `apps/app/api/quality-model.ts`, `apps/app/src/services/ai/adaption.ts`, full write-up in [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md).
-
----
-
-## How the camera analysis works
-
-1. **Pose on the device.** MediaPipe Pose Landmarker (WebAssembly, `pose_landmarker_lite` or `full`) runs in the browser in video mode. It gives 33 image landmarks and 33 world landmarks per frame. Frames are smoothed with a visibility-gated One Euro filter and monitored for gaps and glitches.
-2. **Quality gate.** Nine checks run over a rolling 1.5 s window: person present, full body visible, distance, framing and camera roll, lighting and backlight, occlusion, standing still, camera motion, and view angle. Each failure comes with a specific fix. Recording starts only when every check has passed continuously for 1.5 s.
-3. **Reps and features.** A protocol state machine detects reps live.
-   - **Metrics:** knee-in angle, knee flexion, knee-to-ankle separation ratio, squat depth, trunk lean, lateral weight shift, time to stabilise after landing, pelvic drop, cadence, overstride and others.
-   - **Derived:** left/right asymmetry, movement consistency and form drift across the set.
-   - Each value is the median across valid reps. The formulas are in [docs/ANALYSIS_SPEC.md](docs/ANALYSIS_SPEC.md).
-4. **Score: a development heuristic, clearly labelled.** Each metric gets a concern from 0 to 1, using thresholds in `packages/core/data/thresholds.json`. The weighted average becomes a 0–100 score with categories low (< 35), moderate (35–64) and elevated (≥ 65), plus movement tags.
-   - The score is shown everywhere as **"Development heuristic (not validated)"**. It is not a trained model and not an injury probability.
-   - It is withheld (retake required) when tracking confidence is low or fewer than 3 metrics are available.
-5. **Plan.** Rules map tags to exercises from a curated library of 19 exercises, which is pending clinical review.
-
-Only keypoints are recorded, never video. Progress compares each result with your own baseline, using minimal detectable change, never a population norm.
+**Source:** `ml/adaption/` (extraction, features, dataset builder, baselines, AutoScientist client, evaluation); `apps/app/api/quality-model.ts`; `apps/app/src/services/ai/adaption.ts`. Full report: [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md).
 
 ---
 
-## Privacy and safety
+## 5. Privacy, security and safety
 
-- **Camera video never leaves the device** and is never stored. Only keypoints and derived measurements are kept.
-- **Device-only mode** (the demo) keeps everything in the browser's IndexedDB, with no account and no server-side storage. Settings has download and delete options. There are no third-party analytics and no advertising cookies.
-- **AI calls carry a minimal summary** (measurements and tags, no identifiers), sent only when you press a coach button. Keys exist only as server environment variables, never in client code or the repository.
-- **Security:** strict input validation, body-size caps, rate limits, safe error messages and no sensitive data in logs. A Content-Security-Policy and security headers are set; `wasm-unsafe-eval` is allowed on the app only, for MediaPipe.
-- **Safety:**
-  - Spoken and written "stop if you feel pain" cues.
-  - Pain reports always lead to "see a qualified professional".
-  - Medical questions to the coach are declined.
-  - No diagnostic wording.
-  - Risk is never shown by colour alone.
+### 5.1 Privacy
+
+- **Camera video never leaves the device** and is never stored. Only landmarks and derived measurements are kept.
+- In device-only mode, all data stays in the browser's IndexedDB, with no account and no server-side storage. Settings has **Download my data** and **Delete all my data**.
+- AI requests carry only a minimal, anonymous summary of measurements, and are sent only when the user asks.
+- No third-party analytics and no advertising cookies.
+
+### 5.2 Security
+
+- API keys exist only as server-side environment variables. They are never in client bundles or the repository.
+- Every serverless function applies:
+  - method checks;
+  - content-type checks;
+  - request-body size limits;
+  - strict schema validation;
+  - per-client and global rate limits;
+  - generic error messages that never echo input;
+  - logging with no sensitive data.
+- Live speech accepts only server-signed text (HMAC-SHA-256 with expiry, compared in constant time).
+- A strict Content-Security-Policy and standard security headers are set (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`). `wasm-unsafe-eval` is allowed on the application only, as required by MediaPipe.
+- The MediaPipe runtime and models are self-hosted, so no third-party scripts are loaded at runtime.
+
+### 5.3 Safety
+
+- Spoken and written "stop if you feel pain" reminders appear throughout the assessment and the routines.
+- A pain report always leads to a recommendation to consult a qualified professional.
+- Medical questions to the AI coach are declined by deterministic rules before any model is called.
+- No diagnostic wording appears anywhere in the product, and the score is never presented as an injury probability.
+- Risk categories are never conveyed by colour alone.
 
 ---
 
-## Architecture
+## 6. Technology stack
 
-```
- BROWSER (on the device)                                  VERCEL (moveguard-app)
- ─────────────────────────────────────────────            ──────────────────────────────────────
- Camera
-   └─▶ MediaPipe Pose (WASM) ── 33 landmarks/frame
-         └─▶ smoothing + tracking monitor
-               └─▶ quality gate ──fail──▶ fix instructions (text + voice)
-                     └─▶ rep detection + live cues
-                           └─▶ features ─▶ dev heuristic score + tags
-                                 └─▶ planner (curated library) ─▶ routine
-                                       └─▶ IndexedDB: results, progress, passport
-
- Results page ── summary (numbers/tags only) ───────────▶ /api/coach ─▶ Gemini
-              ◀── validated JSON + speech signature ────    (schema + grounding checks)
-              ── signed text ───────────────────────────▶ /api/tts ──▶ ElevenLabs
-              ◀── audio/mpeg ───────────────────────────
-              ── squat features (numbers only) ─────────▶ /api/quality-model ─▶ served Adaption LoRA
-                                                            (not enabled: returns 503, UI hides block)
- Routine/assessment cues ◀── static /voice/*.mp3 (ElevenLabs pack, no key, works offline)
- Coach availability      ◀── /api/ai-status (what is configured, never secrets)
-```
-
-The repository also contains a **cloud mode**: Firebase Authentication plus a FastAPI service backed by Firestore, with passport sharing and a clinician dashboard. It is implemented, but **not enabled in the submitted demo**. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-| Path | What it is |
+| Layer | Technologies |
 |---|---|
-| `apps/landing` | Landing site (React 19, Three.js / React Three Fiber, anime.js) |
-| `apps/app` | Main app (React 19, MediaPipe Tasks Vision, IndexedDB) and its Vercel functions in `apps/app/api` |
-| `packages/core` | Pure TypeScript domain logic: landmarks, quality gate, features, heuristic, planner, plus shared JSON data (exercises, cues, thresholds) |
-| `packages/ui` | Design tokens, fonts, accessible components and charts |
-| `ml/adaption` | Adaption training pipeline (Python) |
-| `ml/moveguard_ml` | General ML pipeline scaffold (registry, schema) |
-| `services/api`, `firebase`, `infra` | Cloud-mode API, Firestore rules, Docker/nginx/Cloud Run (not used by the demo) |
-| `apps/annotate` | Internal physiotherapist annotation and research-collection tool |
-| `docs` | Architecture, specifications, ML report, dataset dossiers |
-
-## Tech stack
-
-- **Front end:** TypeScript 7, React 19, Vite 8, MediaPipe Tasks Vision 1.4, Three.js / React Three Fiber / drei (landing), anime.js 5, idb, zod 4, Vitest 5.
-- **Serverless:** Vercel Node.js functions (web-standard `Request`/`Response`).
-- **AI:** Google Gemini API, ElevenLabs text-to-speech (`eleven_flash_v2_5`), Adaption AutoScientist (Qwen3.5-2B LoRA).
-- **ML:** Python 3.13, NumPy, SciPy, scikit-learn.
-- **Cloud mode (not deployed):** FastAPI, Firebase Authentication, Firestore.
+| Front end | TypeScript 7, React 19, Vite 8, MediaPipe Tasks Vision 1.4, Three.js, React Three Fiber, drei, anime.js 5, idb, zod 4 |
+| Serverless | Vercel Node.js functions (web-standard `Request`/`Response`) |
+| AI services | Google Gemini API (`gemini-3.5-flash-lite`), ElevenLabs text-to-speech (`eleven_flash_v2_5`), Adaption AutoScientist (Qwen3.5-2B with LoRA) |
+| Machine learning | Python 3.13, NumPy, SciPy, scikit-learn, Adaption Python SDK |
+| Testing | Vitest 5, Testing Library, fake-indexeddb, pytest |
+| Cloud mode (not deployed) | FastAPI, Firebase Authentication, Firestore, Docker, Cloud Run |
 
 ---
 
-## Running locally
+## 7. Repository structure
 
-Needs Node.js 22 or newer (developed on Node 26) and npm 11.
+The repository is an npm-workspaces monorepo.
+
+| Path | Contents |
+|---|---|
+| `apps/landing` | Landing site |
+| `apps/app` | Web application; its serverless functions are in `apps/app/api` |
+| `apps/annotate` | Internal annotation and research-collection tool (early scaffold) |
+| `packages/core` | Domain logic and shared data (exercises, cues, thresholds) |
+| `packages/ui` | Design system: tokens, fonts, components, charts |
+| `ml/adaption` | Adaption training and evaluation pipeline |
+| `ml/moveguard_ml` | General ML pipeline scaffold (registry, schema) |
+| `services/api` | Cloud-mode FastAPI service |
+| `firebase`, `infra` | Firestore rules and container/deployment configuration for cloud mode |
+| `scripts` | Model download, voice-pack generation, deployment and screenshot tooling |
+| `docs` | Architecture, specifications, ML report and dataset dossiers |
+
+---
+
+## 8. Local development
+
+**Requirements:** Node.js 22 or newer and npm 11.
 
 ```bash
 npm install
-npm run fetch:models       # downloads the MediaPipe pose models into apps/app/public/models
-cp .env.example .env       # optional; leave Firebase/API values empty for device-only mode
+npm run fetch:models       # download the MediaPipe pose models into apps/app/public/models
+cp .env.example .env       # optional; leave the Firebase/API values empty for device-only mode
 npm run dev:landing        # http://localhost:5173
 npm run dev:app            # http://localhost:5174
 ```
 
-**Environment files:**
-- **Root `.env`:** public build-time values only (`MOVEGUARD_LANDING_URL`, `MOVEGUARD_APP_URL`, `VITE_*`), documented in [.env.example](.env.example). Never put secrets in it.
-- **AI functions (`apps/app/api`):** these run on Vercel and read server-side environment variables. Only the names are listed here:
-  - `GEMINI_API_KEY`, `GEMINI_MODEL`;
-  - `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICES`;
-  - `COACH_SIGNING_SECRET` (optional);
-  - `ADAPTION_INFERENCE_URL`, `ADAPTION_MODEL_ID`, `ADAPTION_API_KEY` or `ADAPTION_INFERENCE_KEY`.
+**Environment configuration.**
 
-  The Vite dev server does not serve `/api`. Under `npm run dev:app` the coach buttons are therefore unavailable, and the app shows its on-device template explanations. The voice-cue pack works because it is a set of static files.
-- **`services/api/.env`:** cloud-mode API only; see `services/api/.env.example`.
+- **Root `.env`:** public build-time values only (`MOVEGUARD_LANDING_URL`, `MOVEGUARD_APP_URL`, `VITE_*`), documented in [.env.example](.env.example). It must not contain secrets.
+- **Serverless functions (`apps/app/api`):** read server-side environment variables on Vercel:
 
-**Checks:**
+  | Service | Variables |
+  |---|---|
+  | Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL` |
+  | ElevenLabs | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICES` |
+  | Speech signing | `COACH_SIGNING_SECRET` (optional; otherwise derived from the Gemini key) |
+  | Adaption model | `ADAPTION_INFERENCE_URL`, `ADAPTION_MODEL_ID`, `ADAPTION_API_KEY` or `ADAPTION_INFERENCE_KEY` |
+
+  The Vite development server does not serve `/api`. Under `npm run dev:app` the coach buttons are unavailable and the application uses its on-device template explanations. The voice-cue pack still works because it is a set of static files.
+- **`services/api/.env`:** cloud mode only; see `services/api/.env.example`.
+
+**Quality checks.**
 
 ```bash
 npm run typecheck          # core, ui, landing, app, annotate
 npm test                   # Vitest suites
 ```
 
-The ML pipeline has its own virtual environment and tests: `ml/adaption/.venv/Scripts/python -m pytest ml/adaption/tests -q`. To set it up, see [§9 of the Adaption report](docs/ml/ADAPTION_MODEL.md#9-reproduce).
+The ML pipeline has its own virtual environment and tests:
+
+```bash
+ml/adaption/.venv/Scripts/python -m pytest ml/adaption/tests -q
+```
+
+Setup and reproduction steps are in [§9 of the Adaption report](docs/ml/ADAPTION_MODEL.md#9-reproduce).
 
 ---
 
-## Project status
+## 9. Deployment
+
+Both front ends are deployed to Vercel as separate projects:
+
+| Project | URL | Contents |
+|---|---|---|
+| `moveguard` | https://moveguard-rho.vercel.app | Landing site (static) |
+| `moveguard-app` | https://moveguard-app.vercel.app | Web application, serverless functions, self-hosted models and the voice pack |
+
+`scripts/deploy-vercel.mjs` builds both applications in device-only mode with each other's URLs. It stages the output with its `vercel.json` (routing, caching and security headers), deploys to production, syncs the server-side environment variables without printing their values, and verifies the live URLs. Details are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+---
+
+## 10. Implementation status
 
 | Area | Status |
 |---|---|
-| Camera assessment (pose on device, quality gate, rep detection, features) | **Working** in the demo, with 4 protocols. Measurements come from a single 2D camera, so they are estimates. |
-| Risk score | **Development heuristic, not a validated model.** Labelled as such everywhere. No accuracy is claimed. |
-| Exercise library and planner | **Working.** 19 exercises, all marked `pending_clinical_review`. |
-| Routine player with voice cues | **Working.** ElevenLabs cue pack (2 voices × 59 cues), with the device voice as fallback. |
-| Gemini AI coach (Explain / Ask) | **Working** on the demo deployment, with server-side grounding checks and safety declines. |
-| ElevenLabs live speech (Listen) | **Working** on the demo deployment, for signed coach text only. |
+| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. |
+| Front/back camera switching | **Working.** |
+| Risk score | **Development heuristic, not validated.** Labelled as such everywhere; no accuracy is claimed. |
+| Exercise library and planner | **Working.** 19 exercises, all `pending_clinical_review`. |
+| Routine player with voice cues | **Working.** ElevenLabs cue pack (2 voices × 59 cues), with a device-voice fallback. |
+| Gemini AI coach (*Explain* / *Ask*) | **Working** in production, with server-side grounding verification and safety rules. |
+| ElevenLabs live speech (*Listen*) | **Working** in production, for signed coach text only. |
 | Progress, baseline comparison, Risk Passport (print/PDF) | **Working** in device-only mode. |
-| Adaption movement-quality model | **Trained** (selected AutoScientist run 8e691965 succeeded: win rate 0.89, eval loss 0.143). Held-out evaluation **pending**. Serving **not enabled**, so the block is hidden. |
-| Trained risk model (ONNX contract, server loader) | **Planned.** The contract and loader exist; there is no model yet ([docs/MODEL.md](docs/MODEL.md)). |
-| General ML pipeline (`ml/moveguard_ml`) | **Partially built.** Four dataset dossiers reviewed (UI-PRMD, KIMORE, BioCV, Stanford FAIR); only UI-PRMD is used so far. |
-| Cloud accounts, passport sharing, clinician dashboard | **Implemented in code, not enabled in the demo.** Firestore emulator tests and Cloud Run deployment have not been run. |
-| Landing page | **Live.** Its product demo uses demonstration data, labelled on screen. |
+| Adaption movement-quality model | **Trained** (run `8e691965`: win rate 0.89, evaluation loss 0.143). Held-out evaluation pending; serving not enabled, so the block is hidden. |
+| Trained risk model (ONNX contract, server loader) | **Planned.** The contract and loader exist; no model yet ([docs/MODEL.md](docs/MODEL.md)). |
+| General ML pipeline (`ml/moveguard_ml`) | **Partially built.** Four dataset dossiers reviewed (UI-PRMD, KIMORE, BioCV, Stanford FAIR); UI-PRMD is in use. |
+| Cloud accounts, passport sharing, clinician dashboard | **Implemented, not deployed.** Firestore emulator tests and the Cloud Run deployment have not been run. |
+| Landing site | **Live.** The interactive assessment uses simulated demonstration data. |
 
 ---
 
-## Credits
+## 11. Limitations and future work
 
-- **UI-PRMD dataset:** A. Vakanski, H.-p. Jun, D. Paul, R. Baker, "A Data Set of Human Body Movements for Physical Rehabilitation Exercises," *Data* 3(1):2, 2018, [doi:10.3390/data3010002](https://doi.org/10.3390/data3010002). Dataset on Zenodo: [doi:10.5281/zenodo.23104965](https://doi.org/10.5281/zenodo.23104965). Released under the **Open Data Commons PDDL 1.0**.
-- **MediaPipe** Tasks Vision and the Pose Landmarker models, by Google, under the **Apache License 2.0**.
-- **Voices** by **ElevenLabs** (Sarah and George premade voices). "Voice by ElevenLabs" appears in the app wherever they are used.
-- **Google Gemini** API for coach explanations. **Adaption** AutoScientist for fine-tuning, with base model Qwen/Qwen3.5-2B.
-- **Fonts:** Newsreader, Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, all under the **SIL Open Font License 1.1**, via Fontsource.
+**Limitations.**
+- **Single-camera estimates.** Measurements from one 2D camera are approximations of 3D joint angles and are sensitive to camera placement.
+- **Unvalidated score.** The heuristic thresholds are development defaults. They have not been validated against clinician ratings or injury outcomes.
+- **Adaption model scope.**
+  - The training cohort is small and healthy, and the incorrect movements were performed deliberately.
+  - The model learned from laboratory motion capture, not phone video, so there is a domain gap between training and deployment.
+  - Held-out evaluation is still pending.
+- **Exercise library.** The library has not yet had clinical review.
 
-## Documentation
+**Future work.**
+- Complete the held-out evaluation of the Adaption model and deploy the adapter on a GPU inference server.
+- Close the lab-to-phone gap by collecting phone-camera recordings annotated by physiotherapists.
+- Validate the scoring thresholds against clinician ratings, and train a dedicated risk model under the existing ONNX contract.
+- Enable cloud mode for clinician dashboards and passport sharing.
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): system shape, data flow, runtime modes, security model
-- [docs/ANALYSIS_SPEC.md](docs/ANALYSIS_SPEC.md): quality gate, metrics, heuristic, explanation rules
-- [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md): Adaption model report. [docs/ML_STATUS.md](docs/ML_STATUS.md): ML status ledger.
-- [docs/MODEL.md](docs/MODEL.md): risk-model plan and contract. [docs/datasets/](docs/datasets/): dataset dossiers.
-- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), [docs/API.md](docs/API.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
-- [docs/brief/MASTER_PROMPT.md](docs/brief/MASTER_PROMPT.md): the full product brief
+---
+
+## 12. Credits and licences
+
+- **UI-PRMD dataset:** A. Vakanski, H.-p. Jun, D. Paul, R. Baker, "A Data Set of Human Body Movements for Physical Rehabilitation Exercises," *Data* 3(1):2, 2018, [doi:10.3390/data3010002](https://doi.org/10.3390/data3010002). Dataset on Zenodo: [doi:10.5281/zenodo.23104965](https://doi.org/10.5281/zenodo.23104965). Open Data Commons PDDL 1.0.
+- **MediaPipe** Tasks Vision and the Pose Landmarker models: Google, Apache License 2.0.
+- **Voices:** ElevenLabs (Sarah and George premade voices). "Voice by ElevenLabs" appears in the application wherever they are used.
+- **Language model:** Google Gemini API.
+- **Fine-tuning:** Adaption AutoScientist; base model Qwen/Qwen3.5-2B.
+- **Fonts:** Newsreader, Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, SIL Open Font License 1.1, via Fontsource.
+
+---
+
+## 13. Further documentation
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System shape, data flow, runtime modes and security model |
+| [docs/ANALYSIS_SPEC.md](docs/ANALYSIS_SPEC.md) | Quality gate, metric formulas, heuristic and explanation rules |
+| [docs/API.md](docs/API.md) | Serverless and cloud API contracts |
+| [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md) | Adaption model report: data, features, training, evaluation, reproduction |
+| [docs/ML_ARCHITECTURE.md](docs/ML_ARCHITECTURE.md), [docs/ML_STATUS.md](docs/ML_STATUS.md) | ML architecture and status ledger |
+| [docs/MODEL.md](docs/MODEL.md) | Risk-model plan and ONNX contract |
+| [docs/datasets/](docs/datasets/) | Dataset dossiers (UI-PRMD, KIMORE, BioCV, Stanford FAIR) |
+| [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Design tokens, typography, components and accessibility |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Build and deployment procedure |

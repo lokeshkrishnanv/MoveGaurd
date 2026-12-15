@@ -147,7 +147,7 @@ export function captureReducer(s: CaptureState, e: CaptureEvent): CaptureState {
       return { ...s, phase: 'loading_model', gateOpen: false, gatePhase: s.hasRecording ? 'revalidating' : 'setup' };
 
     case 'SWITCH_CAMERA':
-      if (s.phase !== 'setup' && s.phase !== 'revalidating' && s.phase !== 'paused') return s;
+      if (s.phase !== 'setup' && s.phase !== 'revalidating' && s.phase !== 'paused' && s.phase !== 'countdown') return s;
       return { ...s, phase: 'requesting', gateOpen: false, gatePhase: s.hasRecording ? 'revalidating' : 'setup' };
 
     case 'GATE_OPEN': {

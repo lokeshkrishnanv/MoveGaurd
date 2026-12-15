@@ -91,7 +91,7 @@ export function LiveView(props: {
   const gatePhase = phase === 'setup' || phase === 'revalidating' || (phase === 'paused' && state.pauseReason === 'tracking_lost');
   const running = protocol.type === 'running';
   const countdown = snap.countdownRemainingMs === null ? null : Math.max(1, Math.ceil(snap.countdownRemainingMs / 1000));
-  const canSwitch = (phase === 'setup' || phase === 'revalidating' || phase === 'paused') && snap.devices.length > 1;
+  const canSwitch = (phase === 'setup' || phase === 'revalidating' || phase === 'paused' || phase === 'countdown') && snap.devices.length > 1;
   // Phones: swap front/back by facing mode. Laptops with several webcams (facing unknown): go to the next camera.
   const facing = camera?.facing ?? null;
   const flipLabel = facing === 'environment' ? 'Use front camera' : facing === 'user' ? 'Use back camera' : 'Switch camera';

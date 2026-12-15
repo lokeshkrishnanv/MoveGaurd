@@ -67,19 +67,6 @@
   border-left: 1px solid var(--mg-line-strong);
 }
 
-.ex-review-note {
-  display: flex;
-  gap: var(--mg-space-2);
-  align-items: flex-start;
-  margin: 0;
-  color: var(--mg-text-muted);
-}
-
-.ex-review-note svg {
-  flex: none;
-  margin-top: 2px;
-}
-
 .ex-back {
   display: inline-flex;
   align-items: center;

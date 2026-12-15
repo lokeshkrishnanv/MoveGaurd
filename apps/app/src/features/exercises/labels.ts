@@ -76,4 +76,3 @@ export function clockText(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export const LIBRARY_DRAFT_NOTICE = 'This exercise library is a development draft pending review by a qualified physiotherapist.';

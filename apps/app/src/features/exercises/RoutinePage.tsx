@@ -10,7 +10,7 @@ import { useRepository } from '../../services/data';
 import type { Repository } from '../../services/data/types';
 import { userMessage } from '../../services/data/userMessage';
 import { AdherenceStrip } from './AdherenceStrip';
-import { LIBRARY_DRAFT_NOTICE, dosageText, formatDate, minutesText, reasonLabel, restText, sideLabel, tagLabel } from './labels';
+import { dosageText, formatDate, minutesText, reasonLabel, restText, sideLabel, tagLabel } from './labels';
 import { clearProgress, hasProgressFor } from './routinePlayer';
 import { useAsync } from './useAsync';
 import './exercises.css';
@@ -120,7 +120,6 @@ function PlannedRoutine({ routine, exercises, adherence }: { routine: RoutinePla
   const [resumable, setResumable] = useState(() => hasProgressFor(routine));
   const name = (id: string) => exercises.get(id)?.name ?? id.replace(/_/g, ' ');
   const assigned = routine.source === 'clinician';
-  const pending = [...exercises.values()].some((e) => e.reviewStatus !== 'approved');
 
   const start = (fresh: boolean) => {
     void getAudioCoach().unlock(); // the click is the gesture browsers need before coaching can speak
@@ -240,7 +239,6 @@ function PlannedRoutine({ routine, exercises, adherence }: { routine: RoutinePla
         </section>
       )}
 
-      {pending && <p className="ex-review-note mg-body-s">{LIBRARY_DRAFT_NOTICE}</p>}
     </>
   );
 }

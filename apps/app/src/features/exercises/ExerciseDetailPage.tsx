@@ -1,6 +1,6 @@
 /** /exercises/:exerciseId: demonstration, instructions, dosage, rest, precautions and equipment. */
 import { Link, useParams } from 'react-router';
-import { AlertIcon, ChevronLeftIcon, ErrorState, InfoIcon } from '@moveguard/ui';
+import { AlertIcon, ChevronLeftIcon, ErrorState } from '@moveguard/ui';
 import { ButtonLink } from '../../components/ButtonLink';
 import { PageMessage } from '../../components/PageMessage';
 import { RouteFallback } from '../../components/layout/RouteFallback';
@@ -112,12 +112,6 @@ export default function ExerciseDetailPage() {
         </section>
       )}
 
-      {exercise.reviewStatus !== 'approved' && (
-        <p className="ex-review-note mg-body-s">
-          <InfoIcon size={18} aria-hidden="true" />
-          <span>Development draft: this exercise has not yet been reviewed by a qualified physiotherapist.</span>
-        </p>
-      )}
     </article>
   );
 }

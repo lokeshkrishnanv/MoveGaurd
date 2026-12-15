@@ -1,0 +1,7 @@
+/* MoveGuard icons: inline by default (base.css makes svg block-level), sized by the width/height attributes. */
+.mg-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.2em;
+  overflow: visible;
+}

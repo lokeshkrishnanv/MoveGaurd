@@ -1,0 +1,42 @@
+# Build context for infra/landing.Dockerfile and infra/app.Dockerfile (context = repository root).
+# Keep secrets, local state and generated artefacts out of images and out of the build upload.
+
+# Secrets and local configuration
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.json.key
+serviceAccount*.json
+**/serviceAccount*.json
+firebase/.firebaserc
+infra/cloudrun/api.env.yaml
+
+# Dependencies and build output (re-created inside the image)
+node_modules
+**/node_modules
+**/dist
+.agent-builds
+coverage
+**/coverage
+*.log
+
+# Generated runtime assets (copied / downloaded during the image build)
+apps/app/public/mediapipe
+apps/app/public/models/*.task
+
+# Python API state (the API image is built from services/api with its own .dockerignore)
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+
+# Version control, editors, OS files
+.git
+.gitignore
+.vscode
+.idea
+**/.DS_Store
+**/Thumbs.db

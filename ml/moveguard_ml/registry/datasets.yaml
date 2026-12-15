@@ -1,0 +1,800 @@
+# MoveGuard dataset registry.
+#
+# Source of every value: the verified dossiers in docs/datasets/ (path in each entry's `dossier`).
+# Nothing here is new research. Unknown numbers are null with a note; permissions that no licence grants
+# are "unclear". Permissions are as written in the dossiers and are not legal advice.
+#
+# status: not_acquired | acquired | adapted | blocked. `python -m moveguard_ml status` also reports what
+# is actually on disk (MANIFEST.json under raw/<id>/<version>/), so a stale status here is visible.
+# The licence gate (moveguard_ml/registry/licence.py) reads `permitted` and `status`.
+
+registry_version: "2026-12-15.1"
+updated: 2026-12-15
+
+purposes:
+  research: Internal research and evaluation (no deployment in the product).
+  product: Training, tuning or evaluating models or thresholds that ship in the commercial MoveGuard product.
+  redistribution: Sharing raw or derived data (landmarks, features, task packages) outside the project.
+
+collections:
+  - id: stanford_fair
+    name: Stanford FAIR Center (Center for Foundational Artificial Intelligence for Rehabilitation), Movement Biomechanics Datasets
+    url: https://faircenter.stanford.edu/resources/datasets/
+    notes: >-
+      The URL in AI_TRAINING_SPEC §2C (https://fair.stanford.edu/) does not exist (NXDOMAIN). The FAIR datasets
+      page lists three datasets (addbiomechanics, marker_enhancer, fshd_dm). The two OpenCap SimTK datasets are
+      related Delp-lab resources that are not listed on the FAIR page (dossier §1, §2.1).
+    members:
+      - stanford_fair_addbiomechanics
+      - stanford_fair_marker_enhancer
+      - stanford_fair_fshd_dm
+      - stanford_fair_opencap_labvalidation
+      - stanford_fair_opencap_fieldstudy
+
+datasets:
+  # ------------------------------------------------------------------------------------------- UI-PRMD
+  - id: ui_prmd
+    name: University of Idaho - Physical Rehabilitation Movements Data Set (UI-PRMD)
+    version: "1.0 (Zenodo record 23104965; data files dated 2017-10 to 2017-11)"
+    citation: >-
+      A. Vakanski, H.-p. Jun, D. Paul, R. Baker, "A Data Set of Human Body Movements for Physical Rehabilitation
+      Exercises," Data (MDPI), vol. 3, no. 1, article 2, 2018. doi:10.3390/data3010002
+    dataset_citation: >-
+      Vakanski, A.; Jun, H.-p.; Paul, D.; Baker, R. University of Idaho - Physical Rehabilitation Movements Data Set
+      (UI-PRMD), version 1.0, Zenodo. doi:10.5281/zenodo.23104965
+    article_doi: 10.3390/data3010002
+    dataset_doi: 10.5281/zenodo.23104965
+    official_urls:
+      - https://www.idahofallshighered.org/vakanski/ui-prmd.html
+      - https://doi.org/10.5281/zenodo.23104965
+      - https://doi.org/10.3390/data3010002
+    access:
+      type: direct
+      steps:
+        - Download the needed files from https://zenodo.org/api/records/23104965/files/<file name>/content (no account or terms acceptance; HTTP Range supported).
+        - Verify each file against the md5 published by Zenodo (dossier §6), then record sha256 values in MANIFEST.json.
+        - "Alternative route: the owner's page https://www.idahofallshighered.org/vakanski/ui-prmd.html links the same six archives on OneDrive (not tested)."
+        - Cite the paper when reporting results (requested by the authors, not a licence condition).
+      conditions: >-
+        None beyond PDDL 1.0. The original site webpages.uidaho.edu/ui-prmd/ is offline (redirects to a 404 page).
+        That the Zenodo deposit is the owners' own is very likely but not formally confirmed (dossier §2, §11).
+    licence:
+      id: PDDL-1.0
+      name: Open Data Commons Public Domain Dedication and License v1.0
+      url: https://opendatacommons.org/licenses/pddl/1-0/
+      key_terms:
+        - >-
+          Official page: "The data set is released under the Open Data Commons Public Domain Dedication and License
+          (PDDL) v1.0, and as such is publically available for free to all interested users."
+        - >-
+          PDDL 1.0: users may "freely share, modify, and use this work for any purpose and without any restrictions".
+        - >-
+          PDDL 1.0 s. 4.1: community-norms statements are "not a contract and does not form part of this Document"
+          (no attribution or share-alike condition).
+        - >-
+          PDDL 1.0 s. 5.1: the work is provided "as is" and "without any warranty of any kind".
+        - >-
+          Authors' request: "If you report results based on the UI-PRMD data set, please cite the following paper".
+    permitted:
+      research: true
+      product: true
+      redistribution: true
+      basis: >-
+        PDDL 1.0 places no restriction on commercial use, model training or redistribution (dossier §4). The MATLAB
+        visualiser's licence is unclear and is not needed.
+    licence_conditions:
+      - Cite the data paper as good practice (requested, not legally required).
+    ambiguities:
+      - Whether the participants' consent contemplated public release and commercial use (Not verified; does not block use).
+      - Formal confirmation from the owners that the Zenodo deposit is theirs.
+    modalities:
+      - kind: mocap_markers
+        detail: Vicon, 8 cameras, Nexus 2; 39 Plug-in Gait markers at 100 Hz; mm in the global lab frame (z up in sampled trials).
+      - kind: mocap_kinematics
+        detail: Vicon model joint angles, 39 YXZ Euler triplets (117 channels), degrees, 100 Hz.
+      - kind: skeleton_kinect_v2
+        detail: >-
+          Kinect v2 recorded with Brekel Pro Body v2, 22 joints (fingers excluded), positions and angles at 30 Hz; waist
+          absolute, other joints relative to the parent; paper says mm, sampled files are consistent with cm.
+      - kind: quality_scores
+        detail: >-
+          Reduced Data Set: per-repetition movement-quality scores in [0, 1] for 663 correct + 663 incorrect Vicon
+          repetitions, generated by an algorithm (Liao, Vakanski and Xian 2020), not rated by clinicians.
+    absent_modalities:
+      - RGB video
+      - depth video
+      - timestamps (files have no time column)
+      - per-frame confidence or visibility
+      - force plates, EMG, IMU, clinical scales, patient data
+    participants:
+      count: 10
+      description: >-
+        10 healthy adults (5 female, 5 male), mean age 29.3 years (SD 5.85); graduate students (8) and faculty (2) of
+        the University of Idaho.
+    activities:
+      - m01 deep squat
+      - m02 hurdle step
+      - m03 inline lunge
+      - m04 side lunge
+      - m05 sit to stand
+      - m06 standing active straight leg raise
+      - m07 standing shoulder abduction
+      - m08 standing shoulder extension
+      - m09 standing shoulder internal-external rotation
+      - m10 standing shoulder scaption
+    recordings: >-
+      Each exercise 10 correct + 10 deliberately suboptimal repetitions per subject. Kinect: 100 + 100 continuous
+      recordings and 1,000 + 1,000 segmented episodes; Vicon: 99 + 99 continuous (m03_s03 missing) and 990 + 990
+      segmented; Reduced Data: 663 + 663 re-trimmed Vicon repetitions with scores.
+    annotations:
+      - Exercise, subject and episode identifiers in the file names (authors).
+      - >-
+        Correct vs incorrect per episode = performer intent: healthy subjects deliberately performed suboptimal
+        repetitions; not rated by clinicians; which deviation was performed is not recorded.
+      - Repetition segmentation into 10 episodes per recording (method undocumented; cut points, not tight motion boundaries).
+      - >-
+        Movement-quality scores in [0, 1] (Reduced Data Set) are algorithmic pseudo-labels from the same data
+        (GMM log-likelihood on autoencoder features); training on them would be partly circular.
+    size:
+      download_bytes: 1257366294
+      uncompressed_bytes: 6094264778
+      note: 7 Zenodo files; 10,144 files inside the six ZIPs (dossier §5.8).
+    status: not_acquired
+    status_note: Not acquired by the foundation stage. Acquisition is done by the ml-ingest tooling.
+    dossier: docs/datasets/ui_prmd.md
+    moveguard_use: >-
+      Low to moderate value: deep-squat feature reference (3D mocap) and optional pretraining. No value for jump
+      landing, running, risk labels or markerless (phone video) validation.
+    spec_corrections:
+      - >-
+        AI_TRAINING_SPEC §2A: https://webpages.uidaho.edu/ui-prmd/ is offline; the current official page is
+        https://www.idahofallshighered.org/vakanski/ui-prmd.html and the dataset DOI is 10.5281/zenodo.23104965.
+
+  # --------------------------------------------------------------------------------------------- BioCV
+  - id: biocv
+    name: "BioCV Motion Capture Dataset (BioCV Dataset: Synchronised motion, force and video)"
+    version: "1 (University of Bath archive record version 1, published 2024-09-27)"
+    citation: >-
+      Evans, M., Needham, L., Wade, L., Parsons, M., Colyer, S., McGuigan, P., Bilzon, J. & Cosker, D. "Synchronised
+      Video, Motion Capture and Force Plate Dataset for Validating Markerless Human Movement Analysis". Scientific Data
+      11, 1300 (2024). doi:10.1038/s41597-024-04077-3
+    dataset_citation: >-
+      Evans, M., Needham, L., Wade, L., Parsons, M., Colyer, S., McGuigan, P., Bilzon, J., Cosker, D., 2024. BioCV
+      Motion Capture Dataset. Bath: University of Bath Research Data Archive. doi:10.15125/BATH-01258
+    article_doi: 10.1038/s41597-024-04077-3
+    dataset_doi: 10.15125/BATH-01258
+    official_urls:
+      - https://researchdata.bath.ac.uk/1258/
+      - https://doi.org/10.15125/BATH-01258
+      - https://www.nature.com/articles/s41597-024-04077-3
+      - https://researchdata.bath.ac.uk/1258/1/README.md
+      - https://researchdata.bath.ac.uk/1258/24/LICENSE.md
+    access:
+      type: request
+      steps:
+        - Open https://doi.org/10.15125/BATH-01258 (University of Bath Research Data Archive record 1258) and read README.md and LICENSE.md.
+        - >-
+          Use "Request Access to restricted data" (on 2026-12-14 a mailto link to the archive's Research Data Service
+          with the subject "Request access to restricted data (Dataset ID: 1258)").
+        - >-
+          State truthfully who is asking, that MoveGuard is a commercial product, and the exact intended use (for
+          example internal validation of markerless tracking, no redistribution); include the licensing questions in
+          dossier §11.
+        - Accept the Data Use Agreement when asked (how access is then delivered is Not verified).
+        - >-
+          After approval, download to MOVEGUARD_DATA_DIR/raw/biocv/<version>/, verify MD5 against dossier §6, record
+          sha256 in MANIFEST.json, and keep videos access-controlled and out of synced or shared folders.
+      conditions: >-
+        Every data file returns HTTP 401 until access is approved; only README.md and LICENSE.md are public. The
+        procedure is documented, not executed: the project owner must make the request (dossier §3).
+    licence:
+      id: LicenseRef-BioCV-DUA
+      name: "BioCV dataset: License and Usage Agreement (custom Data Use Agreement; archive licence field 'All Rights Reserved')"
+      url: https://researchdata.bath.ac.uk/1258/24/LICENSE.md
+      key_terms:
+        - >-
+          "Participants have given informed written consent to have images and motion data included in this dataset
+          and made public, on the understanding that the data is used responsibly and respectfully for research
+          purposes only."
+        - >-
+          "The dataset remains copyright "The University of Bath". Distribution of the dataset is only with the
+          permission of "The University of Bath" and the researchers responsible for the creation/management of the
+          dataset. Users of the dataset must accept this Data Use Agreement."
+        - >-
+          "...no attempt may be made to identify the people shown in the video footage. Any models or visualisations
+          created using the dataset must remain at all times respectful of the participants and must not be shared
+          without a genuine research interest."
+        - >-
+          Article: "...the data is to be used only for its intended purpose (the validation and development of
+          markerless and marker based motion capture technologies)."
+    permitted:
+      research: true
+      product: false
+      redistribution: false
+      basis: >-
+        Research use is permitted once the access request is approved and the DUA accepted. Commercial use and
+        training models for a product are not permitted under the published terms ("research purposes only");
+        distribution only with the University of Bath's permission (dossier §4).
+    licence_conditions:
+      - Access request approved by the University of Bath and the Data Use Agreement accepted before any use.
+      - No attempt to identify participants; no BioCV frames in marketing material, the product UI or public demos.
+      - Treat derived data (e.g. MediaPipe landmarks extracted from BioCV videos, features) as covered by the redistribution restriction.
+    ambiguities:
+      - Whether internal validation of a commercial product's tracking accuracy counts as "research purposes".
+      - Whether aggregate results (error statistics, plots without participant imagery) may be published or used in product documentation.
+      - Whether thresholds tuned on BioCV may ship in the product.
+    modalities:
+      - kind: rgb_video
+        detail: >-
+          9 hardware-synchronised JAI cameras at 200 fps, H.265/HEVC yuv444p MP4 (centre crop 1920x1080 per the
+          article; the archive's notes say 1920x1280, a discrepancy).
+      - kind: mocap_markers
+        detail: 15 Qualisys Oqus cameras (QTM 2019.3), 200 Hz frame-locked to the video; c3d files (raw.c3d, markers.c3d, led.c3d); mm; z up.
+      - kind: mocap_joint_centres
+        detail: >-
+          Visual3D joint centres in markers.c3d (ankle/knee/elbow/wrist midpoints of medial and lateral markers; hip by
+          the Bell et al. regression; shoulder 2.5 cm below the acromion markers, called non-standard by the authors).
+      - kind: force_plates
+        detail: 4 Kistler 9287CA in-floor plates, analog channels inside the c3d files (1000 Hz per the archive).
+      - kind: events
+        detail: Visual3D gait events for walking and running; force-based First_Movement and Stable events for jumps.
+      - kind: camera_calibration
+        detail: Per-participant calibrations (K, L, distortion); updated calibration in calibrationUpdate.tar.
+      - kind: photogrammetry
+        detail: A-pose and C-pose photogrammetry scans per participant (.obj point clouds).
+      - kind: participant_metadata
+        detail: participantData.csv (height, mass), MarkerNames.xlsx, markerNotes.tar.
+    absent_modalities:
+      - movement-quality, deviation, clinical or risk labels
+      - human phase annotations
+      - joint angles or OpenSim kinematics (computable with the authors' mc_opensim configs)
+      - depth video
+    participants:
+      count: 15
+      description: >-
+        15 healthy volunteers (8 female, 7 male); males 1.82 ± 0.11 m and 85.7 ± 11.1 kg, females 1.65 ± 0.08 m and
+        63.2 ± 6.0 kg. Age is not reported in the dataset sources (26 ± 5 years per Wade et al. 2023, secondary).
+    activities:
+      - CMJM countermovement jump, maximal effort, hands on the waist (5 per participant)
+      - CMJS countermovement jump, sub-maximal effort (5)
+      - WALK straight-line overground walk, self-selected pace (10)
+      - RUN straight-line overground run, self-selected pace (10)
+      - HOP two-footed hopping in place on the force plates, 10 hops (1)
+      - ML_* markerless trials, video only (5)
+      - static mocap trial (1) and calib_00 calibration videos
+    recordings: >-
+      Derived from the documented structure (Not verified against archive contents): 464 primary trials exist
+      (P28_RUN_10 missing), 463 with both video and mocap (P04_WALK_05 video lost), 75 markerless trials; 9 videos
+      per trial.
+    annotations:
+      - No movement-quality scores, deviation labels, clinical scores, expert ratings, risk labels or human phase annotations.
+      - "Visual3D events: RON/LON/ROFF/LOFF (force plates) and RHS/LHS/RTO/LTO (mocap) for walking and running; First_Movement and Stable for jumps; hop events Not verified."
+      - Joint centres computed by the dataset authors in Visual3D (instrumented processing, not human ratings).
+    size:
+      download_bytes: 184700949651
+      uncompressed_bytes: null
+      note: All 24 files of the record; the 15 participant archives total 184,700,272,640 bytes (dossier §5.9).
+    status: not_acquired
+    status_note: Access has not been requested; requires the project owner's request and acceptance of the DUA.
+    dossier: docs/datasets/biocv.md
+    moveguard_use: >-
+      Markerless validation (MediaPipe vs synchronised mocap) under research terms only. No labels for quality,
+      deviation or risk. Product use is refused by the licence gate.
+    spec_corrections:
+      - >-
+        AI_TRAINING_SPEC §2B: DOI 10.1038/s41597-024-04137-4 does not exist; the article DOI is
+        10.1038/s41597-024-04077-3 and the dataset DOI is 10.15125/BATH-01258.
+
+  # -------------------------------------------------------------------------------------------- KIMORE
+  - id: kimore
+    name: "KIMORE: KInematic Assessment of MOvement and Clinical Scores for Remote Monitoring of Physical REhabilitation"
+    version: null
+    citation: >-
+      Capecci M., Ceravolo M. G., Ferracuti F., Iarlori S., Monteriù A., Romeo L., Verdini F. "The KIMORE Dataset:
+      KInematic Assessment of MOvement and Clinical Scores for Remote Monitoring of Physical REhabilitation." IEEE
+      Transactions on Neural Systems and Rehabilitation Engineering 27(7):1436-1448, July 2019.
+      doi:10.1109/TNSRE.2019.2923060
+    article_doi: 10.1109/TNSRE.2019.2923060
+    official_urls:
+      - https://vrai.dii.univpm.it/content/kimore-dataset
+      - http://web.archive.org/web/20260218082845id_/https://vrai.dii.univpm.it/content/kimore-dataset
+      - https://doi.org/10.1109/TNSRE.2019.2923060
+    access:
+      type: unavailable
+      steps:
+        - >-
+          Do not obtain KIMORE from third parties: unofficial copies (Zenodo, Rehab-Pile, Kaggle, GitHub, including
+          Zenodo record 20262128 presented as a mirror) carry no licence from the owners.
+        - >-
+          Write to the UNIVPM authors (VRAI group, Department of Information Engineering) asking whether KIMORE was
+          withdrawn or moved, whether it can still be obtained, and under what written terms (dossier §11).
+        - Stop until there is a written reply, then record the outcome in this registry and the inventory.
+      conditions: >-
+        The official SharePoint link returns HTTP 404 (2026-12-14) and the official page has returned HTTP 403 since
+        at least 2026-06-06; KIMORE left the lab's dataset index between 2026-03-09 and 2026-05-16. From 2019 to
+        February 2026 it was a direct public download with no registration (dossier §3).
+    licence:
+      id: none-published
+      name: No licence published (the owners call it "a free dataset" for benchmarking and request a citation)
+      url: null
+      key_terms:
+        - 'Abstract: "This paper proposes a free dataset, available at the following link".'
+        - >-
+          Abstract and page: "The dataset presented is intended to be used as a benchmark for human movement assessment
+          in a rehabilitation scenario in order to test the effectiveness and the reliability of different
+          computational approaches."
+        - 'Page: "Please cite our work using the following bib".'
+    permitted:
+      research: unclear
+      product: unclear
+      redistribution: unclear
+      basis: >-
+        No licence was ever published. Research use is implied by the owners' stated benchmark purpose but not
+        formally licensed; commercial use, product training and redistribution are not granted and need written
+        permission (dossier §4).
+    licence_conditions:
+      - Attribution required (cite the paper).
+      - Contains video and diagnosis groups of patients (health data, GDPR special category); consent scope Not verified.
+    ambiguities:
+      - Whether the dataset was withdrawn deliberately (e.g. consent or GDPR review) or only moved.
+      - Written terms for research, commercial use and redistribution.
+    modalities:
+      - kind: rgb_video
+        detail: Kinect v2 colour camera (native 1920x1080; 25 fps and blurred faces reported by third parties; format Not verified).
+      - kind: depth_video
+        detail: Kinect v2 depth (native 512x424; format Not verified).
+      - kind: skeleton_kinect_v2
+        detail: >-
+          25 joints: camera-space X, Y, Z in metres plus tracking state (JointPosition CSV), orientation quaternions
+          (JointOrientation CSV) and timestamps in 100 ns ticks (about 30 Hz).
+      - kind: clinical_scores
+        detail: ClinicalAssessment xlsx with TS (0-50 per third-party papers), PO and CF per exercise; one set per participant and exercise.
+      - kind: participant_metadata
+        detail: SuppInfo xlsx with subject id, group, age and gender.
+      - kind: features
+        detail: MATLAB scripts computing the physician-defined kinematic features.
+    absent_modalities:
+      - marker-based motion capture reference
+      - force plates, IMU, OpenSim kinematics
+      - phase labels, repetition boundaries, deviation labels
+    participants:
+      count: 78
+      description: >-
+        44 healthy controls (CG; 17 expert and 27 non-expert subject folders) and 34 with motor dysfunction (GPP; 10
+        stroke, 16 Parkinson's disease, 8 low back pain); single centre in Ancona, Italy (inferred).
+    activities:
+      - Es1 lifting of the arms
+      - Es2 lateral tilt of the trunk with the arms in extension
+      - Es3 trunk rotation
+      - Es4 pelvis rotations on the transverse plane
+      - Es5 squatting
+    recordings: >-
+      At most 78 x 5 = 390 sessions; a third-party parse of a 2019 download found 383 with skeleton data; Abedi et al.
+      used 353 RGB video samples (third-party figures).
+    annotations:
+      - >-
+        Clinician scores from a clinical questionnaire: TS (total), PO (primary outcome), CF (control factors) per
+        participant and exercise; whole-recording granularity, no per-repetition scores; rater details Not verified.
+      - Group labels (CG-E, CG-NE, GPP-S, GPP-P, GPP-B) encode diagnosis or expertise, not movement quality.
+      - No phase labels, repetition boundaries or deviation labels.
+    size:
+      download_bytes: null
+      uncompressed_bytes: null
+      note: Not verified (no official listing; the SharePoint folder returns 404) (dossier §5.8).
+    status: blocked
+    status_note: >-
+      Official download offline and no licence published; unofficial mirrors must not be used. Unblock only after a
+      written reply from the owners granting access and terms (dossier §3).
+    dossier: docs/datasets/kimore.md
+    moveguard_use: >-
+      Narrow fit: only the squat (Es5) overlaps MoveGuard's movements; cannot validate markerless tracking (no mocap);
+      clinician scores are whole-recording rehabilitation scores.
+    spec_corrections:
+      - >-
+        AI_TRAINING_SPEC §2D: the AImageLab URL (aimagelab.ing.unimore.it, idActivity=13) belongs to UNIMORE and does
+        not describe KIMORE; KIMORE belongs to UNIVPM (Ancona), official page
+        https://vrai.dii.univpm.it/content/kimore-dataset.
+
+  # ------------------------------------------------------------------------------ Stanford: AddBiomechanics
+  - id: stanford_fair_addbiomechanics
+    name: AddBiomechanics Dataset 1.0 (High Quality Core Data), plus the user-generated snapshot of 2024-05-15
+    collection: stanford_fair
+    listed_on_collection_page: true
+    version: "1.0"
+    citation: >-
+      Werling K, Kaneda J, Tan T, Agarwal R, Skov S, Van Wouwe T, Uhlrich S, Bianco N, Ong C, Falisse A, Sapkota S,
+      Chandra A, Carter J, Preatoni E, Fregly B, Hicks J, Delp S, Liu CK. AddBiomechanics Dataset: Capturing the
+      Physics of Human Motion at Scale. ECCV 2024, LNCS, pp. 490-508, Springer 2025. doi:10.1007/978-3-031-73223-2_27
+    article_doi: 10.1007/978-3-031-73223-2_27
+    official_urls:
+      - https://addbiomechanics.org/download_data.html
+      - http://archive.simtk.org/addbiomechanics/addbiomechanics.zip
+      - https://faircenter.stanford.edu/resources/datasets/
+    access:
+      type: direct
+      steps:
+        - https://addbiomechanics.org/download_data.html, "Download Core Dataset" (public Google Drive folder 1X3OEJXF5gzvjR5vRG7VO7h58bRwYTV0a; files can be fetched individually).
+        - Whole archive http://archive.simtk.org/addbiomechanics/addbiomechanics.zip (417,665,422,113 bytes; HTTP Range supported).
+        - User-generated snapshot Drive folders 1JE4kUDXWRDq6yjkTxH6-VAkLRGodKtr6 (with arms) and 12CStQmsNVx_UEr9mkBkUApKZgjKOfGUq (without arms), each with LICENSE.txt.
+        - Keep the attribution records (ECCV citation, DATA_CITATIONS.txt / LICENSE.txt).
+      conditions: >-
+        No registration. The nimblephysics docs ask users not to repeatedly script downloads from the servers. 52 of
+        the 1,137 .b3d files are empty (0 bytes).
+    licence:
+      id: CC-BY-4.0
+      name: Creative Commons Attribution 4.0 (data); AddBiomechanics software is GPL-3.0
+      url: https://creativecommons.org/licenses/by/4.0/
+      key_terms:
+        - 'Download page: "...available for free under a Creative Commons BY 4.0 license."'
+        - >-
+          CC BY 4.0: "Share - copy and redistribute the material in any medium or format for any purpose, even
+          commercially. Adapt - remix, transform, and build upon the material for any purpose, even commercially."
+        - 'CC BY 4.0: "Attribution - You must give appropriate credit, provide a link to the license, and indicate if changes were made".'
+        - >-
+          Terms of Service (web Service): "This software is a demonstration of a research result and can't be used for
+          diagnostics or any other clinical purposes."
+    permitted:
+      research: true
+      product: true
+      redistribution: true
+      basis: >-
+        CC BY 4.0 as written, with attribution (dossier §4.2). Fifteen third-party sources were relicensed by
+        AddBiomechanics and only 4 were checked; the Service ToS clinical-use exclusion applies to the web Service.
+    licence_conditions:
+      - "Attribution: cite the ECCV paper, credit uploaders via LICENSE.txt / DATA_CITATIONS.txt, link the licence and indicate changes."
+    ambiguities:
+      - Licences of the 11 unchecked source datasets (verify before commercial use).
+      - Impact of the web Service's clinical-use exclusion on data use is unclear; no patent licence.
+      - Participant counts disagree (FAIR page 461 vs AddBiomechanics page and paper 273).
+    modalities:
+      - kind: mocap_markers
+        detail: Experimental optical marker trajectories (rates vary by source lab; about 100 Hz in the inspected samples).
+      - kind: force_plates
+        detail: Raw force-plate data (force, torque, centre of pressure); about 80% of the data has ground reaction forces.
+      - kind: opensim_models
+        detail: Scaled, mass-tuned OpenSim skeleton per subject (standardised on the Rajagopal 2015 model).
+      - kind: mocap_kinematics
+        detail: >-
+          Per-frame joint positions/velocities/accelerations (IK), joint torques (ID), joint centres, centre-of-mass
+          kinematics and residuals in .b3d files (metres, radians; Y up in the samples).
+    absent_modalities:
+      - video
+      - movement-quality, deviation or risk labels
+    participants:
+      count: 273
+      description: >-
+        273 participants per the AddBiomechanics page and paper (15 sources, 12 labs; the FAIR page says 461, unresolved);
+        mean age 30.7 ± 15.8 years (range 6-84), 73% male, 23% female.
+    activities:
+      - Nine activity types per the paper (breakdown only in a figure, not transcribed)
+      - "FAIR page: walking, jumping, cutting, squatting, sit-to-stand, stair traversal and others"
+      - Treadmill running (Carter 2023) and running at 2-5 m/s (Hamner 2013)
+      - "OpenCap lab-validation mocap (Uhlrich 2023): drop jumps, sit-to-stand, squats incl. asymmetric, walking incl. trunk sway"
+    recordings: >-
+      1,137 .b3d files (No_Arm 674, With_Arm 463), of which 52 are empty; 8,139 trials (71 hours) per the FAIR page;
+      71.47 hours per the paper.
+    annotations:
+      - No movement-quality, deviation, physiotherapist or risk labels.
+      - Subject tags (e.g. healthy) and processing-quality metrics (marker RMS error, residuals).
+    size:
+      download_bytes: 417665422113
+      uncompressed_bytes: null
+      note: SimTK zip; 567.6 GB uncompressed (No_Arm 305.3 GB, With_Arm 262.2 GB) (dossier §5.1, §6.1).
+    status: not_acquired
+    status_note: Not acquired by the foundation stage.
+    dossier: docs/datasets/stanford_fair.md
+    moveguard_use: >-
+      Reference kinematics, priors and synthetic pretraining: running, jumping, squatting and sit-to-stand kinematics
+      with force-plate contact events as phase ground truth; no video, so no markerless validation.
+
+  # ---------------------------------------------------------------------------- Stanford: Marker Enhancer
+  - id: stanford_fair_marker_enhancer
+    name: OpenCap Marker Enhancer training data (stanfordnmbl/marker-enhancer)
+    collection: stanford_fair
+    listed_on_collection_page: true
+    version: null
+    citation: >-
+      Falisse A, Uhlrich SD, Chaudhari AS, Hicks JL, Delp SL. Marker Data Enhancement for Markerless Motion Capture.
+      IEEE Trans Biomed Eng 72(6):2013-2022 (2025). doi:10.1109/TBME.2025.3530848
+    article_doi: 10.1109/TBME.2025.3530848
+    official_urls:
+      - https://github.com/stanfordnmbl/marker-enhancer
+      - https://faircenter.stanford.edu/resources/datasets/
+    access:
+      type: direct
+      steps:
+        - >-
+          The repository README links 13 public Google Drive folders (Dataset0, 1, 5, 7, 8, 9, 10, 11, 23, 24, 25, 26,
+          27), each holding infoData.npy and time_sequences.h5 (large files sit behind Drive's virus-scan page).
+        - Do not download for product use until a data licence is confirmed.
+      conditions: >-
+        No registration. No data licence is stated. infoData.npy is a pickled Python object: never load it with
+        allow_pickle=True outside a sandbox (dossier §5.2).
+    licence:
+      id: none-stated
+      name: No data licence stated (the repository code is Apache-2.0)
+      url: null
+      key_terms:
+        - 'README: "Links to the public datasets are below" (no licence wording).'
+        - The TBME paper says the authors "shared code and public data" and states no data licence.
+    permitted:
+      research: unclear
+      product: unclear
+      redistribution: unclear
+      basis: >-
+        No data licence; contains derivatives of third-party datasets (CMU mocap, Lencioni 2019 and others) and data of
+        minors (preadolescent ACL injury-prevention cohort). The dossier rates research use as "probably" (§4.2).
+    licence_conditions:
+      - Cite the TBME paper.
+    ambiguities:
+      - Data licence for research, commercial use and redistribution.
+      - Terms of the third-party source datasets included in the data.
+    modalities:
+      - kind: synthetic_keypoints
+        detail: >-
+          Synthetic 3D "video keypoints" (20) and anatomical markers (43) generated as virtual markers from mocap via
+          OpenSim; 60 Hz, 1 s sequences; no video or images.
+    absent_modalities:
+      - video or images
+      - movement-quality, deviation or risk labels
+    participants:
+      count: 646
+      description: >-
+        Public portion: 13 datasets whose nSubjects sum to 646. The paper describes 16 datasets and 1,176 subjects; the
+        FAIR page says 1,071 participants.
+    activities:
+      - Walking (gait retraining, exoskeleton, inclined, toe-heel, multimodal)
+      - Running
+      - ACL injury-prevention programme tasks
+      - CMU diverse mocap, cycling, hamstring exercises, karate
+    recordings: Overlapping 1 s sequences in time_sequences.h5 per dataset; counts not enumerated.
+    annotations:
+      - No movement-quality, deviation or risk labels.
+    size:
+      download_bytes: null
+      uncompressed_bytes: null
+      note: About 72.9 GB of time_sequences.h5 (sizes rounded by Drive) plus about 14.6 MB of infoData.npy; no checksums published.
+    status: not_acquired
+    status_note: Not acquired; data licence unclear.
+    dossier: docs/datasets/stanford_fair.md
+    moveguard_use: >-
+      Do not use for product training until the data licence is confirmed; possibly useful for research on
+      keypoint-to-marker mapping. Never load its pickles outside a sandbox.
+
+  # --------------------------------------------------------------------------------- Stanford: FSHD / DM
+  - id: stanford_fair_fshd_dm
+    name: Kinematics and timed function tests of facioscapulohumeral muscular dystrophy and myotonic dystrophy
+    collection: stanford_fair
+    listed_on_collection_page: true
+    version: "1.0 (published 2024-09-19)"
+    citation: >-
+      Ruth PS, Uhlrich SD, et al. Video-Based Biomechanical Analysis Captures Disease-Specific Movement Signatures of
+      Different Neuromuscular Diseases. NEJM AI (2025). doi:10.1056/AIoa2401137
+    dataset_citation: >-
+      Ruth P, Uhlrich S, de Monts C, Falisse A, Muccini J, Covitz S, Vogt-Domke S, Karman L, Ismail S, Ataide P, Ong C,
+      Day J, Duong T, Delp S. Kinematics and timed function tests of facioscapulohumeral muscular dystrophy and
+      myotonic dystrophy, v1.0, Zenodo. doi:10.5281/zenodo.13788592
+    article_doi: 10.1056/AIoa2401137
+    dataset_doi: 10.5281/zenodo.13788592
+    official_urls:
+      - https://zenodo.org/records/13788592
+      - https://doi.org/10.5281/zenodo.13788592
+    access:
+      type: direct
+      steps:
+        - Download from https://zenodo.org/api/records/13788592/files/<name>/content (open access, no registration).
+        - Verify the Zenodo MD5 values (dossier §6.4; opencap_data.zip 36c8fa10a9a6e98ef20854b12fb4810c) and record sha256 in MANIFEST.json.
+      conditions: Open access, no registration.
+    licence:
+      id: CC-BY-4.0
+      name: Creative Commons Attribution 4.0
+      url: https://creativecommons.org/licenses/by/4.0/
+      key_terms:
+        - 'Zenodo metadata: "license: cc-by-4.0".'
+        - 'CC BY 4.0: "Attribution - You must give appropriate credit, provide a link to the license, and indicate if changes were made".'
+        - >-
+          CC BY 4.0: "The license may not give you all of the permissions necessary for your intended use. For example,
+          other rights such as publicity, privacy, or moral rights may limit how you use the material."
+    permitted:
+      research: true
+      product: true
+      redistribution: true
+      basis: CC BY 4.0 with attribution (Zenodo DOI and NEJM AI paper) (dossier §4.2).
+    licence_conditions:
+      - "Attribution: cite the Zenodo DOI and the NEJM AI paper, link the licence and indicate changes."
+    ambiguities:
+      - Clinical population; privacy and consent considerations beyond copyright (CC deed note).
+    modalities:
+      - kind: video_keypoints_3d
+        detail: OpenCap smartphone-video 3D keypoints, 20 HRNet keypoints plus 43 OpenCap-augmented markers (TRC, 60 Hz, metres).
+      - kind: opensim_kinematics
+        detail: OpenSim inverse kinematics (MOT, degrees, 35 coordinates of the LaiUhlrich2022 model) and scaled models (model.osim).
+      - kind: timed_function_tests
+        detail: Clinician-scored timed function tests (10MWRT, 10MWT, TUG, 5xSTS); unit not documented (values suggest seconds).
+      - kind: clinical_scores
+        detail: Brooke Upper Limb Scale (observed range 3-6).
+      - kind: features
+        detail: 34 video-derived features (feature_key.csv).
+      - kind: participant_metadata
+        detail: participant_info.csv (162 sessions including repeat visits; diagnosis group).
+    absent_modalities:
+      - videos (only video-derived keypoints and IK are shared)
+      - squats and drop jumps
+      - movement-quality or deviation labels
+    participants:
+      count: 129
+      description: 28 with FSHD, 58 with myotonic dystrophy (DM) and 43 with typical movement; 162 sessions including repeat visits.
+    activities:
+      - run (10-metre run)
+      - walk (10-metre walk)
+      - tug (timed up-and-go)
+      - 5xsts (5-time sit-to-stand)
+      - brooke (arm abduction)
+      - arm_rom (shoulder range of motion)
+      - curls (elbow range of motion)
+      - toe_stand (30-second toe stand)
+      - jump
+    recordings: >-
+      1,446 trials, each with model.osim, <activity>.trc and <activity>.mot (walk, run, tug, 5xsts, brooke, arm_rom
+      and curls 162 each; jump 160; toe_stand 152).
+    annotations:
+      - Diagnosis group (FSHD, DM, TYP).
+      - Clinician-timed function tests and Brooke score.
+      - No movement-quality or deviation labels.
+    size:
+      download_bytes: 1818530253
+      uncompressed_bytes: null
+      note: Six Zenodo files; opencap_data.zip is 1,818,107,919 bytes compressed and 5,990,562,967 bytes uncompressed (dossier §5.3, §6.4).
+    status: not_acquired
+    status_note: Not acquired by the foundation stage.
+    dossier: docs/datasets/stanford_fair.md
+    moveguard_use: >-
+      Low priority: may supplement running, walking and jump kinematics in the OpenCap keypoint domain (especially the
+      43 typical participants) and support robustness testing on atypical movement; its labels do not match MoveGuard
+      tasks.
+
+  # ------------------------------------------------------------------------ Stanford: OpenCap LabValidation
+  - id: stanford_fair_opencap_labvalidation
+    name: OpenCap LabValidation (with or without videos)
+    collection: stanford_fair
+    listed_on_collection_page: false
+    version: "v0.1 (withoutVideos file dated 2022-12-20; withVideos file dated 2023-07-29)"
+    citation: >-
+      Uhlrich SD, Falisse A, Kidziński Ł, Muccini J, Ko M, Chaudhari AS, Hicks JL, Delp SL. OpenCap: Human movement
+      dynamics from smartphone videos. PLoS Comput Biol 19(10): e1011462 (2023). doi:10.1371/journal.pcbi.1011462
+    article_doi: 10.1371/journal.pcbi.1011462
+    official_urls:
+      - https://simtk.org/projects/opencap
+      - https://simtk.org/frs/?group_id=2385
+    access:
+      type: registration
+      steps:
+        - Create a SimTK account (https://simtk.org/account/register.php) and log in.
+        - >-
+          Download LabValidation_withVideos.zip (19,051 MB) or LabValidation_withoutVideos.zip (2,889 MB) from
+          https://simtk.org/frs/?group_id=2385; each package shows an "Apache 2.0 Use Agreement".
+        - Before commercial use, confirm with the owners that the participants' consent covers it.
+      conditions: >-
+        SimTK login required; any click-through acceptance step behind the login is Not verified. Not downloaded
+        (access controls are not bypassed) (dossier §3).
+    licence:
+      id: Apache-2.0
+      name: Apache 2.0 Use Agreement (SimTK)
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      key_terms:
+        - >-
+          "Copyright (c) [2022], [Stanford University] Licensed under the Apache License, Version 2.0 (the "License");
+          you may not use this file except in compliance with the License."
+        - >-
+          PLOS article: "Identifiable video data is shared for the laboratory validation study. Participants whose
+          identifiable videos are shared provided written consent to the release of these videos."
+    permitted:
+      research: true
+      product: true
+      redistribution: true
+      basis: >-
+        Apache 2.0 permits commercial use, product training and redistribution as written, with notices kept and
+        changes stated (dossier §4.2).
+    licence_conditions:
+      - Keep the licence and notices, state changes, cite the PLOS paper.
+    ambiguities:
+      - A software licence applied to identifiable video of people; does the consent ("release of these videos") cover commercial ML training and product development?
+    modalities:
+      - kind: rgb_video
+        detail: 5 iPhone 12 Pro at ±70°, ±45° and 0° (0° frontal), 720x1280 at 60 Hz, 1.5 m high, 3 m from the force plates.
+      - kind: mocap_markers
+        detail: 8-camera Motion Analysis system, 100 Hz, 31 markers plus 20 tracking markers.
+      - kind: force_plates
+        detail: 3 Bertec in-ground force plates, 2000 Hz.
+      - kind: emg
+        detail: Delsys EMG at 2000 Hz (article says 14 other muscles shared; SimTK page says 10; counts disagree).
+      - kind: opensim_kinematics
+        detail: OpenSim models, IK, ID and muscle-driven simulations.
+    absent_modalities:
+      - movement-quality, deviation or risk labels
+    participants:
+      count: 10
+      description: Ten healthy adults (6 female, 4 male; age 27.7 ± 3.8 years).
+    activities:
+      - walking naturally and with a trunk-sway modification
+      - five squats naturally and then asymmetrically (reduced force under the left foot)
+      - five sit-to-stands naturally and then with increased trunk flexion
+      - three drop jumps naturally and then asymmetrically (reduced force under the left foot when landing)
+    recordings: Package contents and per-trial counts Not verified (not downloaded).
+    annotations:
+      - Instruction-based condition labels (natural vs modified); no movement-quality, deviation or risk labels.
+    size:
+      download_bytes: null
+      uncompressed_bytes: null
+      note: 19,051 MB with videos or 2,889 MB without, as shown by SimTK; no checksums published (dossier §6.5).
+    status: not_acquired
+    status_note: Requires a SimTK login by the project owner.
+    dossier: docs/datasets/stanford_fair.md
+    moveguard_use: >-
+      Highest-value Stanford resource for markerless validation: smartphone video with synchronised marker mocap for
+      squats and drop jumps; evaluation only (n = 10); internal structure Not verified.
+
+  # -------------------------------------------------------------------------- Stanford: OpenCap Field Study
+  - id: stanford_fair_opencap_fieldstudy
+    name: OpenCap Field Study
+    collection: stanford_fair
+    listed_on_collection_page: false
+    version: "v0.1 (file dated 2022-10-06)"
+    citation: >-
+      Uhlrich SD, Falisse A, Kidziński Ł, Muccini J, Ko M, Chaudhari AS, Hicks JL, Delp SL. OpenCap: Human movement
+      dynamics from smartphone videos. PLoS Comput Biol 19(10): e1011462 (2023). doi:10.1371/journal.pcbi.1011462
+    article_doi: 10.1371/journal.pcbi.1011462
+    official_urls:
+      - https://simtk.org/projects/opencap
+      - https://simtk.org/frs/?group_id=2385
+    access:
+      type: registration
+      steps:
+        - Create a SimTK account (https://simtk.org/account/register.php) and log in.
+        - Download FieldStudy.zip (1,645 MB) from https://simtk.org/frs/?group_id=2385 ("Apache 2.0 Use Agreement").
+      conditions: SimTK login required. Not downloaded (dossier §3).
+    licence:
+      id: Apache-2.0
+      name: Apache 2.0 Use Agreement (SimTK)
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      key_terms:
+        - >-
+          "Copyright (c) [2022], [Stanford University] Licensed under the Apache License, Version 2.0 (the "License");
+          you may not use this file except in compliance with the License."
+        - >-
+          SimTK project page: "RGB videos are not provided with this dataset, due to the more restrictive IRB protocol
+          that we used for this portion of the study."
+    permitted:
+      research: true
+      product: true
+      redistribution: true
+      basis: Apache 2.0 permits commercial use, product training and redistribution as written (dossier §4.2).
+    licence_conditions:
+      - Keep the licence and notices, state changes, cite the PLOS paper.
+    ambiguities:
+      - Consent scope under the "more restrictive IRB protocol".
+    modalities:
+      - kind: opensim_kinematics
+        detail: OpenSim models, inverse kinematics and muscle-driven simulations from OpenCap using two cameras.
+    absent_modalities:
+      - video
+      - movement-quality, deviation or risk labels
+    participants:
+      count: 100
+      description: 100 participants (41 female, 59 male; 29.6 ± 9.2 years, range 18-67).
+    activities:
+      - natural squats
+      - asymmetric squats (instructed to reduce the force under the left foot)
+    recordings: Package contents Not verified (not downloaded).
+    annotations:
+      - Instruction-based condition labels (natural vs asymmetric squat); no movement-quality, deviation or risk labels.
+    size:
+      download_bytes: null
+      uncompressed_bytes: null
+      note: 1,645 MB as shown by SimTK; no checksums published (dossier §6.5).
+    status: not_acquired
+    status_note: Requires a SimTK login by the project owner.
+    dossier: docs/datasets/stanford_fair.md
+    moveguard_use: >-
+      Prototype a squat-asymmetry detector on 3D OpenCap kinematics (100 participants, instruction-labelled); the domain
+      gap means it cannot replace MoveGuard data.

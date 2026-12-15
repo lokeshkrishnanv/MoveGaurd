@@ -1,0 +1,119 @@
+/**
+ * Route guard decisions as pure functions (no React). The router renders the decision:
+ * allow → the page, loading → a calm loading state, redirect → <Navigate>, error → profile error with retry,
+ * explain → an honest explanation instead of the page.
+ */
+import type { MeResponse } from '@moveguard/core';
+import type { AppMode } from '../../config';
+import type { AppUser, AuthStatus } from './types';
+
+export interface GuardState {
+  mode: AppMode;
+  status: AuthStatus;
+  user: AppUser | null;
+  me: MeResponse | null;
+  meError?: string | null;
+}
+
+export type ExplainReason = 'unconfigured' | 'needs_account' | 'clinician_only' | 'clinician_unverified';
+
+export type GuardDecision =
+  | { kind: 'allow' }
+  | { kind: 'loading' }
+  | { kind: 'redirect'; to: string; /** remember where the person was going */ keepFrom?: boolean }
+  | { kind: 'error' }
+  | { kind: 'explain'; reason: ExplainReason };
+
+export type AuthRouteKind = 'welcome' | 'sign-in' | 'sign-up' | 'reset-password';
+
+const ALLOW: GuardDecision = { kind: 'allow' };
+const LOADING: GuardDecision = { kind: 'loading' };
+
+export const isOnboarded = (me: MeResponse | null | undefined): boolean => Boolean(me?.profile?.onboardingCompletedAt);
+
+export const signedOutHome = (mode: AppMode): string => (mode === 'cloud' ? '/sign-in' : '/welcome');
+
+/** Where "/" leads for this state (null while loading or when the profile failed to load). */
+export function homePath(s: GuardState): string | null {
+  if (s.mode === 'unconfigured') return null;
+  if (s.status === 'loading') return null;
+  if (s.status === 'signed_out') return signedOutHome(s.mode);
+  if (!s.me) return null;
+  return isOnboarded(s.me) ? '/dashboard' : '/onboarding';
+}
+
+export function decideRoot(s: GuardState): GuardDecision {
+  if (s.mode === 'unconfigured') return { kind: 'explain', reason: 'unconfigured' };
+  if (s.status === 'loading') return LOADING;
+  if (s.status === 'signed_in' && !s.me) return s.meError ? { kind: 'error' } : LOADING;
+  const to = homePath(s);
+  return to ? { kind: 'redirect', to } : LOADING;
+}
+
+/** Welcome (local mode only) and the account pages (cloud mode only). Signed-in people go home. */
+export function decideAuthRoute(s: GuardState, route: AuthRouteKind): GuardDecision {
+  if (s.mode === 'unconfigured') return { kind: 'explain', reason: 'unconfigured' };
+  if (route === 'welcome' && s.mode !== 'local') return { kind: 'redirect', to: '/sign-in' };
+  if (route !== 'welcome' && s.mode !== 'cloud') return { kind: 'redirect', to: '/welcome' };
+  if (s.status === 'loading') return LOADING;
+  if (s.status === 'signed_in') {
+    // A signed-in person may still request a reset link for their own account.
+    if (route === 'reset-password') return ALLOW;
+    return { kind: 'redirect', to: '/' };
+  }
+  return ALLOW;
+}
+
+export interface ProtectedOptions {
+  /** Requires a completed onboarding (most app pages). */
+  requireOnboarded: boolean;
+  /** Needs the MoveGuard server (e.g. claiming a shared passport). */
+  cloudOnly?: boolean;
+}
+
+export function decideProtected(s: GuardState, opts: ProtectedOptions): GuardDecision {
+  if (s.mode === 'unconfigured') return { kind: 'explain', reason: 'unconfigured' };
+  if (s.status === 'loading') return LOADING;
+  if (s.status === 'signed_out') return { kind: 'redirect', to: signedOutHome(s.mode), keepFrom: true };
+  if (!s.me) return s.meError ? { kind: 'error' } : LOADING;
+  if (opts.requireOnboarded && !isOnboarded(s.me)) return { kind: 'redirect', to: '/onboarding' };
+  if (opts.cloudOnly && s.mode !== 'cloud') return { kind: 'explain', reason: 'needs_account' };
+  return ALLOW;
+}
+
+/** The onboarding route itself: signed in and not yet onboarded. */
+export function decideOnboarding(s: GuardState): GuardDecision {
+  const base = decideProtected(s, { requireOnboarded: false });
+  if (base.kind !== 'allow') return base;
+  return isOnboarded(s.me) ? { kind: 'redirect', to: '/dashboard' } : ALLOW;
+}
+
+/** Clinician pages: verified clinicians only; everyone else gets an explanation (never a fake list). */
+export function decideClinician(s: GuardState): GuardDecision {
+  const base = decideProtected(s, { requireOnboarded: true });
+  if (base.kind !== 'allow') return base;
+  if (s.mode !== 'cloud') return { kind: 'explain', reason: 'needs_account' };
+  const role = s.me?.role ?? s.user?.role;
+  const verified = s.me?.clinicianVerified ?? s.user?.clinicianVerified ?? false;
+  if (role !== 'clinician') return { kind: 'explain', reason: 'clinician_only' };
+  if (!verified) return { kind: 'explain', reason: 'clinician_unverified' };
+  return ALLOW;
+}
+
+export const isVerifiedClinician = (s: Pick<GuardState, 'mode' | 'me' | 'user'>): boolean =>
+  s.mode === 'cloud' && (s.me?.role ?? s.user?.role) === 'clinician' && (s.me?.clinicianVerified ?? s.user?.clinicianVerified) === true;
+
+/**
+ * A safe in-app path to return to after signing in. Accepts only same-app absolute paths (no protocol, no
+ * "//host", no backslashes), keeping the query and hash (the hash carries shared-passport tokens).
+ */
+export function safeReturnPath(from: unknown): string | null {
+  if (!from || typeof from !== 'object') return null;
+  const loc = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+  if (typeof loc.pathname !== 'string') return null;
+  const path = loc.pathname;
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /^\/(sign-in|sign-up|welcome)\b/.test(path)) return null;
+  const search = typeof loc.search === 'string' && loc.search.startsWith('?') ? loc.search : '';
+  const hash = typeof loc.hash === 'string' && loc.hash.startsWith('#') ? loc.hash : '';
+  return path + search + hash;
+}

@@ -1,0 +1,259 @@
+{
+  "meta": {
+    "name": "running_overstride",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "spec": {
+      "type": "running",
+      "reps": 16,
+      "seed": 1007,
+      "params": {
+        "overstride": 0.3
+      }
+    },
+    "analysisVersion": "analysis-v1",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_flexion_peak",
+      "value": 98.101493,
+      "unit": "deg",
+      "perRep": [
+        99.093992,
+        98.490904,
+        98.514688,
+        98.534782,
+        98.101493,
+        98.096413,
+        97.616977,
+        97.213852,
+        96.825925,
+        98.345784,
+        98.785394,
+        96.407896,
+        98.112218,
+        96.301075,
+        97.232924
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 98.032573,
+      "unit": "deg",
+      "perRep": [
+        99.084331,
+        97.0649,
+        98.288691,
+        97.045978,
+        97.976652,
+        98.088494,
+        98.283725,
+        98.356992,
+        98.574755,
+        97.258406,
+        97.804081,
+        98.67493,
+        97.404279,
+        97.7978
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "trunk_forward_lean_mean",
+      "value": 6.942937,
+      "unit": "deg"
+    },
+    {
+      "id": "cadence",
+      "value": 169.811321,
+      "unit": "spm"
+    },
+    {
+      "id": "vertical_oscillation",
+      "value": 0.055233,
+      "unit": "ll",
+      "perRep": [
+        0.051062,
+        0.055233,
+        0.055233,
+        0.058239,
+        0.058239,
+        0.05295,
+        0.050108,
+        0.050446,
+        0.05475,
+        0.05475,
+        0.055912,
+        0.055912,
+        0.049506,
+        0.052707,
+        0.053503,
+        0.057338,
+        0.057338,
+        0.055288,
+        0.055693,
+        0.055693,
+        0.050384,
+        0.053729,
+        0.053729,
+        0.054104,
+        0.053385,
+        0.058822,
+        0.058822,
+        0.06019,
+        0.055523
+      ]
+    },
+    {
+      "id": "overstride",
+      "value": 0.286659,
+      "unit": "ll",
+      "perRep": [
+        0.315602,
+        0.339112,
+        0.216559,
+        0.240972,
+        0.26464,
+        0.290153,
+        0.335116,
+        0.349802,
+        0.216543,
+        0.259371,
+        0.283164,
+        0.312538,
+        0.349142,
+        0.349169,
+        0.229714,
+        0.254162
+      ],
+      "side": "left"
+    },
+    {
+      "id": "overstride",
+      "value": 0.292082,
+      "unit": "ll",
+      "perRep": [
+        0.24059,
+        0.257762,
+        0.292082,
+        0.319556,
+        0.33446,
+        0.35966,
+        0.254535,
+        0.272789,
+        0.301386,
+        0.322284,
+        0.35028,
+        0.228832,
+        0.26294,
+        0.284038,
+        0.309325
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_at_strike",
+      "value": 25.464959,
+      "unit": "deg",
+      "perRep": [
+        25.051593,
+        24.951164,
+        28.696576,
+        27.305147,
+        26.600046,
+        25.878326,
+        23.378103,
+        23.461191,
+        27.60994,
+        26.577059,
+        24.928143,
+        24.849579,
+        22.850271,
+        22.771542,
+        28.0564,
+        26.41861
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_at_strike",
+      "value": 24.705129,
+      "unit": "deg",
+      "perRep": [
+        26.742263,
+        26.699883,
+        24.228557,
+        23.994905,
+        21.32288,
+        20.799372,
+        26.471933,
+        25.789462,
+        24.705129,
+        23.245687,
+        21.924774,
+        26.679233,
+        25.958348,
+        25.963042,
+        23.816068
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "step_time_asymmetry",
+      "value": 2.515723,
+      "unit": "percent"
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": 0.06892,
+      "unit": "deg",
+      "method": "3d"
+    },
+    {
+      "id": "form_drift_overstride",
+      "value": 0.019402,
+      "unit": "ll"
+    }
+  ],
+  "tracking": {
+    "frameCount": 339,
+    "durationMs": 11265.792,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.832103,
+    "lowerLimbVisibility": 0.854636,
+    "longestGapMs": 0,
+    "jitter": 0.035207,
+    "detectedView": "sagittal",
+    "viewScore": 1,
+    "validReps": 31,
+    "requiredReps": 16,
+    "confidence": 0.871647,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [
+      "overstride"
+    ],
+    "tags": [
+      {
+        "id": "overstride",
+        "side": "right",
+        "severity": 0.710408
+      },
+      {
+        "id": "overstride",
+        "side": "left",
+        "severity": 0.683294
+      }
+    ],
+    "score": 16,
+    "category": "low"
+  }
+}

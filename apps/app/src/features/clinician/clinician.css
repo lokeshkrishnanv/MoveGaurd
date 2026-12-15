@@ -1,0 +1,65 @@
+/* Clinician pages (app-records; cloud mode only). */
+.rec-clin__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mg-space-1);
+  justify-self: start;
+}
+
+.rec-clin__sub {
+  display: block;
+  font-size: var(--mg-type-label);
+  color: var(--mg-text-muted);
+}
+
+.rec-clin__latest {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-2);
+}
+
+.rec-clin__form {
+  display: grid;
+  gap: var(--mg-space-2);
+  max-width: 44rem;
+}
+
+.rec-clin__textarea {
+  width: 100%;
+  min-height: 7rem;
+  padding: 10px 12px;
+  border: 1px solid var(--mg-line-strong);
+  border-radius: var(--mg-radius-2);
+  background: var(--mg-surface);
+  color: var(--mg-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.rec-clin__textarea:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.rec-clin__notes {
+  display: grid;
+  gap: var(--mg-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 44rem;
+}
+
+.rec-clin__notes li {
+  display: grid;
+  gap: var(--mg-space-1);
+  padding-bottom: var(--mg-space-3);
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.rec-clin__note-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

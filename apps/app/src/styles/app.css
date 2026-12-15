@@ -1,0 +1,670 @@
+/* App-wide styles (owned by the app-foundation agent). Feature styles live next to their components.
+   Tokens only (docs/DESIGN_SYSTEM.md); hairlines and whitespace instead of cards; one shadow token for overlays. */
+
+/* ───────────────────────── Shared bits ───────────────────────── */
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  color: var(--mg-text);
+  text-decoration: none;
+  border-radius: var(--mg-radius-1);
+}
+
+.app-brand .app-brand__mark {
+  display: none;
+}
+
+.app-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--mg-line-strong);
+  border-radius: var(--mg-radius-pill);
+  background: var(--mg-surface);
+  color: var(--mg-text);
+  font-size: var(--mg-type-body-s);
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  justify-self: start;
+}
+
+.app-mode-badge--compact {
+  padding: 3px 8px;
+  font-size: 0.75rem;
+}
+
+.app-fallback {
+  min-height: 40vh;
+}
+
+.app-guard-state,
+.app-fatal {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 64px) var(--mg-margin);
+}
+
+.app-route-error {
+  padding-block: var(--mg-space-6);
+}
+
+.app-message {
+  display: grid;
+  gap: var(--mg-space-5);
+  max-width: 42rem;
+  padding-block: clamp(16px, 5vw, 56px);
+}
+
+.app-message__eyebrow {
+  color: var(--mg-text-muted);
+}
+
+.app-message__body {
+  display: grid;
+  gap: var(--mg-space-3);
+}
+
+.app-message__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+  padding-top: var(--mg-space-2);
+}
+
+.app-field-error {
+  color: var(--mg-danger);
+  font-size: var(--mg-type-body-s);
+  font-weight: 650;
+}
+
+.app-linklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2) var(--mg-space-5);
+}
+
+.app-linklist a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-chiplist {
+  list-style: none;
+  margin: var(--mg-space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2);
+}
+
+.app-chiplist li {
+  padding: 5px 12px;
+  border: 1px solid var(--mg-line-strong);
+  border-radius: var(--mg-radius-pill);
+  font-size: var(--mg-type-body-s);
+  font-weight: 650;
+}
+
+/* ───────────────────────── App shell ───────────────────────── */
+
+.app-shell {
+  min-height: 100dvh;
+}
+
+.app-body {
+  min-width: 0;
+}
+
+.app-main {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) var(--mg-margin) var(--mg-space-9);
+  outline: none;
+}
+
+.app-navlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Side navigation (wide screens) */
+.app-sidebar {
+  display: none;
+}
+
+.app-sidenav {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--mg-space-7);
+}
+
+.app-navlist--side {
+  display: grid;
+  gap: 2px;
+}
+
+.app-sidenav__heading {
+  margin: var(--mg-space-5) 12px var(--mg-space-2);
+  color: var(--mg-text-muted);
+}
+
+.app-navlink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--mg-radius-2);
+  color: var(--mg-text-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-navlink:hover {
+  color: var(--mg-text);
+  background: var(--mg-surface-sunken);
+}
+
+.app-navlink--active {
+  color: var(--mg-text);
+  background: var(--mg-surface-sunken);
+  font-weight: 700;
+}
+
+.app-navlink--active svg {
+  color: var(--mg-action-bg);
+}
+
+.app-sidebar__foot {
+  display: grid;
+  gap: var(--mg-space-4);
+  margin-top: auto;
+  padding-top: var(--mg-space-4);
+  border-top: 1px solid var(--mg-line);
+}
+
+.app-theme-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-3);
+}
+
+/* Top bar and bottom navigation (small screens) */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--mg-z-header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-3);
+  min-height: 56px;
+  padding: 8px var(--mg-margin);
+  border-bottom: 1px solid var(--mg-line);
+  background: var(--mg-bg);
+}
+
+.app-topbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-3);
+  min-width: 0;
+}
+
+.app-tabbar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--mg-z-header);
+  border-top: 1px solid var(--mg-line);
+  background: var(--mg-bg);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.app-navlist--tab {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.app-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--mg-text-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.app-tab:hover {
+  color: var(--mg-text);
+}
+
+.app-tab--active {
+  color: var(--mg-text);
+}
+
+.app-tab--active svg {
+  color: var(--mg-action-bg);
+}
+
+.app-tab--active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 28%;
+  right: 28%;
+  height: 2px;
+  background: var(--mg-text);
+}
+
+.app-tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.app-main {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+/* "More" sheet */
+.app-navlist--sheet {
+  display: grid;
+  border-top: 1px solid var(--mg-line);
+}
+
+.app-sheetlink {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--mg-line);
+  color: var(--mg-text);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.app-sheetlink:hover,
+.app-sheetlink--active {
+  background: var(--mg-surface-sunken);
+}
+
+.app-sheetlink--active svg {
+  color: var(--mg-action-bg);
+}
+
+@media (min-width: 1024px) {
+  .app-shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .app-sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: var(--mg-space-5) var(--mg-space-4);
+    border-right: 1px solid var(--mg-line);
+    overflow-y: auto;
+  }
+
+  .app-sidebar .app-brand {
+    padding: 4px 8px;
+  }
+
+  .app-topbar,
+  .app-tabbar {
+    display: none;
+  }
+
+  .app-main {
+    padding-bottom: var(--mg-space-9);
+  }
+}
+
+@media (max-width: 479.98px) {
+  .app-topbar .app-brand .app-brand__lockup {
+    display: none;
+  }
+
+  .app-topbar .app-brand .app-brand__mark {
+    display: block;
+  }
+}
+
+/* ───────────────────────── Focus, auth and minimal layouts ───────────────────────── */
+
+.app-focus,
+.app-auth,
+.app-minimal {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.app-focus__bar,
+.app-auth__bar,
+.app-minimal__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-4);
+  min-height: 60px;
+  padding: 10px var(--mg-margin);
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.app-focus__end {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-5);
+}
+
+.app-focus__exit {
+  color: var(--mg-text);
+  font-weight: 650;
+}
+
+.app-focus__main,
+.app-minimal__main {
+  flex: 1;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 64px) var(--mg-margin) var(--mg-space-9);
+  outline: none;
+}
+
+.app-auth__main {
+  flex: 1;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: clamp(32px, 7vw, 88px) var(--mg-margin) var(--mg-space-9);
+  outline: none;
+}
+
+.app-capture {
+  min-height: 100dvh;
+  outline: none;
+}
+
+@media print {
+  .app-minimal--print .app-minimal__main {
+    max-width: none;
+    padding: 0;
+  }
+}
+
+/* ───────────────────────── Account pages and device screen ───────────────────────── */
+
+.app-authcard {
+  display: grid;
+  gap: var(--mg-space-5);
+}
+
+.app-authform {
+  display: grid;
+  gap: var(--mg-space-4);
+}
+
+.app-authcard__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--mg-space-3);
+  font-size: var(--mg-type-body-s);
+}
+
+.app-welcome {
+  display: grid;
+  gap: var(--mg-space-4);
+}
+
+/* ───────────────────────── Onboarding ───────────────────────── */
+
+.app-onboarding {
+  display: grid;
+  gap: var(--mg-space-6);
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.app-onboarding__screen {
+  display: grid;
+  gap: var(--mg-space-5);
+}
+
+.app-onboarding__screen h1 {
+  outline: none;
+}
+
+.app-onboarding__eyebrow {
+  color: var(--mg-text-muted);
+}
+
+.app-onboarding__note {
+  padding: var(--mg-space-4);
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-3);
+  background: var(--mg-surface);
+}
+
+.app-onboarding__facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--mg-line);
+}
+
+.app-onboarding__facts li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--mg-space-4);
+  padding: var(--mg-space-5) 0;
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.app-onboarding__facts li > div {
+  display: grid;
+  gap: var(--mg-space-1);
+}
+
+.app-onboarding__facts p {
+  color: var(--mg-text-muted);
+}
+
+.app-onboarding__consent a {
+  color: inherit;
+}
+
+.app-onboarding__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--mg-space-3);
+  padding-top: var(--mg-space-2);
+}
+
+/* ───────────────────────── Settings and generic page structure ───────────────────────── */
+
+.app-page {
+  display: grid;
+  gap: var(--mg-space-7);
+}
+
+.app-page__header {
+  display: grid;
+  gap: var(--mg-space-3);
+  max-width: 48rem;
+}
+
+.app-settings__section {
+  display: grid;
+  gap: var(--mg-space-5);
+  padding-top: var(--mg-space-6);
+  border-top: 1px solid var(--mg-line);
+}
+
+@media (min-width: 900px) {
+  .app-settings__section {
+    grid-template-columns: minmax(200px, 4fr) minmax(0, 8fr);
+    gap: var(--mg-space-7);
+  }
+}
+
+.app-settings__aside {
+  display: grid;
+  align-content: start;
+  gap: var(--mg-space-2);
+}
+
+.app-settings__content {
+  display: grid;
+  align-content: start;
+  gap: var(--mg-space-5);
+  min-width: 0;
+}
+
+.app-settings__form {
+  display: grid;
+  gap: var(--mg-space-5);
+  max-width: 38rem;
+}
+
+.app-settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-4);
+}
+
+.app-settings__row > div:first-child {
+  display: grid;
+  flex: 1 1 240px;
+  gap: var(--mg-space-1);
+}
+
+.app-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+.app-settings__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--mg-space-3);
+}
+
+.app-fieldset {
+  display: grid;
+  gap: var(--mg-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.app-fieldset__hint {
+  margin-bottom: var(--mg-space-1);
+}
+
+.app-checkgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--mg-space-2) var(--mg-space-4);
+}
+
+.app-facts {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--mg-line);
+}
+
+.app-facts > div {
+  display: grid;
+  gap: var(--mg-space-1);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--mg-line);
+}
+
+@media (min-width: 640px) {
+  .app-facts > div {
+    grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
+    gap: var(--mg-space-4);
+  }
+}
+
+.app-facts dt {
+  font-weight: 650;
+}
+
+.app-facts dd {
+  margin: 0;
+  color: var(--mg-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.app-facts dd strong {
+  display: block;
+  color: var(--mg-text);
+  font-weight: 650;
+}
+
+.app-facts__more {
+  display: block;
+  margin-top: var(--mg-space-1);
+}
+
+/* ───────────────────────── System pages ───────────────────────── */
+
+.app-notfound {
+  display: grid;
+  gap: var(--mg-space-5);
+}
+
+.app-notfound__path {
+  overflow-wrap: anywhere;
+}
+
+.app-notfound__links ul {
+  list-style: none;
+  margin: var(--mg-space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2) var(--mg-space-5);
+}
+
+.app-setup__list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--mg-space-1);
+}

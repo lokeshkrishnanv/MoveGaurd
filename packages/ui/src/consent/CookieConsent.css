@@ -1,0 +1,126 @@
+/* Cookie consent banner (non-modal, floating) and its preferences dialog content. */
+.mg-consent {
+  position: fixed;
+  left: var(--mg-space-4);
+  bottom: var(--mg-space-4);
+  z-index: var(--mg-z-overlay);
+  display: grid;
+  gap: var(--mg-space-3);
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 2 * var(--mg-space-4)));
+  padding: var(--mg-space-4) var(--mg-space-5) var(--mg-space-4);
+  border: 1px solid var(--mg-line-strong);
+  border-radius: var(--mg-radius-3);
+  background: var(--mg-surface-raised);
+  color: var(--mg-text);
+  box-shadow: var(--mg-shadow-float);
+  animation: mg-consent-in var(--mg-dur-slow) var(--mg-ease-emphasized);
+}
+
+.mg-consent__text {
+  display: grid;
+  gap: var(--mg-space-1);
+}
+
+.mg-consent__title {
+  margin: 0;
+  font-family: var(--mg-font-sans);
+  font-size: var(--mg-type-body);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.mg-consent__body {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--mg-type-body-s);
+  line-height: 1.5;
+  color: var(--mg-text-muted);
+}
+
+.mg-consent__body a,
+.mg-consent-dialog__policy a {
+  color: var(--mg-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.mg-consent__body a:focus-visible,
+.mg-consent-dialog__policy a:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+  border-radius: var(--mg-radius-1);
+}
+
+.mg-consent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-2);
+}
+
+/* The ghost "Preferences" button sits apart from the two equal-weight choices. */
+.mg-consent__actions > :last-child {
+  margin-inline-start: auto;
+}
+
+@keyframes mg-consent-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 560px) {
+  .mg-consent {
+    left: var(--mg-space-3);
+    right: var(--mg-space-3);
+    bottom: var(--mg-space-3);
+    width: auto;
+    padding: var(--mg-space-4);
+  }
+
+  .mg-consent__actions > .mg-button:not(:last-child) {
+    flex: 1 1 calc(50% - var(--mg-space-2));
+  }
+
+  .mg-consent__actions > :last-child {
+    margin-inline-start: 0;
+    flex: 1 1 100%;
+  }
+}
+
+/* ── Preferences dialog ── */
+.mg-consent-categories {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mg-consent-category {
+  padding: var(--mg-space-4) 0;
+  border-top: 1px solid var(--mg-line);
+}
+
+.mg-consent-category:last-child {
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.mg-consent-dialog__policy {
+  margin: var(--mg-space-4) 0 0;
+  font-size: var(--mg-type-body-s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-consent {
+    animation: none;
+  }
+}
+
+@media print {
+  .mg-consent {
+    display: none !important;
+  }
+}

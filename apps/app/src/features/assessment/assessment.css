@@ -1,0 +1,376 @@
+/* Assessment selection, protocol, processing and developer simulation (app-results). Tokens only. */
+
+/* ───────── Selection ───────── */
+.sel,
+.proto,
+.dev-sim {
+  display: grid;
+  gap: var(--mg-space-6);
+  min-width: 0;
+}
+
+.sel-header,
+.proto-header {
+  display: grid;
+  gap: var(--mg-space-3);
+  max-width: 46rem;
+}
+
+.sel-header > *,
+.proto-header > * {
+  margin: 0;
+}
+
+.sel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--mg-line-strong);
+}
+
+.sel-item {
+  display: grid;
+  gap: var(--mg-space-4);
+  padding-block: var(--mg-space-6);
+  border-bottom: 1px solid var(--mg-line);
+}
+
+@media (min-width: 900px) {
+  .sel-item {
+    grid-template-columns: minmax(220px, 4fr) minmax(0, 8fr);
+    gap: var(--mg-space-7);
+  }
+}
+
+.sel-item__lead {
+  display: flex;
+  gap: var(--mg-space-4);
+  align-items: flex-start;
+}
+
+.sel-item__num {
+  color: var(--mg-text-muted);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sel-item__titles {
+  display: grid;
+  gap: var(--mg-space-1);
+}
+
+.sel-item__titles > *,
+.sel-item__body > p {
+  margin: 0;
+}
+
+.sel-item__body {
+  display: grid;
+  gap: var(--mg-space-4);
+  min-width: 0;
+}
+
+.sel-facts {
+  display: grid;
+  gap: var(--mg-space-4);
+  margin: 0;
+}
+
+@media (min-width: 640px) {
+  .sel-facts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.sel-facts dt {
+  margin-top: var(--mg-space-2);
+}
+
+.sel-facts dt:first-child {
+  margin-top: 0;
+}
+
+.sel-facts dd {
+  margin: var(--mg-space-1) 0 0;
+}
+
+.sel-bullets {
+  margin: var(--mg-space-1) 0 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: var(--mg-space-1);
+}
+
+.sel-bullets--numbered {
+  padding-left: 1.5em;
+}
+
+.sel-more {
+  display: grid;
+  gap: var(--mg-space-4);
+}
+
+@media (min-width: 640px) {
+  .sel-more {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.sel-more .mg-label {
+  margin: 0;
+}
+
+.sel-item__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+/* ───────── Protocol ───────── */
+.proto-back {
+  margin: 0;
+}
+
+.proto-section {
+  display: grid;
+  gap: var(--mg-space-4);
+  padding-top: var(--mg-space-6);
+  border-top: 1px solid var(--mg-line);
+  min-width: 0;
+}
+
+.proto-section h2 {
+  margin: 0;
+}
+
+.proto-split {
+  gap: var(--mg-space-6);
+}
+
+@media (min-width: 900px) {
+  .proto-split {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--mg-space-8);
+  }
+}
+
+.proto-split > div {
+  display: grid;
+  align-content: start;
+  gap: var(--mg-space-3);
+}
+
+.proto-camera {
+  display: grid;
+  gap: var(--mg-space-5);
+  align-items: start;
+}
+
+@media (min-width: 1000px) {
+  .proto-camera {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+}
+
+.proto-camera .mg-title {
+  margin: 0;
+}
+
+.proto-check {
+  max-width: 46rem;
+}
+
+.proto-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+  align-items: center;
+}
+
+.proto-check .mg-body-s {
+  margin: 0;
+}
+
+/* Camera diagram */
+.cam-diagram {
+  margin: 0;
+  display: grid;
+  gap: var(--mg-space-2);
+}
+
+.cam-diagram__panels {
+  display: grid;
+  gap: var(--mg-space-3);
+}
+
+@media (min-width: 600px) {
+  .cam-diagram__panels {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.cam-diagram__svg {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  display: block;
+  color: var(--mg-text);
+}
+
+.cam-diagram__frame {
+  fill: var(--mg-surface-sunken);
+  stroke: var(--mg-line);
+}
+
+.cam-diagram__caption {
+  font: 500 11px/1 var(--mg-font-mono);
+  letter-spacing: 0.08em;
+  fill: var(--mg-text-muted);
+}
+
+.cam-diagram__label {
+  font: 400 12px/1 var(--mg-font-sans);
+  fill: var(--mg-text-muted);
+}
+
+.cam-diagram__value {
+  font: 500 13px/1 var(--mg-font-mono);
+  fill: var(--mg-text);
+}
+
+.cam-diagram__ink,
+.cam-diagram__ink path {
+  fill: none;
+  stroke: var(--mg-text);
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-linejoin: round;
+}
+
+.cam-diagram__body {
+  fill: var(--mg-surface);
+  stroke: var(--mg-text);
+  stroke-width: 2;
+}
+
+.cam-diagram__head {
+  fill: var(--mg-surface);
+  stroke: var(--mg-text);
+  stroke-width: 2;
+}
+
+.cam-diagram__joint {
+  fill: var(--mg-ink-orange);
+}
+
+.cam-diagram__camera {
+  fill: var(--mg-ink-indigo);
+}
+
+.cam-diagram__lens {
+  fill: var(--mg-surface);
+  stroke: var(--mg-ink-indigo);
+  stroke-width: 2;
+}
+
+.cam-diagram__fov {
+  fill: var(--mg-info-tint);
+  stroke: var(--mg-ink-indigo);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.cam-diagram__dim {
+  fill: none;
+  stroke: var(--mg-ink-indigo);
+  stroke-width: 1.5;
+}
+
+.cam-diagram__dim--dashed {
+  stroke-dasharray: 6 4;
+}
+
+.cam-diagram__floor {
+  stroke: var(--mg-line-strong);
+  stroke-width: 2;
+}
+
+/* ───────── Processing ───────── */
+.proc {
+  display: grid;
+  gap: var(--mg-space-5);
+  max-width: 40rem;
+  margin-inline: auto;
+  padding-block: clamp(16px, 6vw, 72px);
+}
+
+.proc > * {
+  margin: 0;
+}
+
+.proc-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--mg-space-1);
+  border-top: 1px solid var(--mg-line);
+}
+
+.proc-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-3);
+  padding-block: var(--mg-space-3);
+  border-bottom: 1px solid var(--mg-line);
+  color: var(--mg-text-muted);
+  font-size: var(--mg-type-body-l);
+}
+
+.proc-stage[data-state='current'] {
+  color: var(--mg-text);
+  font-weight: 650;
+}
+
+.proc-stage[data-state='done'] {
+  color: var(--mg-text);
+}
+
+.proc-stage__mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.proc-stage[data-state='done'] .proc-stage__mark {
+  background: var(--mg-positive);
+  border-color: var(--mg-positive);
+  border-radius: 2px;
+}
+
+.proc-stage[data-state='current'] .proc-stage__mark {
+  border-color: var(--mg-ink-indigo);
+  border-top-color: transparent;
+  animation: proc-spin 0.9s linear infinite;
+}
+
+@keyframes proc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proc-stage[data-state='current'] .proc-stage__mark {
+    animation: none;
+    border-top-color: var(--mg-ink-indigo);
+    background: var(--mg-info-tint);
+  }
+}
+
+/* ───────── Developer simulation ───────── */
+.dev-sim {
+  max-width: 46rem;
+}

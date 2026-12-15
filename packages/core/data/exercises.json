@@ -1,0 +1,683 @@
+{
+  "version": "library-2026-12-dev",
+  "reviewStatus": "pending_clinical_review",
+  "exercises": [
+    {
+      "id": "marching_warm_up",
+      "name": "Marching warm-up",
+      "summary": "Gentle marching on the spot to warm up before the rest of the routine.",
+      "description": "A light, low-impact warm-up. March on the spot at a comfortable pace, lifting your knees to a height that feels easy and swinging your arms naturally. It gets you ready to move; it is not a workout on its own.",
+      "category": "activation",
+      "targets": ["overstride"],
+      "instructions": [
+        "Stand tall with your feet hip-width apart and your arms relaxed by your sides.",
+        "Lift one knee to a comfortable height, then place the foot down softly under your hip.",
+        "Repeat with the other leg and keep alternating at an easy, steady pace.",
+        "Swing your arms naturally, opposite arm to opposite leg, and breathe normally."
+      ],
+      "precautions": [
+        "Use a clear, non-slip floor with enough space around you.",
+        "Hold a wall or the back of a sturdy chair if your balance feels unsteady.",
+        "Stop if you feel sharp pain, dizziness or unusual shortness of breath."
+      ],
+      "equipment": [],
+      "dosage": { "sets": 1, "holdSec": 35, "perSide": false, "restSec": 0, "secPerRep": 35 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 2,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": -1 }},
+          { "t": 0.25, "pose": { "elbowFlexionL": 60, "elbowFlexionR": 70, "hipFlexionL": 60, "hipFlexionR": 0, "kneeFlexionL": 95, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": -25, "shoulderFlexionR": 35, "supportBias": -1, "trunkFlexion": 2 }},
+          { "t": 0.48, "pose": { "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": -1 }},
+          { "t": 0.5, "pose": { "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": 1 }},
+          { "t": 0.75, "pose": { "elbowFlexionL": 70, "elbowFlexionR": 60, "hipFlexionL": 0, "hipFlexionR": 60, "kneeFlexionL": 0, "kneeFlexionR": 95, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 35, "shoulderFlexionR": -25, "supportBias": 1, "trunkFlexion": 2 }},
+          { "t": 0.98, "pose": { "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": 1 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "ankle_knee_to_wall",
+      "name": "Knee-to-wall ankle mobility",
+      "summary": "Bend your front knee towards a wall while the heel stays down to work on ankle bend.",
+      "description": "Facing a wall in a short split stance, you gently bend the front knee forwards towards the wall while keeping the front heel on the floor. This works on ankle dorsiflexion (bending the ankle), which helps you sink comfortably into squats and landings. Move within a comfortable range: you should feel a stretch, not pain.",
+      "category": "mobility",
+      "targets": ["limited_range", "stiff_landing"],
+      "instructions": [
+        "Stand facing a wall with your hands on it. Place one foot about a hand's width from the wall and the other foot a step behind.",
+        "Keeping the front heel on the floor, slowly bend the front knee forwards towards the wall.",
+        "Aim the knee over your second toe; do not let it fall inwards.",
+        "Touch the wall lightly if you can, or go as far as is comfortable, then straighten the knee.",
+        "Complete all repetitions, then switch legs."
+      ],
+      "precautions": [
+        "Keep the movement slow and controlled; do not bounce.",
+        "If your heel lifts, move the front foot slightly closer to the wall.",
+        "Stop if you feel sharp pain or pinching at the front of the ankle or in the knee."
+      ],
+      "equipment": ["A wall"],
+      "dosage": { "sets": 2, "reps": 8, "perSide": true, "restSec": 20, "secPerRep": 2 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 4,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionR": 16.7, "elbowFlexionL": 35, "elbowFlexionR": 35, "hipFlexionL": 20, "hipFlexionR": -15, "kneeFlexionL": 25, "kneeFlexionR": 8.8, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 80, "shoulderFlexionR": 80, "supportBias": 1, "trunkFlexion": 5 }},
+          { "t": 0.1, "pose": { "ankleFlexionR": 16.7, "elbowFlexionL": 35, "elbowFlexionR": 35, "hipFlexionL": 20, "hipFlexionR": -15, "kneeFlexionL": 25, "kneeFlexionR": 8.8, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 80, "shoulderFlexionR": 80, "supportBias": 1, "trunkFlexion": 5 }},
+          { "t": 0.5, "pose": { "ankleFlexionR": 30.4, "elbowFlexionL": 60, "elbowFlexionR": 60, "hipFlexionL": 22, "hipFlexionR": -18, "kneeFlexionL": 58, "kneeFlexionR": 32.5, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 80, "shoulderFlexionR": 80, "supportBias": 1, "trunkFlexion": 8 }},
+          { "t": 0.65, "pose": { "ankleFlexionR": 30.4, "elbowFlexionL": 60, "elbowFlexionR": 60, "hipFlexionL": 22, "hipFlexionR": -18, "kneeFlexionL": 58, "kneeFlexionR": 32.5, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 80, "shoulderFlexionR": 80, "supportBias": 1, "trunkFlexion": 8 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "hip_flexor_kneeling_stretch",
+      "name": "Kneeling hip flexor stretch",
+      "summary": "A half-kneeling stretch for the front of the hip on the kneeling side.",
+      "description": "From a half-kneeling position you gently move your hips forwards while keeping your trunk upright, to stretch the front of the hip and thigh of the kneeling leg. Reaching the arm on the kneeling side overhead can increase the stretch. Use a cushion under the knee for comfort.",
+      "category": "mobility",
+      "targets": ["limited_range", "trunk_lean"],
+      "instructions": [
+        "Kneel on one knee on a cushion with the other foot flat on the floor in front, both knees bent at about 90 degrees.",
+        "Stand tall and gently tuck your tailbone under, squeezing the buttock of the kneeling leg.",
+        "Shift your hips slowly forwards until you feel a gentle stretch at the front of the kneeling hip.",
+        "If comfortable, reach the arm on the kneeling side up overhead. Breathe slowly and hold.",
+        "Return to the start, then switch sides."
+      ],
+      "precautions": [
+        "Keep your lower back from arching; the movement comes from the hips.",
+        "Use extra padding, or skip this exercise, if kneeling is uncomfortable for your knee.",
+        "Hold a chair or wall for balance if needed.",
+        "Stop if you feel sharp pain."
+      ],
+      "equipment": ["Cushion or folded towel for the knee"],
+      "dosage": { "sets": 2, "holdSec": 20, "perSide": true, "restSec": 10, "secPerRep": 20 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 6,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": -43.2, "elbowFlexionL": 110, "elbowFlexionR": 110, "hipFlexionL": -5, "hipFlexionR": 90, "kneeFlexionL": 91.8, "kneeFlexionR": 107.9, "shoulderAbductionL": 35, "shoulderAbductionR": 35, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": -1 }},
+          { "t": 0.15, "pose": { "ankleFlexionL": -43.2, "elbowFlexionL": 110, "elbowFlexionR": 110, "hipFlexionL": -5, "hipFlexionR": 90, "kneeFlexionL": 91.8, "kneeFlexionR": 107.9, "shoulderAbductionL": 35, "shoulderAbductionR": 35, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": -1 }},
+          { "t": 0.45, "pose": { "ankleFlexionL": -43.2, "elbowFlexionL": 10, "elbowFlexionR": 110, "hipFlexionL": -12, "hipFlexionR": 88.3, "kneeFlexionL": 84.8, "kneeFlexionR": 113.6, "shoulderAbductionL": 10, "shoulderAbductionR": 35, "shoulderFlexionL": 165, "shoulderFlexionR": -10, "supportBias": -1, "trunkFlexion": -2 }},
+          { "t": 0.8, "pose": { "ankleFlexionL": -43.2, "elbowFlexionL": 10, "elbowFlexionR": 110, "hipFlexionL": -12, "hipFlexionR": 88.3, "kneeFlexionL": 84.8, "kneeFlexionR": 113.6, "shoulderAbductionL": 10, "shoulderAbductionR": 35, "shoulderFlexionL": 165, "shoulderFlexionR": -10, "supportBias": -1, "trunkFlexion": -2 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "glute_bridge",
+      "name": "Glute bridge",
+      "summary": "Lift your hips from the floor to strengthen the buttocks and the backs of the thighs.",
+      "description": "Lying on your back with your knees bent, you push through both feet evenly to lift your hips until your shoulders, hips and knees form a straight line, then lower with control. It builds strength in the muscles that help control the hips and knees, and lets you check that both sides are working equally.",
+      "category": "strength",
+      "targets": ["form_drift", "asymmetry"],
+      "instructions": [
+        "Lie on your back with your knees bent, feet flat on the floor hip-width apart and arms by your sides.",
+        "Gently brace your stomach and press evenly through both heels.",
+        "Lift your hips until your shoulders, hips and knees form a straight line, squeezing your buttocks.",
+        "Pause for a moment, then lower your hips slowly to the floor."
+      ],
+      "precautions": [
+        "Lift only to a straight line from shoulders to knees; do not arch your lower back.",
+        "Keep your knees pointing forwards, in line with your feet.",
+        "Stop if you feel sharp pain in your back, hips or knees, or cramping in the backs of your thighs."
+      ],
+      "equipment": ["Exercise mat (optional)"],
+      "dosage": { "sets": 2, "reps": 10, "perSide": false, "restSec": 30, "secPerRep": 3 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 4,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": -29.4, "ankleFlexionR": -29.4, "bodyPitch": -90, "elbowFlexionL": 0, "elbowFlexionR": 0, "hipFlexionL": 55, "hipFlexionR": 55, "kneeFlexionL": 115.5, "kneeFlexionR": 115.5, "shoulderAbductionL": 12, "shoulderAbductionR": 12, "shoulderFlexionL": -5, "shoulderFlexionR": -5 }},
+          { "t": 0.15, "pose": { "ankleFlexionL": -29.4, "ankleFlexionR": -29.4, "bodyPitch": -90, "elbowFlexionL": 0, "elbowFlexionR": 0, "hipFlexionL": 55, "hipFlexionR": 55, "kneeFlexionL": 115.5, "kneeFlexionR": 115.5, "shoulderAbductionL": 12, "shoulderAbductionR": 12, "shoulderFlexionL": -5, "shoulderFlexionR": -5 }},
+          { "t": 0.45, "pose": { "ankleFlexionL": -11, "ankleFlexionR": -11, "bodyPitch": -114, "elbowFlexionL": 0, "elbowFlexionR": 0, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 103, "kneeFlexionR": 103, "neckFlexion": 32.3, "shoulderAbductionL": 12, "shoulderAbductionR": 12, "shoulderFlexionL": -31, "shoulderFlexionR": -31 }},
+          { "t": 0.65, "pose": { "ankleFlexionL": -11, "ankleFlexionR": -11, "bodyPitch": -114, "elbowFlexionL": 0, "elbowFlexionR": 0, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 103, "kneeFlexionR": 103, "neckFlexion": 32.3, "shoulderAbductionL": 12, "shoulderAbductionR": 12, "shoulderFlexionL": -31, "shoulderFlexionR": -31 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "side_lying_hip_abduction",
+      "name": "Side-lying hip abduction",
+      "summary": "Lift your top leg out to the side to strengthen the muscles on the outside of the hip.",
+      "description": "Lying on your side, you lift the top leg up and slightly back, keeping it straight with the toes pointing forwards, then lower it slowly. These outer-hip muscles help keep the pelvis level and the knee in line when you stand on one leg.",
+      "category": "activation",
+      "targets": ["pelvic_drop", "knee_valgus"],
+      "instructions": [
+        "Lie on your side with your hips and shoulders stacked. Bend the bottom knee for stability and rest your head on your lower arm.",
+        "Keep the top leg straight and in line with your body, with the toes pointing forwards.",
+        "Lift the top leg up and slightly back to a comfortable height, without rolling your hips backwards.",
+        "Pause briefly, then lower the leg slowly. Complete all repetitions, then switch sides."
+      ],
+      "precautions": [
+        "Keep the movement small and controlled rather than swinging the leg high.",
+        "Place a cushion under your head or between your knees if lying on your side is uncomfortable.",
+        "Stop if you feel sharp pain in the hip, back or knee."
+      ],
+      "equipment": ["Exercise mat (optional)"],
+      "dosage": { "sets": 2, "reps": 8, "perSide": true, "restSec": 20, "secPerRep": 2.5 },
+      "level": "beginner",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 4,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipFlexionL": -5, "hipFlexionR": 35, "kneeFlexionL": 0, "kneeFlexionR": 60, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }},
+          { "t": 0.15, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipFlexionL": -5, "hipFlexionR": 35, "kneeFlexionL": 0, "kneeFlexionR": 60, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }},
+          { "t": 0.45, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipAbductionL": 35, "hipFlexionL": -5, "hipFlexionR": 35, "kneeFlexionL": 0, "kneeFlexionR": 60, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }},
+          { "t": 0.6, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipAbductionL": 35, "hipFlexionL": -5, "hipFlexionR": 35, "kneeFlexionL": 0, "kneeFlexionR": 60, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "clamshell",
+      "name": "Clamshell",
+      "summary": "Open and close your top knee while lying on your side with your feet together.",
+      "description": "Lying on your side with your hips and knees bent, you lift the top knee while keeping your feet touching, like a clamshell opening, then lower it slowly. It works the muscles at the back and side of the hip that help keep the knee in line. A mini band just above the knees adds resistance; without a band, do the movement slowly with a one-second pause at the top.",
+      "category": "activation",
+      "targets": ["knee_valgus"],
+      "instructions": [
+        "Lie on your side with your hips bent to about 45 degrees and your knees bent to about 90 degrees, feet together.",
+        "Rest your head on your lower arm and place your top hand on the floor in front of you for balance.",
+        "Keeping your feet touching, lift your top knee as far as you can without rolling your hips backwards.",
+        "Pause for a moment, then lower the knee slowly. Complete all repetitions, then switch sides."
+      ],
+      "precautions": [
+        "Move only the leg; keep the pelvis and trunk still.",
+        "Start without a band and add one only if the movement feels easy and controlled.",
+        "Stop if you feel sharp pain in the hip, back or knee."
+      ],
+      "equipment": ["Exercise mat (optional)", "Mini band (optional)"],
+      "dosage": { "sets": 2, "reps": 10, "perSide": true, "restSec": 20, "secPerRep": 2 },
+      "level": "beginner",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 4,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipFlexionL": 45, "hipFlexionR": 45, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }},
+          { "t": 0.15, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipFlexionL": 45, "hipFlexionR": 45, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }},
+          { "t": 0.45, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipAbductionL": 35, "hipFlexionL": 30.4, "hipFlexionR": 45, "hipRotationL": -44.2, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }},
+          { "t": 0.6, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyRoll": -90, "elbowFlexionL": 70, "elbowFlexionR": 30, "hipAbductionL": 35, "hipFlexionL": 30.4, "hipFlexionR": 45, "hipRotationL": -44.2, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderFlexionL": 70, "shoulderFlexionR": 170, "trunkLateral": 6.5 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "banded_lateral_walk",
+      "name": "Banded lateral walk",
+      "summary": "Step sideways in a slight squat to work the muscles on the outside of the hips.",
+      "description": "In a slight squat with your feet hip-width apart, you take controlled steps sideways, keeping your knees in line with your toes and your pelvis level. A mini band around the lower thighs adds resistance; without a band, the same slow steps with good alignment still work these muscles. The demonstration shows one step out and back to each side.",
+      "category": "activation",
+      "targets": ["knee_valgus", "pelvic_drop"],
+      "instructions": [
+        "If using a band, place it around your lower thighs. Stand with your feet hip-width apart, knees slightly bent and chest up.",
+        "Step sideways with your leading foot, keeping your toes pointing forwards.",
+        "Bring the other foot in until your feet are hip-width apart again, staying in the slight squat.",
+        "Keep your knees in line with your toes and your pelvis level; avoid rocking from side to side.",
+        "Take the set number of steps in one direction, then the same number back."
+      ],
+      "precautions": [
+        "Use a clear, flat space with room to step sideways.",
+        "Choose a light band, or no band, so you can keep your knees in line with your toes.",
+        "Stop if you feel sharp pain in the hip or knee."
+      ],
+      "equipment": ["Mini band (optional)"],
+      "dosage": { "sets": 2, "reps": 10, "perSide": true, "restSec": 20, "secPerRep": 1.5 },
+      "level": "beginner",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 4,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipFlexionL": 30, "hipFlexionR": 30, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "trunkFlexion": 15, "supportBias": -1 }},
+          { "t": 0.12, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipAbductionL": 6, "hipAbductionR": 2, "hipFlexionL": 38, "hipFlexionR": 30, "kneeFlexionL": 48, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": -1, "trunkFlexion": 15 }},
+          { "t": 0.25, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipAbductionL": 9, "hipAbductionR": 9, "hipFlexionL": 30, "hipFlexionR": 30, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": -1, "trunkFlexion": 15 }},
+          { "t": 0.37, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipAbductionL": 6, "hipAbductionR": 2, "hipFlexionL": 38, "hipFlexionR": 30, "kneeFlexionL": 48, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": -1, "trunkFlexion": 15 }},
+          { "t": 0.5, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipFlexionL": 30, "hipFlexionR": 30, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "trunkFlexion": 15, "supportBias": -1 }},
+          { "t": 0.52, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipFlexionL": 30, "hipFlexionR": 30, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "trunkFlexion": 15, "supportBias": 1 }},
+          { "t": 0.62, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipAbductionL": 2, "hipAbductionR": 6, "hipFlexionL": 30, "hipFlexionR": 38, "kneeFlexionR": 48, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": 1, "trunkFlexion": 15 }},
+          { "t": 0.75, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipAbductionL": 9, "hipAbductionR": 9, "hipFlexionL": 30, "hipFlexionR": 30, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": 1, "trunkFlexion": 15 }},
+          { "t": 0.87, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipAbductionL": 2, "hipAbductionR": 6, "hipFlexionL": 30, "hipFlexionR": 38, "kneeFlexionR": 48, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "supportBias": 1, "trunkFlexion": 15 }},
+          { "t": 0.98, "pose": { "elbowFlexionL": 110, "elbowFlexionR": 110, "hipFlexionL": 30, "hipFlexionR": 30, "pelvisDrop": 0.08, "shoulderAbductionL": 40, "shoulderAbductionR": 40, "shoulderFlexionL": -10, "shoulderFlexionR": -10, "trunkFlexion": 15, "supportBias": 1 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "dead_bug",
+      "name": "Dead bug",
+      "summary": "Slowly extend the opposite arm and leg while lying on your back with a steady trunk.",
+      "description": "Lying on your back with your arms pointing up and your hips and knees bent to 90 degrees, you slowly lower one arm overhead and straighten the opposite leg, then return and switch sides. The aim is to keep your lower back gently pressed towards the floor, building trunk control.",
+      "category": "control",
+      "targets": ["trunk_lean", "form_drift", "slow_stabilization"],
+      "instructions": [
+        "Lie on your back. Point your arms towards the ceiling and lift your legs so your hips and knees are bent at 90 degrees.",
+        "Gently press your lower back towards the floor and breathe out.",
+        "Slowly lower one arm overhead while straightening the opposite leg towards the floor, only as far as you can keep your back still.",
+        "Return to the start and repeat on the other side. Keep breathing throughout."
+      ],
+      "precautions": [
+        "Keep the range small at first; stop lowering before your lower back starts to arch.",
+        "Keep your head resting on the floor.",
+        "Stop if you feel sharp pain in your back, hips or shoulders."
+      ],
+      "equipment": ["Exercise mat (optional)"],
+      "dosage": { "sets": 2, "reps": 6, "perSide": true, "restSec": 20, "secPerRep": 3 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 6,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyPitch": -90, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 90, "hipFlexionR": 90, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 90, "shoulderFlexionR": 90 }},
+          { "t": 0.1, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyPitch": -90, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 90, "hipFlexionR": 90, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 90, "shoulderFlexionR": 90 }},
+          { "t": 0.35, "pose": { "ankleFlexionL": -15, "ankleFlexionR": 0, "bodyPitch": -90, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 20, "hipFlexionR": 90, "kneeFlexionL": 5, "kneeFlexionR": 90, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 90, "shoulderFlexionR": 165 }},
+          { "t": 0.5, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyPitch": -90, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 90, "hipFlexionR": 90, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 90, "shoulderFlexionR": 90 }},
+          { "t": 0.6, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "bodyPitch": -90, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 90, "hipFlexionR": 90, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 90, "shoulderFlexionR": 90 }},
+          { "t": 0.85, "pose": { "ankleFlexionL": 0, "ankleFlexionR": -15, "bodyPitch": -90, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 90, "hipFlexionR": 20, "kneeFlexionL": 90, "kneeFlexionR": 5, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 165, "shoulderFlexionR": 90 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "side_plank_knees",
+      "name": "Side plank on knees",
+      "summary": "Hold your hips up in a straight line while supported on your forearm and knees.",
+      "description": "Lying on your side with your knees bent and your elbow under your shoulder, you lift your hips until your head, hips and knees are in a straight line, and hold. This builds strength along the side of the trunk and hips, which helps keep the pelvis and trunk steady.",
+      "category": "strength",
+      "targets": ["trunk_lean", "pelvic_drop", "form_drift"],
+      "instructions": [
+        "Lie on your side with your knees bent behind you and your elbow directly under your shoulder, forearm on the floor.",
+        "Place your top hand on your hip.",
+        "Lift your hips until your head, hips and knees form a straight line.",
+        "Hold steadily while breathing normally, then lower with control. Switch sides."
+      ],
+      "precautions": [
+        "Do not let your hips sag or roll forwards or backwards.",
+        "Place a folded towel under your elbow or knees if they feel uncomfortable.",
+        "Skip this exercise if putting weight through your shoulder is painful, and stop if you feel sharp pain anywhere."
+      ],
+      "equipment": ["Exercise mat (optional)"],
+      "dosage": { "sets": 2, "holdSec": 20, "perSide": true, "restSec": 20, "secPerRep": 20 },
+      "level": "beginner",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 5,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": -50, "ankleFlexionR": -50, "bodyRoll": -64, "elbowFlexionL": 110, "elbowFlexionR": 90, "hipAbductionR": -20, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 25, "shoulderAbductionR": 30, "trunkLateral": 12.5, "shoulderFlexionR": -3, "rootForward": -0.15 }},
+          { "t": 0.15, "pose": { "ankleFlexionL": -50, "ankleFlexionR": -50, "bodyRoll": -64, "elbowFlexionL": 110, "elbowFlexionR": 90, "hipAbductionR": -20, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 25, "shoulderAbductionR": 30, "trunkLateral": 12.5, "shoulderFlexionR": -3, "rootForward": -0.15 }},
+          { "t": 0.35, "pose": { "ankleFlexionL": -50, "ankleFlexionR": -50, "bodyRoll": -67, "elbowFlexionL": 110, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 25, "shoulderAbductionR": 40, "trunkLateral": 0, "hipAbductionR": -3, "rootForward": -0.15 }},
+          { "t": 0.75, "pose": { "ankleFlexionL": -50, "ankleFlexionR": -50, "bodyRoll": -67, "elbowFlexionL": 110, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 90, "kneeFlexionR": 90, "shoulderAbductionL": 25, "shoulderAbductionR": 40, "trunkLateral": 0, "hipAbductionR": -3, "rootForward": -0.15 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "bodyweight_box_squat",
+      "name": "Box squat",
+      "summary": "Squat back to lightly touch a chair or box, then stand up tall.",
+      "description": "Standing in front of a sturdy chair or box, you sit your hips back and down until you lightly touch the seat, then stand up again. The seat gives you the same depth to aim for on every repetition while you practise keeping your knees in line with your toes and bending your hips and knees together.",
+      "category": "strength",
+      "targets": ["inconsistent_movement", "stiff_landing", "limited_range", "knee_valgus"],
+      "instructions": [
+        "Stand in front of a sturdy chair or box with your feet about hip- to shoulder-width apart and your toes turned out slightly.",
+        "Reach your arms forwards, then sit your hips back and down as if sitting on the chair.",
+        "Keep your chest up and your knees in line with your toes.",
+        "Lightly touch the seat without fully sitting or relaxing, then push through your whole foot to stand tall."
+      ],
+      "precautions": [
+        "Make sure the chair or box is stable and will not slide; place it against a wall if needed.",
+        "Use a higher seat if a low one is uncomfortable.",
+        "Stop if you feel sharp pain in the knees, hips or back."
+      ],
+      "equipment": ["Sturdy chair or box"],
+      "dosage": { "sets": 2, "reps": 8, "perSide": false, "restSec": 30, "secPerRep": 4 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 5,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }},
+          { "t": 0.08, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }},
+          { "t": 0.42, "pose": { "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 88, "hipFlexionR": 88, "kneeFlexionL": 98, "kneeFlexionR": 98, "neckFlexion": -15, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 80, "shoulderFlexionR": 80, "trunkFlexion": 32 }},
+          { "t": 0.55, "pose": { "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 88, "hipFlexionR": 88, "kneeFlexionL": 98, "kneeFlexionR": 98, "neckFlexion": -15, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 80, "shoulderFlexionR": 80, "trunkFlexion": 32 }},
+          { "t": 0.92, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "tempo_squat_pause",
+      "name": "Tempo squat with pause",
+      "summary": "A slow bodyweight squat with a short pause at the bottom to build control.",
+      "description": "You lower into a bodyweight squat over about three seconds, pause briefly at a comfortable depth, then stand up smoothly. Moving slowly makes it easier to keep your knees in line, your trunk steady and every repetition the same, including towards the end of a set.",
+      "category": "control",
+      "targets": ["form_drift", "inconsistent_movement", "trunk_lean", "limited_range"],
+      "instructions": [
+        "Stand with your feet about hip- to shoulder-width apart and your toes turned out slightly.",
+        "Lower slowly for a count of three, sitting your hips back and keeping your knees in line with your toes.",
+        "Pause for one second at a depth you can control.",
+        "Stand up smoothly over about two seconds and reset before the next repetition."
+      ],
+      "precautions": [
+        "Only squat as deep as you can while keeping good control and comfort.",
+        "Hold onto a stable support if your balance feels unsteady.",
+        "Stop if you feel sharp pain in the knees, hips or back."
+      ],
+      "equipment": [],
+      "dosage": { "sets": 2, "reps": 6, "perSide": false, "restSec": 30, "secPerRep": 6 },
+      "level": "beginner",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 7,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }},
+          { "t": 0.43, "pose": { "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 63.5, "hipFlexionR": 63.5, "kneeFlexionL": 90, "kneeFlexionR": 90, "neckFlexion": -10, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "shoulderFlexionL": 85, "shoulderFlexionR": 85, "trunkFlexion": 25 }},
+          { "t": 0.57, "pose": { "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 63.5, "hipFlexionR": 63.5, "kneeFlexionL": 90, "kneeFlexionR": 90, "neckFlexion": -10, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "shoulderFlexionL": 85, "shoulderFlexionR": 85, "trunkFlexion": 25 }},
+          { "t": 0.86, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "split_squat_supported",
+      "name": "Supported split squat",
+      "summary": "A split-stance squat holding a support, lowering the back knee towards the floor.",
+      "description": "Standing in a long split stance with one hand on a wall or sturdy chair, you bend both knees to lower your back knee towards the floor, then push back up. Working one leg at a time helps you notice and even out differences between your sides.",
+      "category": "strength",
+      "targets": ["asymmetry"],
+      "instructions": [
+        "Stand in a long split stance, one foot forwards and one foot back, holding a wall or sturdy chair for balance.",
+        "Lift the back heel so you are on the ball of the back foot.",
+        "Bend both knees to lower your back knee towards the floor, keeping your trunk upright and the front knee over the middle of the foot.",
+        "Lower only as far as is comfortable, then push through the front foot to rise. Complete all repetitions, then switch legs."
+      ],
+      "precautions": [
+        "Keep the front knee in line with your toes; do not let it fall inwards.",
+        "Do not let the back knee bang on the floor; place a cushion under it if needed.",
+        "Stop if you feel sharp pain in the knees or hips."
+      ],
+      "equipment": ["Wall or sturdy chair for support"],
+      "dosage": { "sets": 2, "reps": 6, "perSide": true, "restSec": 30, "secPerRep": 3.5 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 5,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionR": 15.9, "elbowFlexionL": 110, "elbowFlexionR": 25, "hipFlexionL": 25, "hipFlexionR": -22, "kneeFlexionL": 12, "kneeFlexionR": 15.5, "shoulderAbductionL": 35, "shoulderAbductionR": 25, "shoulderFlexionL": -10, "shoulderFlexionR": 40, "supportBias": 1, "trunkFlexion": 3 }},
+          { "t": 0.1, "pose": { "ankleFlexionR": 15.9, "elbowFlexionL": 110, "elbowFlexionR": 25, "hipFlexionL": 25, "hipFlexionR": -22, "kneeFlexionL": 12, "kneeFlexionR": 15.5, "shoulderAbductionL": 35, "shoulderAbductionR": 25, "shoulderFlexionL": -10, "shoulderFlexionR": 40, "supportBias": 1, "trunkFlexion": 3 }},
+          { "t": 0.45, "pose": { "ankleFlexionR": 41, "elbowFlexionL": 110, "elbowFlexionR": 25, "hipFlexionL": 75, "hipFlexionR": 11.8, "kneeFlexionL": 95, "kneeFlexionR": 107.6, "shoulderAbductionL": 35, "shoulderAbductionR": 25, "shoulderFlexionL": -10, "shoulderFlexionR": 40, "supportBias": 1, "trunkFlexion": 5 }},
+          { "t": 0.6, "pose": { "ankleFlexionR": 41, "elbowFlexionL": 110, "elbowFlexionR": 25, "hipFlexionL": 75, "hipFlexionR": 11.8, "kneeFlexionL": 95, "kneeFlexionR": 107.6, "shoulderAbductionL": 35, "shoulderAbductionR": 25, "shoulderFlexionL": -10, "shoulderFlexionR": 40, "supportBias": 1, "trunkFlexion": 5 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "lateral_step_down",
+      "name": "Lateral step-down",
+      "summary": "Standing on a low step, slowly lower the other heel to the floor with the knee in line.",
+      "description": "Standing side-on on a low, stable step, you bend the standing knee to slowly lower the other heel towards the floor beside the step, then straighten back up. It trains single-leg control: keeping the knee in line with the toes and the pelvis level. Start with a very low step. The animated figure does not show the step.",
+      "category": "control",
+      "targets": ["asymmetry", "knee_valgus", "pelvic_drop"],
+      "instructions": [
+        "Stand side-on on a low, stable step (10 to 15 cm) on one leg, with the other foot just off the edge. Hold a wall or rail if needed.",
+        "Slowly bend the standing knee and sit your hips back to lower the free heel towards the floor.",
+        "Keep the standing knee over your second toe and your pelvis level.",
+        "Lightly tap the floor with your heel without putting weight on it, then straighten back up. Complete all repetitions, then switch legs."
+      ],
+      "precautions": [
+        "Use a stable step and keep a support within reach.",
+        "Use a lower step or a smaller range if you cannot keep the knee in line with your toes.",
+        "Stop if you feel sharp pain, especially at the front of the knee."
+      ],
+      "equipment": ["Low, stable step (10 to 15 cm)", "Wall or rail for support"],
+      "dosage": { "sets": 2, "reps": 6, "perSide": true, "restSec": 30, "secPerRep": 4 },
+      "level": "intermediate",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 5,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionR": -15, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipAbductionR": 0, "hipFlexionL": 4, "hipFlexionR": 2, "kneeFlexionL": 6, "kneeFlexionR": 45, "pelvisShift": 0.4, "rootLift": 0.1276, "shoulderAbductionL": 12, "shoulderAbductionR": 12, "supportBias": 1, "trunkFlexion": 4 }},
+          { "t": 0.1, "pose": { "ankleFlexionR": -15, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipAbductionR": 0, "hipFlexionL": 4, "hipFlexionR": 2, "kneeFlexionL": 6, "kneeFlexionR": 45, "pelvisShift": 0.4, "rootLift": 0.1276, "shoulderAbductionL": 12, "shoulderAbductionR": 12, "supportBias": 1, "trunkFlexion": 4 }},
+          { "t": 0.45, "pose": { "ankleFlexionR": 0, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipAbductionR": 0, "hipFlexionL": 52.8, "hipFlexionR": 20.5, "kneeFlexionL": 66, "kneeFlexionR": 8, "pelvisShift": 0.4, "rootLift": 0, "shoulderAbductionL": 15, "shoulderAbductionR": 15, "shoulderFlexionL": 35, "shoulderFlexionR": 35, "supportBias": 1, "trunkFlexion": 18 }},
+          { "t": 0.55, "pose": { "ankleFlexionR": 0, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipAbductionR": 0, "hipFlexionL": 52.8, "hipFlexionR": 20.5, "kneeFlexionL": 66, "kneeFlexionR": 8, "pelvisShift": 0.4, "rootLift": 0, "shoulderAbductionL": 15, "shoulderAbductionR": 15, "shoulderFlexionL": 35, "shoulderFlexionR": 35, "supportBias": 1, "trunkFlexion": 18 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "single_leg_balance",
+      "name": "Single-leg balance",
+      "summary": "Stand on one leg with a level pelvis and a steady knee.",
+      "description": "You stand on one leg with the knee slightly soft and the pelvis level, keeping your balance for the set time. It practises the small adjustments that help you steady yourself after landing or changing direction, on each side. Stay near a support you can hold.",
+      "category": "control",
+      "targets": ["slow_stabilization", "asymmetry", "inconsistent_movement", "pelvic_drop"],
+      "instructions": [
+        "Stand next to a wall or sturdy chair you can hold if needed.",
+        "Shift your weight onto one foot and lift the other foot off the floor, bending that knee to a comfortable height.",
+        "Keep the standing knee soft, your pelvis level and your trunk tall.",
+        "Hold for the set time while breathing normally, then switch legs."
+      ],
+      "precautions": [
+        "Keep a support within reach and touch it whenever you need to.",
+        "Use a clear, flat, non-slip floor.",
+        "Stop if you feel sharp pain or dizziness."
+      ],
+      "equipment": ["Wall or sturdy chair for support"],
+      "dosage": { "sets": 2, "holdSec": 20, "perSide": true, "restSec": 15, "secPerRep": 20 },
+      "level": "beginner",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 8,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "elbowFlexionL": 12, "elbowFlexionR": 12, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 3, "kneeFlexionR": 3, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "supportBias": 1 }},
+          { "t": 0.08, "pose": { "ankleFlexionR": -10, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 3, "hipFlexionR": 45, "kneeFlexionL": 8, "kneeFlexionR": 80, "pelvisShift": 0.45, "shoulderAbductionL": 20, "shoulderAbductionR": 20, "supportBias": 1 }},
+          { "t": 0.25, "pose": { "ankleFlexionR": -10, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 3, "hipFlexionR": 45, "kneeFlexionL": 8, "kneeFlexionR": 80, "pelvisShift": 0.42, "shoulderAbductionL": 24, "shoulderAbductionR": 17, "supportBias": 1, "trunkLateral": 1.5 }},
+          { "t": 0.42, "pose": { "ankleFlexionR": -10, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 3, "hipFlexionR": 45, "kneeFlexionL": 8, "kneeFlexionR": 80, "pelvisShift": 0.45, "shoulderAbductionL": 20, "shoulderAbductionR": 20, "supportBias": 1 }},
+          { "t": 0.5, "pose": { "elbowFlexionL": 12, "elbowFlexionR": 12, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 3, "kneeFlexionR": 3, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "supportBias": 1 }},
+          { "t": 0.52, "pose": { "elbowFlexionL": 12, "elbowFlexionR": 12, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 3, "kneeFlexionR": 3, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "supportBias": -1 }},
+          { "t": 0.58, "pose": { "ankleFlexionL": -10, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 45, "hipFlexionR": 3, "kneeFlexionL": 80, "kneeFlexionR": 8, "pelvisShift": -0.45, "shoulderAbductionL": 20, "shoulderAbductionR": 20, "supportBias": -1 }},
+          { "t": 0.75, "pose": { "ankleFlexionL": -10, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 45, "hipFlexionR": 3, "kneeFlexionL": 80, "kneeFlexionR": 8, "pelvisShift": -0.42, "shoulderAbductionL": 17, "shoulderAbductionR": 24, "supportBias": -1, "trunkLateral": -1.5 }},
+          { "t": 0.92, "pose": { "ankleFlexionL": -10, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 45, "hipFlexionR": 3, "kneeFlexionL": 80, "kneeFlexionR": 8, "pelvisShift": -0.45, "shoulderAbductionL": 20, "shoulderAbductionR": 20, "supportBias": -1 }},
+          { "t": 0.98, "pose": { "elbowFlexionL": 12, "elbowFlexionR": 12, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 3, "kneeFlexionR": 3, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "supportBias": -1 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "snap_down_soft_landing",
+      "name": "Snap-down to soft landing",
+      "summary": "Drop quickly from tall on your toes into a soft, balanced landing position and hold it.",
+      "description": "From standing tall on the balls of your feet with your arms overhead, you quickly drop into an athletic position: hips back, knees bent and in line with the toes, feet flat. It practises the landing position used in jumping sports, and settling into it quickly, without leaving the ground.",
+      "category": "landing",
+      "targets": ["stiff_landing", "slow_stabilization"],
+      "instructions": [
+        "Stand with your feet hip-width apart. Rise onto the balls of your feet and reach your arms overhead.",
+        "Quickly swing your arms down and back as you drop into a quarter to half squat, landing with your feet flat.",
+        "Bend at the hips and knees together and keep your knees in line with your toes.",
+        "Hold the landing position quietly and steadily for two seconds, then stand up and reset."
+      ],
+      "precautions": [
+        "Start at a moderate speed and go faster only if you can land quietly with good alignment.",
+        "Use a non-slip surface and supportive footwear.",
+        "Stop if you feel sharp pain in the knees, ankles or back."
+      ],
+      "equipment": [],
+      "dosage": { "sets": 2, "reps": 6, "perSide": false, "restSec": 30, "secPerRep": 4 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 4,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }},
+          { "t": 0.15, "pose": { "ankleFlexionL": -15, "ankleFlexionR": -15, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "neckFlexion": -5, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "shoulderFlexionL": 130, "shoulderFlexionR": 130, "rootForward": 0.0201 }},
+          { "t": 0.3, "pose": { "ankleFlexionL": -15, "ankleFlexionR": -15, "elbowFlexionL": 5, "elbowFlexionR": 5, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "neckFlexion": -5, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "shoulderFlexionL": 130, "shoulderFlexionR": 130, "rootForward": 0.0201 }},
+          { "t": 0.38, "pose": { "ankleFlexionL": 6, "ankleFlexionR": 6, "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 62, "hipFlexionR": 62, "kneeFlexionL": 68, "kneeFlexionR": 68, "neckFlexion": -20, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": -35, "shoulderFlexionR": -35, "trunkFlexion": 35 }},
+          { "t": 0.7, "pose": { "ankleFlexionL": 6, "ankleFlexionR": 6, "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 62, "hipFlexionR": 62, "kneeFlexionL": 68, "kneeFlexionR": 68, "neckFlexion": -20, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": -35, "shoulderFlexionR": -35, "trunkFlexion": 35 }},
+          { "t": 0.9, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 6, "shoulderAbductionR": 6, "shoulderFlexionL": 0, "shoulderFlexionR": 0 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "drop_landing_stick",
+      "name": "Drop landing and stick",
+      "summary": "Step off a low box, land softly on both feet and hold the landing.",
+      "description": "Standing on a low, stable box, you step off and land on both feet at the same time, bending your hips and knees to absorb the landing, and hold the position still for two seconds. It practises soft, even and steady landings. The animated figure does not show the box.",
+      "category": "landing",
+      "targets": ["stiff_landing", "slow_stabilization", "knee_valgus"],
+      "instructions": [
+        "Stand at the edge of a low, stable box or step (20 to 30 cm) with your feet hip-width apart.",
+        "Step off forwards (do not jump up) and land on the balls of both feet at the same time, rolling onto your whole foot.",
+        "Absorb the landing by bending your hips and knees, keeping your knees in line with your toes.",
+        "Hold the landing still for two seconds, then stand up, step back onto the box and reset."
+      ],
+      "precautions": [
+        "Make sure the box is stable, non-slip and not too high; start low.",
+        "Land quietly and evenly on both feet; stop the set if landings become loud or uneven.",
+        "Skip this exercise if you have current pain or a recent lower-limb injury, and stop if you feel sharp pain."
+      ],
+      "equipment": ["Low, stable box or step (20 to 30 cm)"],
+      "dosage": { "sets": 2, "reps": 5, "perSide": false, "restSec": 45, "secPerRep": 6 },
+      "level": "intermediate",
+      "demo": {
+        "view": "frontal",
+        "durationSec": 5,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "rootLift": 0.25, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "supportBias": 1 }},
+          { "t": 0.1, "pose": { "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 30, "kneeFlexionL": 5, "kneeFlexionR": 25, "rootLift": 0.25, "shoulderAbductionL": 15, "shoulderAbductionR": 15, "shoulderFlexionL": 20, "shoulderFlexionR": 20, "supportBias": 1, "trunkFlexion": 8 }},
+          { "t": 0.18, "pose": { "ankleFlexionL": -20, "ankleFlexionR": -20, "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 10, "hipFlexionR": 10, "kneeFlexionL": 10, "kneeFlexionR": 10, "rootLift": 0.12, "shoulderAbductionL": 20, "shoulderAbductionR": 20, "shoulderFlexionL": 30, "shoulderFlexionR": 30, "trunkFlexion": 8 }},
+          { "t": 0.24, "pose": { "ankleFlexionL": -12, "ankleFlexionR": -12, "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 15, "hipFlexionR": 15, "kneeFlexionL": 18, "kneeFlexionR": 18, "rootLift": 0, "shoulderAbductionL": 20, "shoulderAbductionR": 20, "shoulderFlexionL": 30, "shoulderFlexionR": 30, "trunkFlexion": 10 }},
+          { "t": 0.34, "pose": { "ankleFlexionL": 5, "ankleFlexionR": 5, "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 70, "hipFlexionR": 70, "kneeFlexionL": 75, "kneeFlexionR": 75, "rootLift": 0, "shoulderAbductionL": 15, "shoulderAbductionR": 15, "shoulderFlexionL": 45, "shoulderFlexionR": 45, "trunkFlexion": 28 }},
+          { "t": 0.62, "pose": { "ankleFlexionL": 5, "ankleFlexionR": 5, "elbowFlexionL": 20, "elbowFlexionR": 20, "hipFlexionL": 70, "hipFlexionR": 70, "kneeFlexionL": 75, "kneeFlexionR": 75, "rootLift": 0, "shoulderAbductionL": 15, "shoulderAbductionR": 15, "shoulderFlexionL": 45, "shoulderFlexionR": 45, "trunkFlexion": 28 }},
+          { "t": 0.76, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "elbowFlexionL": 10, "elbowFlexionR": 10, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "rootLift": 0, "shoulderAbductionL": 8, "shoulderAbductionR": 8, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": 1 }},
+          { "t": 0.88, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "elbowFlexionL": 15, "elbowFlexionR": 15, "hipFlexionL": 0, "hipFlexionR": 50, "kneeFlexionL": 0, "kneeFlexionR": 100, "rootLift": 0, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 15, "shoulderFlexionR": 15, "supportBias": 1, "trunkFlexion": 8 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "calf_raise",
+      "name": "Calf raise",
+      "summary": "Rise onto the balls of your feet and lower slowly to strengthen the calves.",
+      "description": "Standing with light support from a wall or chair, you rise onto the balls of both feet, pause, and lower your heels slowly. Strong calves help you absorb landings and push off with quick, light steps when running.",
+      "category": "strength",
+      "targets": ["low_cadence", "vertical_oscillation", "stiff_landing"],
+      "instructions": [
+        "Stand with your feet hip-width apart, lightly holding a wall or chair for balance.",
+        "Rise onto the balls of your feet as high as is comfortable, keeping your weight over the big and second toes.",
+        "Pause for a moment at the top.",
+        "Lower your heels slowly over about two seconds."
+      ],
+      "precautions": [
+        "Keep your ankles from rolling outwards as you rise.",
+        "Use the support for balance rather than to pull yourself up.",
+        "Stop if you feel sharp pain in the calf, Achilles tendon or foot."
+      ],
+      "equipment": ["Wall or sturdy chair for balance"],
+      "dosage": { "sets": 2, "reps": 12, "perSide": false, "restSec": 20, "secPerRep": 3 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 3,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "elbowFlexionL": 35, "elbowFlexionR": 35, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 65, "shoulderFlexionR": 65 }},
+          { "t": 0.3, "pose": { "ankleFlexionL": -32, "ankleFlexionR": -32, "elbowFlexionL": 35, "elbowFlexionR": 35, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 65, "shoulderFlexionR": 65, "trunkFlexion": 2, "rootForward": 0.0572 }},
+          { "t": 0.45, "pose": { "ankleFlexionL": -32, "ankleFlexionR": -32, "elbowFlexionL": 35, "elbowFlexionR": 35, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 65, "shoulderFlexionR": 65, "trunkFlexion": 2, "rootForward": 0.0572 }},
+          { "t": 0.95, "pose": { "ankleFlexionL": 0, "ankleFlexionR": 0, "elbowFlexionL": 35, "elbowFlexionR": 35, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 10, "shoulderAbductionR": 10, "shoulderFlexionL": 65, "shoulderFlexionR": 65 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "a_march_posture",
+      "name": "A-march",
+      "summary": "A tall-posture marching drill with a high knee lift and the foot landing under the hips.",
+      "description": "A running-technique drill done at walking speed. Standing tall, you lift one knee to about hip height with the toes pulled up, then step down under your hips while the opposite arm swings forwards. It practises an upright posture, a steady rhythm and placing the foot under the body rather than out in front.",
+      "category": "control",
+      "targets": ["overstride", "low_cadence", "vertical_oscillation"],
+      "instructions": [
+        "Stand tall with your weight on the balls of your feet and your elbows bent at about 90 degrees.",
+        "Drive one knee up to about hip height, toes pulled up, while the opposite arm swings forwards.",
+        "Step down actively so the foot lands under your hips, not out in front.",
+        "Alternate legs at a steady, controlled rhythm, marching slowly forwards or on the spot."
+      ],
+      "precautions": [
+        "Keep your trunk tall; do not lean back to lift the knee higher.",
+        "Lift the knee only as high as you can while staying balanced.",
+        "Stop if you feel sharp pain in the hips, knees or feet."
+      ],
+      "equipment": [],
+      "dosage": { "sets": 2, "reps": 10, "perSide": true, "restSec": 20, "secPerRep": 1.5 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 1.6,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": -8, "ankleFlexionR": -8, "elbowFlexionL": 90, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": -1 }},
+          { "t": 0.25, "pose": { "ankleFlexionL": 10, "ankleFlexionR": -12, "elbowFlexionL": 90, "elbowFlexionR": 90, "hipFlexionL": 88, "hipFlexionR": 0, "kneeFlexionL": 92, "kneeFlexionR": 0, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": -35, "shoulderFlexionR": 55, "supportBias": -1, "rootForward": 0.0059 }},
+          { "t": 0.48, "pose": { "ankleFlexionL": -8, "ankleFlexionR": -8, "elbowFlexionL": 90, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": -1 }},
+          { "t": 0.5, "pose": { "ankleFlexionL": -8, "ankleFlexionR": -8, "elbowFlexionL": 90, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": 1 }},
+          { "t": 0.75, "pose": { "ankleFlexionL": -12, "ankleFlexionR": 10, "elbowFlexionL": 90, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 88, "kneeFlexionL": 0, "kneeFlexionR": 92, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 55, "shoulderFlexionR": -35, "supportBias": 1, "rootForward": 0.0059 }},
+          { "t": 0.98, "pose": { "ankleFlexionL": -8, "ankleFlexionR": -8, "elbowFlexionL": 90, "elbowFlexionR": 90, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 0, "kneeFlexionR": 0, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "supportBias": 1 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    },
+    {
+      "id": "quick_step_cadence_drill",
+      "name": "Quick-step cadence drill",
+      "summary": "Short bursts of quick, light steps on the spot to practise a quicker, lighter step rate.",
+      "description": "You take quick, small, light steps on the spot on the balls of your feet for short bursts. It helps you get used to a slightly quicker and lighter step, with less bouncing and the feet landing under the body. Keep it relaxed rather than flat out.",
+      "category": "control",
+      "targets": ["overstride", "low_cadence", "vertical_oscillation"],
+      "instructions": [
+        "Stand tall with your feet hip-width apart and your elbows bent.",
+        "Take quick, small steps on the spot, lifting each foot only a few centimetres.",
+        "Stay light on the balls of your feet and keep your knees soft.",
+        "Keep going for the set time at a quick but relaxed pace, then rest."
+      ],
+      "precautions": [
+        "Keep the steps small and quiet; this is about rhythm, not height.",
+        "Use a non-slip surface and supportive footwear.",
+        "Stop if you feel sharp pain, dizziness or unusual shortness of breath."
+      ],
+      "equipment": [],
+      "dosage": { "sets": 3, "holdSec": 15, "perSide": false, "restSec": 20, "secPerRep": 15 },
+      "level": "beginner",
+      "demo": {
+        "view": "sagittal",
+        "durationSec": 0.66,
+        "loop": true,
+        "keyframes": [
+          { "t": 0, "pose": { "ankleFlexionL": -12, "ankleFlexionR": -12, "elbowFlexionL": 85, "elbowFlexionR": 85, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 6, "kneeFlexionR": 6, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "trunkFlexion": 4, "supportBias": -1 }},
+          { "t": 0.25, "pose": { "ankleFlexionL": -10, "ankleFlexionR": -14, "elbowFlexionL": 85, "elbowFlexionR": 85, "hipFlexionL": 30, "hipFlexionR": 0, "kneeFlexionL": 55, "kneeFlexionR": 8, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": -20, "shoulderFlexionR": 25, "supportBias": -1, "trunkFlexion": 4, "rootForward": 0.0081 }},
+          { "t": 0.48, "pose": { "ankleFlexionL": -12, "ankleFlexionR": -12, "elbowFlexionL": 85, "elbowFlexionR": 85, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 6, "kneeFlexionR": 6, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "trunkFlexion": 4, "supportBias": -1 }},
+          { "t": 0.5, "pose": { "ankleFlexionL": -12, "ankleFlexionR": -12, "elbowFlexionL": 85, "elbowFlexionR": 85, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 6, "kneeFlexionR": 6, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "trunkFlexion": 4, "supportBias": 1 }},
+          { "t": 0.75, "pose": { "ankleFlexionL": -14, "ankleFlexionR": -10, "elbowFlexionL": 85, "elbowFlexionR": 85, "hipFlexionL": 0, "hipFlexionR": 30, "kneeFlexionL": 8, "kneeFlexionR": 55, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 25, "shoulderFlexionR": -20, "supportBias": 1, "trunkFlexion": 4, "rootForward": 0.0081 }},
+          { "t": 0.98, "pose": { "ankleFlexionL": -12, "ankleFlexionR": -12, "elbowFlexionL": 85, "elbowFlexionR": 85, "hipFlexionL": 0, "hipFlexionR": 0, "kneeFlexionL": 6, "kneeFlexionR": 6, "shoulderAbductionL": 5, "shoulderAbductionR": 5, "shoulderFlexionL": 0, "shoulderFlexionR": 0, "trunkFlexion": 4, "supportBias": 1 }}
+        ]
+      },
+      "reviewStatus": "pending_clinical_review"
+    }
+  ]
+}

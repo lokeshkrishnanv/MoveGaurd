@@ -1,0 +1,230 @@
+{
+  "meta": {
+    "name": "squat_clean",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "spec": {
+      "type": "squat",
+      "reps": 6,
+      "seed": 1001,
+      "leadOutSec": 0.5
+    },
+    "analysisVersion": "analysis-v1",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": 3.984001,
+      "unit": "deg",
+      "perRep": [
+        4.113839,
+        3.567898,
+        6.602804,
+        3.854163,
+        3.791234,
+        6.550754
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": 4.532363,
+      "unit": "deg",
+      "perRep": [
+        3.524185,
+        5.082139,
+        4.765116,
+        4.299611,
+        4.230218,
+        5.060807
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 99.306279,
+      "unit": "deg",
+      "perRep": [
+        99.837103,
+        99.456835,
+        97.11323,
+        100.054296,
+        99.155723,
+        96.443823
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 98.761801,
+      "unit": "deg",
+      "perRep": [
+        99.452066,
+        98.939184,
+        97.216475,
+        98.584419,
+        99.60103,
+        95.859942
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_ankle_separation_ratio",
+      "value": 0.952478,
+      "unit": "ratio",
+      "perRep": [
+        1.007579,
+        0.934964,
+        1.040523,
+        0.969993,
+        0.91045,
+        0.927372
+      ]
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.017208,
+      "unit": "ratio",
+      "perRep": [
+        0.017743,
+        0.015524,
+        0.027423,
+        0.016673,
+        0.01552,
+        0.027288
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.019553,
+      "unit": "ratio",
+      "perRep": [
+        0.014218,
+        0.020754,
+        0.02064,
+        0.018126,
+        0.018466,
+        0.020678
+      ],
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": 1.304259,
+      "unit": "deg",
+      "perRep": [
+        1.621436,
+        1.512643,
+        1.253332,
+        1.210929,
+        1.355187,
+        1.150786
+      ]
+    },
+    {
+      "id": "trunk_forward_lean_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "not_applicable_for_view"
+    },
+    {
+      "id": "lateral_weight_shift",
+      "value": 0.017425,
+      "unit": "hw",
+      "perRep": [
+        0.009231,
+        0.006518,
+        0.029612,
+        0.013948,
+        0.020901,
+        0.036905
+      ]
+    },
+    {
+      "id": "squat_depth",
+      "value": 0.401186,
+      "unit": "ll",
+      "perRep": [
+        0.408182,
+        0.396963,
+        0.393219,
+        0.408009,
+        0.405408,
+        0.390031
+      ]
+    },
+    {
+      "id": "knee_in_angle_asymmetry",
+      "value": 0.548363,
+      "unit": "deg",
+      "perRep": [
+        0.589654,
+        1.514241,
+        1.837688,
+        0.445448,
+        0.438984,
+        1.489948
+      ]
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": 0.544478,
+      "unit": "deg",
+      "perRep": [
+        0.385036,
+        0.517652,
+        0.103245,
+        1.469877,
+        0.445307,
+        0.583881
+      ],
+      "method": "3d"
+    },
+    {
+      "id": "movement_consistency",
+      "value": 93.911113,
+      "unit": "percent"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": 0.792497,
+      "unit": "deg"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": 0.004853,
+      "unit": "ll"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": -0.314054,
+      "unit": "deg"
+    }
+  ],
+  "tracking": {
+    "frameCount": 493,
+    "durationMs": 16399.164,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.974687,
+    "lowerLimbVisibility": 0.973104,
+    "longestGapMs": 0,
+    "jitter": 0.015489,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 6,
+    "requiredReps": 8,
+    "confidence": 0.923372,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [],
+    "tags": [],
+    "score": 0,
+    "category": "low"
+  }
+}

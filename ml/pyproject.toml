@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moveguard-ml"
+version = "0.1.0"
+description = "MoveGuard dataset preparation, training, evaluation and export pipeline (moveguard_ml)."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = { text = "Proprietary (MoveGuard project). Third-party datasets keep their own licences; see moveguard_ml/registry/datasets.yaml." }
+# Compatible-release pins. The exact resolved set is recorded in requirements.lock.txt.
+# torch is installed from the PyTorch CPU index (see README.md, "Environment"); the pin below accepts
+# both the CPU build (2.15.0+cpu) and a CUDA build (2.15.0+cu1xx) installed from the matching index.
+dependencies = [
+    "numpy~=2.5",
+    "scipy~=1.18",
+    "pandas~=3.1",
+    "pyarrow>=26,<27",
+    "pydantic~=2.14",
+    "PyYAML~=6.0",
+    "matplotlib~=3.11",
+    "scikit-learn~=1.10",
+    "opencv-python-headless~=5.1",
+    "mediapipe~=1.4",
+    "ezc3d~=1.7",
+    "h5py~=3.16",
+    "onnx~=1.23",
+    "onnxruntime~=1.32",
+    "torch~=2.15",
+]
+
+[project.optional-dependencies]
+dev = ["pytest~=9.2"]
+
+[project.scripts]
+moveguard-ml = "moveguard_ml.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["moveguard_ml*"]
+
+[tool.setuptools.package-data]
+"moveguard_ml.registry" = ["*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

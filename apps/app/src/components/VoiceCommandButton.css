@@ -1,0 +1,129 @@
+/* Push-to-talk voice command button (owned by the app-coach agent). */
+.vc {
+  display: grid;
+  gap: var(--mg-space-2);
+  min-width: 0;
+}
+
+.vc__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-3);
+}
+
+.vc__button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+  min-height: 44px;
+  padding: 0 var(--mg-space-4) 0 var(--mg-space-3);
+  border: 1px solid var(--mg-line-strong);
+  border-radius: var(--mg-radius-pill);
+  background: var(--mg-surface);
+  color: var(--mg-text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background-color var(--mg-dur-fast) var(--mg-ease-standard),
+    border-color var(--mg-dur-fast) var(--mg-ease-standard);
+}
+
+.vc__button:hover:not(:disabled) {
+  border-color: var(--mg-text);
+}
+
+.vc__button:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.vc__button:disabled {
+  cursor: not-allowed;
+  color: var(--mg-text-muted);
+  background: var(--mg-surface-sunken);
+}
+
+.vc__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+/* Microphone active: solid ring, filled icon disc and the "Listening…" label (not colour alone). */
+.vc--listening .vc__button {
+  border-color: var(--mg-coral);
+  box-shadow: 0 0 0 3px var(--mg-danger-tint);
+}
+
+.vc--listening .vc__icon {
+  background: var(--mg-coral);
+  color: var(--mg-text-inverse);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vc--listening .vc__button::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border: 2px solid var(--mg-coral);
+    border-radius: inherit;
+    animation: vc-pulse 1.4s var(--mg-ease-standard) infinite;
+    pointer-events: none;
+  }
+}
+
+@keyframes vc-pulse {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+.vc__status {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+.vc__hint {
+  margin: 0;
+}
+
+.vc__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mg-link);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.vc__link:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.vc--compact .vc__button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  justify-content: center;
+}
+
+.vc-optin {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: var(--mg-space-2);
+}

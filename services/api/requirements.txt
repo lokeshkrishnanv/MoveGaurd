@@ -1,0 +1,12 @@
+# MoveGuard API runtime dependencies (pinned; Python 3.13).
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+firebase-admin==7.8.0
+numpy==2.5.5
+scipy==1.18.1
+google-genai==3.9.0
+# firebase-admin 7.8 pins httpx[http2]==0.28.1; keep the same version here.
+httpx==0.28.1
+# Optional, not installed by default: onnxruntime (only needed when RISK_MODEL_PATH points to a trained model).

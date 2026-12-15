@@ -1,0 +1,383 @@
+/**
+ * The Movement Pendulum hero (MASTER_PROMPT Part 3, landing-hero brief).
+ *
+ * Two full layers share the hero: State A (anatomy) and State B (analysis). A 3D model hangs from a thin
+ * line; the line, extended to the edges of the window, is the boundary between the layers and the split
+ * between the model's anatomy and analysis renders. The pendulum is a real simulation (physics/), driven by
+ * drag, taps, keyboard pushes, the analysis-view hold and variation switches.
+ *
+ * Default export, no required props; works standalone.
+ */
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject, type SyntheticEvent } from 'react';
+import type { ModelQuality, VariationId } from '../models';
+import { createBridge, writeClip } from './bridge';
+import { HeroContent, TITLE_ID } from './HeroContent';
+import { PointerSwing } from './interaction';
+import { computeLayout, swingAmplitudes, type HeroLayout, type HeroMode, type LayoutMeasure } from './layout';
+import { metaForLabel } from './objectLabel';
+import { setAccentVars, useHeroMotion, type MotionCallbacks } from './useHeroMotion';
+import { DEFAULT_VARIATION, HERO_VARIATIONS } from './variations';
+import { halfPlanePolygon, pointOnLine, toClipPath, type Rect } from './wipe/geometry';
+import './hero.css';
+
+const HeroScene = lazy(() => import('./scene/HeroScene'));
+
+/** Space above the stage reserved for the visible cord in the stacked layout (px). */
+const STACKED_WINDOW_TOP = 56;
+/** Longest wait for the default object's meshes before the scene mounts anyway (ms). */
+const READY_TIMEOUT_MS = 6000;
+/** Longest wait for an incoming variation's meshes before the switch runs anyway (ms). */
+const SWITCH_WAIT_MS = 1200;
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="tab"], [tabindex]:not([tabindex="-1"])';
+
+function useMediaQuery(query: string): boolean {
+  const get = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(query);
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return matches;
+}
+
+function useOnScreen(ref: RefObject<HTMLElement | null>): boolean {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setVisible(!!e?.isIntersecting), { rootMargin: '80px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return visible;
+}
+
+/** Layout-box position of `el` inside `container` (ignores transforms, so intro animations do not skew it). */
+function boxWithin(el: HTMLElement | null, container: HTMLElement): Rect | null {
+  if (!el) return null;
+  let x = 0;
+  let y = 0;
+  let node: HTMLElement | null = el;
+  while (node && node !== container) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+  if (node !== container) return null;
+  return { x, y, width: el.offsetWidth, height: el.offsetHeight };
+}
+
+function measure(root: HTMLElement, layerA: HTMLElement): LayoutMeasure | null {
+  const q = (name: string) => boxWithin(layerA.querySelector<HTMLElement>(`[data-hero-measure="${name}"]`), layerA);
+  const stage = q('stage');
+  const intro = q('sweep');
+  const statement = q('statement');
+  const figure = q('figure');
+  if (!stage || !intro || !statement || !figure || stage.width < 10 || stage.height < 10) return null;
+  const mode: HeroMode = getComputedStyle(root).getPropertyValue('--hero-mode').trim() === 'wide' ? 'wide' : 'stacked';
+  const width = layerA.offsetWidth;
+  const height = layerA.offsetHeight;
+  let window: Rect;
+  if (mode === 'wide') {
+    window = { x: 0, y: 0, width, height };
+  } else {
+    const top = Math.max(0, stage.y - STACKED_WINDOW_TOP);
+    const bottom = Math.min(height, Math.max(statement.y + statement.height, figure.y + figure.height) + 28);
+    window = { x: 0, y: top, width, height: Math.max(120, bottom - top) };
+  }
+  return { mode, hero: { width, height }, window, stage, sweep: mode === 'wide' ? intro : statement, statement };
+}
+
+function useQuality(): { quality: ModelQuality; dprMax: number; markSoftware: () => void } {
+  const coarse = useMediaQuery('(pointer: coarse)');
+  const small = useMediaQuery('(max-width: 767px)');
+  const [software, setSoftware] = useState(false);
+  const lowCores = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4;
+  const low = coarse || small || lowCores || software;
+  // Software renderer: switch to the light meshes, but only once they are built, so the object never blinks out.
+  const markSoftware = useCallback(() => {
+    import('../models')
+      .then((m) => m.preloadKneeSpecimen('low'))
+      .catch(() => undefined)
+      .finally(() => setSoftware(true));
+  }, []);
+  return { quality: low ? 'low' : 'high', dprMax: small || coarse ? 1.5 : 2, markSoftware };
+}
+
+export default function Hero() {
+  const rootRef = useRef<HTMLElement>(null);
+  const layerARef = useRef<HTMLDivElement>(null);
+  const layerBRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const onScreen = useOnScreen(rootRef);
+  const { quality, dprMax, markSoftware } = useQuality();
+
+  const [selected, setSelected] = useState<VariationId>(DEFAULT_VARIATION);
+  const [shown, setShown] = useState<VariationId>(DEFAULT_VARIATION);
+  const [appear, setAppear] = useState(1);
+  const [analysisOn, setAnalysisOn] = useState(false);
+  const [objectAvailable, setObjectAvailable] = useState(true);
+  /** The default object's meshes are built (or the wait timed out): mount the scene so cord and object appear together. */
+  const [objectReady, setObjectReady] = useState(false);
+  const [layout, setLayout] = useState<HeroLayout | null>(null);
+
+  const bridge = useMemo(() => createBridge(reducedMotion), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectedRef = useRef(selected);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const amps = layout ? swingAmplitudes(layout) : null;
+  const ampsRef = useRef(amps);
+  ampsRef.current = amps;
+
+  const pointer = useMemo(
+    () =>
+      new PointerSwing(
+        bridge.swing,
+        () => bridge.hit,
+        () => ampsRef.current?.push ?? 0.25,
+      ),
+    [bridge],
+  );
+
+  useEffect(() => bridge.swing.setReducedMotion(reducedMotion), [bridge, reducedMotion]);
+
+  // Measure the composition (CSS decides where things go) and derive the pendulum geometry.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const layerA = layerARef.current;
+    if (!root || !layerA) return;
+    bridge.layerB = layerBRef.current;
+    setAccentVars(root, selectedRef.current);
+    let last = '';
+    const update = () => {
+      const m = measure(root, layerA);
+      if (!m) return;
+      const next = computeLayout(m);
+      const key = JSON.stringify(next);
+      if (key === last) return;
+      last = key;
+      bridge.layout = next;
+      setLayout(next);
+      // Static wipe for the current angle (also the honest fallback when WebGL is unavailable).
+      const theta = bridge.swing.pendulum.state.theta;
+      const p = { x: next.anchor.x + next.window.x, y: next.anchor.y + next.window.y };
+      const hang = pointOnLine(p, theta, next.cordLength);
+      writeClip(bridge, toClipPath(halfPlanePolygon(next.window, p, hang, -1)));
+    };
+    update();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(layerA);
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) update();
+    });
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+      bridge.layerB = null;
+    };
+  }, [bridge]);
+
+  // Keep the analysis-view hold angle in step with the composition.
+  useEffect(() => {
+    if (analysisOn && layout) bridge.swing.setHold(layout.analysisAngle);
+  }, [bridge, analysisOn, layout]);
+
+  // Motion: intro and variation switches (anime.js). Callbacks read the latest values through a ref.
+  const callbacks = useRef<MotionCallbacks>({
+    shown: () => shownRef.current,
+    setShown: (id) => {
+      shownRef.current = id;
+      setShown(id);
+    },
+    setAppear: (a) => setAppear(Math.round(Math.min(1, Math.max(0, a)) * 24) / 24),
+    kick: () => bridge.swing.push(-1, ampsRef.current?.switchKick ?? 0.25),
+    introSwing: () => bridge.swing.push(-1, ampsRef.current?.intro ?? 0.12),
+  });
+  const motion = useHeroMotion(rootRef, callbacks);
+
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  // The tab updates at once; the model swap waits (briefly) for the incoming meshes so it never shows a blank.
+  const select = useCallback(
+    (id: VariationId) => {
+      if (id === selectedRef.current) return;
+      selectedRef.current = id;
+      setSelected(id);
+      let done = false;
+      const go = () => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        if (selectedRef.current === id) motion.current.switchTo(id);
+      };
+      const timer = window.setTimeout(go, SWITCH_WAIT_MS);
+      import('../models')
+        .then((m) => (id === 'knee-alignment' ? m.preloadKneeSpecimen(qualityRef.current) : m.preloadVariation(id, qualityRef.current)))
+        .then(go, go);
+    },
+    [motion],
+  );
+
+  // Warm the meshes: the default specimen first, then the other variations when the browser is idle.
+  // The scene mounts once the specimen is ready (or after READY_TIMEOUT_MS), so the cord never hangs empty.
+  useEffect(() => {
+    let cancelled = false;
+    const ready = () => {
+      if (!cancelled) setObjectReady(true);
+    };
+    const readyTimer = window.setTimeout(ready, READY_TIMEOUT_MS);
+    void import('./scene/HeroScene').catch(() => undefined);
+    const models = import('../models');
+    models.then((m) => m.preloadKneeSpecimen(quality)).then(ready, ready);
+    const ids = HERO_VARIATIONS.map((v) => v.id).filter((id) => id !== 'knee-alignment');
+    let i = 0;
+    const idle = (fn: () => void) =>
+      typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 2500 }) : window.setTimeout(fn, 400);
+    const next = () => {
+      if (cancelled || i >= ids.length) return;
+      const id = ids[i++]!;
+      models
+        .then((m) => m.preloadVariation(id, quality))
+        .catch(() => undefined)
+        .finally(() => idle(next));
+    };
+    const t = window.setTimeout(() => idle(next), 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+      window.clearTimeout(readyTimer);
+    };
+  }, [quality]);
+
+  // ── Pointer input (grab, drag, release, tap, cursor influence) ──
+  const toCanvas = (e: PointerEvent) => {
+    const r = rootRef.current!.getBoundingClientRect();
+    const w = bridge.layout?.window ?? { x: 0, y: 0 };
+    return { x: e.clientX - r.left - w.x, y: e.clientY - r.top - w.y };
+  };
+  const grabState = (state: '' | 'hover' | 'drag') => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (state) root.setAttribute('data-grab', state);
+    else root.removeAttribute('data-grab');
+  };
+  const onPointerDown = (e: PointerEvent<HTMLElement>) => {
+    if (!objectAvailable || !bridge.layout || e.button > 0) return;
+    if ((e.target as Element).closest?.(INTERACTIVE)) return;
+    if (pointer.down(toCanvas(e), e.pointerType, e.timeStamp)) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      if (e.pointerType === 'mouse') e.preventDefault();
+      grabState('drag');
+    }
+  };
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
+    if (!objectAvailable || !bridge.layout) return;
+    const p = toCanvas(e);
+    pointer.move(p, e.pointerType, e.timeStamp);
+    if (!pointer.dragging && e.pointerType === 'mouse') {
+      const over = !(e.target as Element).closest?.(INTERACTIVE) && pointer.isOver(p, e.pointerType);
+      grabState(over ? 'hover' : '');
+    }
+  };
+  const endPointer = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
+    if (!pointer.dragging) return;
+    if (cancelled) pointer.cancel();
+    else pointer.up(toCanvas(e), e.timeStamp);
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    grabState('');
+  };
+
+  // ── Mirror hover and keyboard focus onto the State B twin (State B is visual only) ──
+  const mirror = (e: SyntheticEvent, attr: 'data-mirror-focus' | 'data-mirror-hover', on: boolean) => {
+    const target = (e.target as Element).closest?.('[data-mirror]');
+    if (!target || !layerARef.current?.contains(target)) return;
+    const twin = layerBRef.current?.querySelector(`[data-mirror="${target.getAttribute('data-mirror')}"]`);
+    if (!twin) return;
+    if (on) twin.setAttribute(attr, '');
+    else twin.removeAttribute(attr);
+  };
+  const focusVisible = (e: SyntheticEvent) => {
+    try {
+      return (e.target as Element).matches(':focus-visible');
+    } catch {
+      return true;
+    }
+  };
+
+  // ── Object controls ──
+  const push = () => bridge.swing.push(-1, amps?.push ?? 0.25);
+  const nudge = (direction: -1 | 1) => bridge.swing.push(direction, amps?.nudge ?? 0.08);
+  const toggleAnalysis = () => {
+    const on = !analysisOn;
+    setAnalysisOn(on);
+    bridge.swing.setHold(on && layout ? layout.analysisAngle : null);
+  };
+
+  const objectLabel = metaForLabel(shown);
+  const contentProps = {
+    selected,
+    shown,
+    objectLabel,
+    analysisOn,
+    objectAvailable,
+    onSelect: select,
+    onPush: push,
+    onNudge: nudge,
+    onToggleAnalysis: toggleAnalysis,
+  };
+
+  const win = layout?.window;
+  const canvasStyle: CSSProperties | undefined = win ? { left: win.x, top: win.y, width: win.width, height: win.height } : undefined;
+
+  return (
+    <section
+      ref={rootRef}
+      id="home"
+      className="mg-hero"
+      aria-labelledby={TITLE_ID}
+      data-variation={selected}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => endPointer(e, false)}
+      onPointerCancel={(e) => endPointer(e, true)}
+      onLostPointerCapture={(e) => endPointer(e, true)}
+      onPointerLeave={() => {
+        if (!pointer.dragging) grabState('');
+      }}
+      onFocus={(e) => mirror(e, 'data-mirror-focus', focusVisible(e))}
+      onBlur={(e) => mirror(e, 'data-mirror-focus', false)}
+      onPointerOver={(e) => e.pointerType === 'mouse' && mirror(e, 'data-mirror-hover', true)}
+      onPointerOut={(e) => e.pointerType === 'mouse' && mirror(e, 'data-mirror-hover', false)}
+    >
+      <div ref={layerARef} className="mg-hero__layer mg-hero__layer--a">
+        <HeroContent layer="a" {...contentProps} />
+      </div>
+      <div ref={layerBRef} className="mg-hero__layer mg-hero__layer--b" aria-hidden="true" inert>
+        <HeroContent layer="b" {...contentProps} />
+      </div>
+      {layout && objectAvailable && objectReady ? (
+        <div className="mg-hero__canvas" style={canvasStyle} aria-hidden="true">
+          <Suspense fallback={null}>
+            <HeroScene
+              bridge={bridge}
+              layout={layout}
+              shown={shown}
+              appear={appear}
+              quality={quality}
+              reducedMotion={reducedMotion}
+              active={onScreen}
+              dprMax={dprMax}
+              onUnavailable={() => setObjectAvailable(false)}
+              onSoftwareRenderer={markSoftware}
+            />
+          </Suspense>
+        </div>
+      ) : null}
+    </section>
+  );
+}

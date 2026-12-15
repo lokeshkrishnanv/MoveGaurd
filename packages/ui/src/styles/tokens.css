@@ -1,0 +1,226 @@
+/*
+ * MoveGuard design tokens. Source: docs/DESIGN_SYSTEM.md
+ * Theme is selected by [data-theme="light" | "dark"] on <html> (set before first paint by theme-init.js).
+ */
+
+:root {
+  /* ── Brand palette (exact Soda Pop values) ── */
+  --mg-pink: #f62979;
+  --mg-coral: #f36b83;
+  --mg-orange: #ff8129;
+  --mg-golden: #f2b936;
+  --mg-lemon: #f7e75c;
+  --mg-mint: #a5e7c4;
+  --mg-teal: #42bfa9;
+  --mg-sky: #55c5e2;
+  --mg-periwinkle: #858de4;
+  --mg-lavender: #b88ce7;
+  --mg-purple: #743dc1;
+  --mg-indigo: #40349d;
+
+  /* ── Accessible inks for text/thin strokes on light surfaces (≥ 4.5:1 on ivory) ── */
+  --mg-ink-teal: #1b7363;
+  --mg-ink-amber: #8a5b00;
+  --mg-ink-orange: #b04a00;
+  --mg-ink-pink: #c2185e;
+  --mg-ink-coral: #b83a55;
+  --mg-ink-sky: #1d6f8a;
+  --mg-ink-indigo: #40349d;
+  --mg-ink-purple: #743dc1;
+
+  /* ── Typography ── */
+  --mg-font-display: 'Newsreader Variable', 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --mg-font-sans: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mg-font-mono: 'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono', ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, monospace;
+
+  --mg-type-display-xl: clamp(3rem, 1.9rem + 4.6vw, 6.75rem);
+  --mg-type-display-l: clamp(2.5rem, 1.7rem + 3.2vw, 4.75rem);
+  --mg-type-display-m: clamp(2rem, 1.5rem + 2vw, 3.25rem);
+  --mg-type-headline: clamp(1.5rem, 1.25rem + 1vw, 2.125rem);
+  --mg-type-title: 1.25rem;
+  --mg-type-body-l: 1.125rem;
+  --mg-type-body: 1rem;
+  --mg-type-body-s: 0.875rem;
+  --mg-type-label: 0.8125rem;
+  --mg-type-eyebrow: 0.75rem;
+  --mg-type-data-xl: clamp(2.5rem, 2rem + 2vw, 4rem);
+  --mg-type-data: 0.9375rem;
+
+  --mg-leading-tight: 0.96;
+  --mg-leading-snug: 1.15;
+  --mg-leading-body: 1.6;
+
+  /* ── Space ── */
+  --mg-space-1: 4px;
+  --mg-space-2: 8px;
+  --mg-space-3: 12px;
+  --mg-space-4: 16px;
+  --mg-space-5: 24px;
+  --mg-space-6: 32px;
+  --mg-space-7: 48px;
+  --mg-space-8: 64px;
+  --mg-space-9: 96px;
+  --mg-space-10: 128px;
+  --mg-space-11: 160px;
+
+  --mg-content-max: 1320px;
+  --mg-gutter: clamp(16px, 2vw, 24px);
+  --mg-margin: clamp(16px, 5vw, 64px);
+
+  /* ── Shape ── */
+  --mg-radius-0: 0;
+  --mg-radius-1: 2px;
+  --mg-radius-2: 4px;
+  --mg-radius-3: 8px;
+  --mg-radius-4: 12px;
+  --mg-radius-pill: 999px;
+
+  /* ── Motion ── */
+  --mg-dur-instant: 80ms;
+  --mg-dur-fast: 160ms;
+  --mg-dur-base: 240ms;
+  --mg-dur-slow: 420ms;
+  --mg-dur-theme: 620ms;
+  --mg-ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --mg-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
+  --mg-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ── Layers ── */
+  --mg-z-base: 0;
+  --mg-z-raised: 10;
+  --mg-z-header: 100;
+  --mg-z-overlay: 200;
+  --mg-z-dialog: 300;
+  --mg-z-toast: 400;
+
+  /* ── Risk encoding (shape + label always accompany colour) ── */
+  --mg-risk-low-fill: var(--mg-teal);
+  --mg-risk-moderate-fill: var(--mg-golden);
+  --mg-risk-elevated-fill: var(--mg-orange);
+
+  color-scheme: light;
+}
+
+/* ───────────── Light theme (default) ───────────── */
+:root,
+[data-theme='light'] {
+  --mg-bg: #fbf8f2;
+  --mg-surface: #f5f0e6;
+  --mg-surface-raised: #fffdf8;
+  --mg-surface-sunken: #ece5d8;
+  --mg-line: #d9d1c3;
+  --mg-line-strong: #b5ac9c;
+  --mg-text: #1d1b19;
+  --mg-text-muted: #6b6458;
+  --mg-text-inverse: #fbf8f2;
+
+  --mg-lab: #1a1830;
+  --mg-lab-text: #f3eee4;
+  --mg-lab-muted: #b9b3c9;
+  --mg-lab-line: #34304f;
+
+  --mg-action-bg: #d81e6a;
+  --mg-action-fg: #fbf8f2;
+  --mg-action-bg-hover: #bf1a5d;
+  --mg-focus: #40349d;
+  --mg-link: #40349d;
+
+  --mg-positive: var(--mg-ink-teal);
+  --mg-positive-tint: #ddf3ee;
+  --mg-caution: var(--mg-ink-amber);
+  --mg-caution-tint: #fbefd0;
+  --mg-attention: var(--mg-ink-orange);
+  --mg-attention-tint: #ffe3d1;
+  --mg-danger: #b3261e;
+  --mg-danger-tint: #f9dedc;
+  --mg-info: var(--mg-ink-indigo);
+  --mg-info-tint: #e6e3f6;
+
+  --mg-left: var(--mg-ink-sky);
+  --mg-right: var(--mg-ink-purple);
+
+  --mg-risk-low-ink: #1b7363;
+  --mg-risk-moderate-ink: #8a5b00;
+  --mg-risk-elevated-ink: #b04a00;
+  --mg-risk-low-tint: #ddf3ee;
+  --mg-risk-moderate-tint: #fbefd0;
+  --mg-risk-elevated-tint: #ffe3d1;
+
+  --mg-viz-primary: var(--mg-indigo);
+  --mg-viz-secondary: var(--mg-ink-sky);
+  --mg-viz-tertiary: var(--mg-periwinkle);
+  --mg-viz-grid: #e3dccf;
+
+  --mg-bone: var(--mg-indigo);
+  --mg-joint: #1d1b19;
+
+  --mg-shadow-float: 0 18px 40px -18px rgb(29 27 25 / 0.35), 0 2px 6px rgb(29 27 25 / 0.08);
+
+  color-scheme: light;
+}
+
+/* ───────────── Dark theme ───────────── */
+[data-theme='dark'] {
+  --mg-bg: #161513;
+  --mg-surface: #1f1d1a;
+  --mg-surface-raised: #2a2723;
+  --mg-surface-sunken: #121110;
+  --mg-line: #3a3631;
+  --mg-line-strong: #5a544b;
+  --mg-text: #f3eee4;
+  --mg-text-muted: #a79f92;
+  --mg-text-inverse: #161513;
+
+  --mg-lab: #0f0e1c;
+  --mg-lab-text: #f3eee4;
+  --mg-lab-muted: #a8a2bd;
+  --mg-lab-line: #2b2745;
+
+  --mg-action-bg: #f62979;
+  --mg-action-fg: #161513;
+  --mg-action-bg-hover: #ff4d90;
+  --mg-focus: #b88ce7;
+  --mg-link: #a9aff0;
+
+  --mg-positive: var(--mg-teal);
+  --mg-positive-tint: #12332d;
+  --mg-caution: var(--mg-golden);
+  --mg-caution-tint: #3a2e0e;
+  --mg-attention: #ff9a52;
+  --mg-attention-tint: #3d220f;
+  --mg-danger: #ff8a80;
+  --mg-danger-tint: #3b1714;
+  --mg-info: var(--mg-periwinkle);
+  --mg-info-tint: #23213d;
+
+  --mg-left: var(--mg-sky);
+  --mg-right: var(--mg-lavender);
+
+  --mg-risk-low-ink: #6fd6c2;
+  --mg-risk-moderate-ink: #f2b936;
+  --mg-risk-elevated-ink: #ff9a52;
+  --mg-risk-low-tint: #12332d;
+  --mg-risk-moderate-tint: #3a2e0e;
+  --mg-risk-elevated-tint: #3d220f;
+
+  --mg-viz-primary: var(--mg-periwinkle);
+  --mg-viz-secondary: var(--mg-sky);
+  --mg-viz-tertiary: var(--mg-lavender);
+  --mg-viz-grid: #2c2925;
+
+  --mg-bone: var(--mg-periwinkle);
+  --mg-joint: #f3eee4;
+
+  --mg-shadow-float: 0 18px 40px -18px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.4);
+
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mg-dur-fast: 0ms;
+    --mg-dur-base: 0ms;
+    --mg-dur-slow: 0ms;
+    --mg-dur-theme: 0ms;
+  }
+}

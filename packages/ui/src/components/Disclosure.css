@@ -1,0 +1,113 @@
+/* Disclosure / Accordion: hairline-separated rows, a plus that becomes a minus (no colour-only state). */
+.mg-disclosure {
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.mg-accordion {
+  border-top: 1px solid var(--mg-line);
+}
+
+.mg-disclosure__heading {
+  margin: 0;
+  font: inherit;
+}
+
+.mg-disclosure__trigger {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mg-space-4);
+  width: 100%;
+  margin: 0;
+  padding: var(--mg-space-4) 2px;
+  border: 0;
+  background: transparent;
+  color: var(--mg-text);
+  font-family: var(--mg-font-sans);
+  font-size: var(--mg-type-body-l);
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mg-disclosure__trigger:hover:not(:disabled) .mg-disclosure__summary {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.mg-disclosure__trigger:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.mg-disclosure__trigger:disabled {
+  color: var(--mg-text-muted);
+  cursor: not-allowed;
+}
+
+.mg-disclosure__summary {
+  min-width: 0;
+}
+
+.mg-disclosure__icon {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 0.3em;
+}
+
+.mg-disclosure__icon::before,
+.mg-disclosure__icon::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+  transition: transform var(--mg-dur-base) var(--mg-ease-emphasized);
+}
+
+.mg-disclosure__icon::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.mg-disclosure__trigger[aria-expanded='true'] .mg-disclosure__icon::after {
+  transform: translate(-50%, -50%) rotate(0deg);
+}
+
+/*
+ * Closed panels carry hidden="until-found". Leave `display` alone: supporting browsers hide the panel with
+ * content-visibility (so find-in-page still works) and older ones fall back to display: none for [hidden].
+ */
+
+.mg-disclosure__content {
+  padding: 0 2px var(--mg-space-5);
+  color: var(--mg-text);
+  max-width: 72ch;
+}
+
+.mg-disclosure__content > * + * {
+  margin-top: var(--mg-space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-disclosure__icon::before,
+  .mg-disclosure__icon::after {
+    transition: none;
+  }
+}
+
+@media print {
+  .mg-disclosure__panel[hidden] {
+    display: block !important;
+    content-visibility: visible !important;
+  }
+  .mg-disclosure__icon {
+    display: none;
+  }
+}

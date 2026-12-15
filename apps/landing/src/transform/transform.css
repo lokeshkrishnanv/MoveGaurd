@@ -1,0 +1,381 @@
+/* Scroll-driven transformation section (owned by landing-transform). Tokens only (docs/DESIGN_SYSTEM.md).
+   Pinned mode: a tall section with a CSS-sticky viewport (copy column + canvas). Static mode (reduced
+   motion): four stage blocks with still renders. */
+
+.tf {
+  --tf-tech: var(--lp-accent-2, var(--mg-ink-indigo));
+  --tf-accent: var(--lp-accent, var(--mg-ink-pink));
+  --tf-label-bg: var(--mg-surface-raised);
+  position: relative;
+  color: var(--mg-text);
+}
+
+/* ───────────────────────── shared type ───────────────────────── */
+.tf__kicker {
+  margin: 0;
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tf-accent);
+}
+.tf__title {
+  margin: var(--mg-space-3) 0 0;
+  font-family: var(--mg-font-display);
+  font-size: var(--mg-type-display-m, var(--mg-type-display-l));
+  font-weight: 450;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  max-width: 22ch;
+}
+.tf__eyebrow {
+  margin: 0 0 var(--mg-space-3);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tf-tech);
+}
+.tf__heading {
+  margin: 0;
+  font-family: var(--mg-font-display);
+  font-size: clamp(2rem, 1.3rem + 2.2vw, 3.5rem);
+  font-weight: 450;
+  line-height: 1.04;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+  max-width: 14ch;
+}
+.tf__body {
+  margin: var(--mg-space-4) 0 0;
+  font-size: var(--mg-type-body-l, 1.125rem);
+  line-height: 1.55;
+  color: var(--mg-text-muted);
+  max-width: 40ch;
+}
+
+/* ───────────────────────── pinned mode ───────────────────────── */
+.tf--pinned {
+  height: 480vh;
+}
+.tf__sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  max-width: calc(var(--mg-content-max) + 2 * var(--mg-margin));
+  margin-inline: auto;
+  padding: calc(var(--lp-header-h, 64px) + var(--mg-space-4)) var(--mg-margin) var(--mg-space-5);
+  display: grid;
+  grid-template-columns: minmax(280px, 4fr) minmax(0, 8fr);
+  column-gap: var(--mg-gutter);
+  overflow: hidden;
+}
+.tf__copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--mg-space-6);
+  min-width: 0;
+  min-height: 0;
+}
+.tf__stages {
+  display: grid;
+}
+.tf__stage {
+  grid-area: 1 / 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.tf__stage[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tf__ticks {
+  display: flex;
+  gap: var(--mg-space-2);
+}
+.tf__tick {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 1.75rem;
+  padding-inline: var(--mg-space-2);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.04em;
+  color: var(--mg-text-muted);
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-pill);
+  transition:
+    color var(--mg-dur-fast) var(--mg-ease-standard),
+    border-color var(--mg-dur-fast) var(--mg-ease-standard),
+    background-color var(--mg-dur-fast) var(--mg-ease-standard);
+}
+.tf__tick[data-active] {
+  color: var(--mg-bg);
+  background: var(--mg-text);
+  border-color: var(--mg-text);
+}
+.tf__visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-space-3);
+  min-width: 0;
+  min-height: 0;
+}
+.tf__canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.tf__fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--mg-space-5);
+  text-align: center;
+  font-size: var(--mg-type-body-s);
+  color: var(--mg-text-muted);
+}
+
+/* ───────────────────────── pipeline row ───────────────────────── */
+.tf-pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--mg-space-1) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  opacity: 0;
+}
+.tf-pipeline__step {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.04em;
+  color: var(--mg-text-muted);
+  opacity: 0.45;
+  transition:
+    opacity var(--mg-dur-base) var(--mg-ease-standard),
+    color var(--mg-dur-base) var(--mg-ease-standard);
+}
+.tf-pipeline__step + .tf-pipeline__step::before {
+  content: '';
+  display: inline-block;
+  width: 22px;
+  height: 1px;
+  margin-inline: var(--mg-space-2);
+  background: currentColor;
+  opacity: 0.6;
+}
+.tf-pipeline__step[data-active] {
+  color: var(--tf-tech);
+  opacity: 1;
+}
+.tf-pipeline__step[data-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--tf-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+/* Pinned: the row heads the canvas, clear of fixed page controls at the bottom of the viewport. */
+.tf__visual > .tf-pipeline {
+  order: -1;
+  min-height: 1.5rem;
+}
+.tf-pipeline--static {
+  opacity: 1;
+  justify-content: flex-start;
+  margin-top: var(--mg-space-5);
+}
+
+/* ───────────────────────── label overlay ───────────────────────── */
+.tf-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.tf-overlay__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tf-overlay__line,
+.tf-overlay__link {
+  fill: none;
+  stroke: var(--tf-tech);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.tf-overlay__link {
+  stroke-dasharray: 3 4;
+  opacity: 0.7;
+}
+.tf-overlay__dot {
+  fill: var(--mg-bg);
+  stroke: var(--tf-tech);
+  stroke-width: 1.25;
+}
+.tf-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  will-change: transform, opacity;
+}
+.tf-label__box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  padding: 5px 9px 6px;
+  white-space: nowrap;
+  background: var(--tf-label-bg);
+  border: 1px solid var(--mg-line-strong, var(--mg-line));
+  border-left: 2px solid var(--tf-tech);
+  border-radius: var(--mg-radius-1);
+  transform: translate(0, -50%);
+}
+.tf-label[data-side='left'] .tf-label__box {
+  transform: translate(-100%, -50%);
+  border-left-width: 1px;
+  border-left-color: var(--mg-line-strong, var(--mg-line));
+  border-right: 2px solid var(--tf-tech);
+}
+.tf-label__title {
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mg-text);
+}
+.tf-label__title [data-knee-value] {
+  color: var(--tf-tech);
+  font-variant-numeric: tabular-nums;
+}
+.tf-label__detail {
+  font-family: var(--mg-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  color: var(--mg-text-muted);
+}
+
+/* ───────────────────────── static mode (reduced motion) ───────────────────────── */
+.tf--static {
+  max-width: calc(var(--mg-content-max) + 2 * var(--mg-margin));
+  margin-inline: auto;
+  padding: clamp(72px, 9vw, 144px) var(--mg-margin);
+}
+.tf__static-head {
+  margin-bottom: var(--mg-space-8);
+}
+.tf__static-list {
+  display: grid;
+  gap: var(--mg-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tf__static-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  column-gap: var(--mg-gutter);
+  row-gap: var(--mg-space-5);
+  align-items: center;
+  padding-top: var(--mg-space-6);
+  border-top: 1px solid var(--mg-line);
+}
+.tf__still {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  min-width: 0;
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-4);
+  background: var(--mg-surface-sunken);
+  overflow: hidden;
+}
+
+/* ───────────────────────── tablet and phone ───────────────────────── */
+@media (max-width: 820px) {
+  .tf--pinned {
+    height: 360vh;
+  }
+  .tf__sticky {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: var(--mg-space-3);
+    padding-top: calc(var(--lp-header-h, 64px) + var(--mg-space-3));
+    padding-bottom: var(--mg-space-3);
+  }
+  .tf__copy {
+    justify-content: flex-start;
+    gap: var(--mg-space-3);
+  }
+  .tf__copy > .tf__kicker {
+    display: none;
+  }
+  .tf__heading {
+    font-size: clamp(1.625rem, 1.2rem + 2vw, 2.25rem);
+    max-width: 22ch;
+  }
+  .tf__body {
+    margin-top: var(--mg-space-2);
+    font-size: var(--mg-type-body-s);
+    line-height: 1.5;
+    max-width: none;
+  }
+  .tf__eyebrow {
+    margin-bottom: var(--mg-space-2);
+  }
+  .tf__ticks {
+    position: absolute;
+    top: calc(var(--lp-header-h, 64px) + var(--mg-space-3));
+    right: var(--mg-margin);
+  }
+  .tf__tick {
+    min-width: 1.75rem;
+    height: 1.5rem;
+    padding-inline: 6px;
+    font-size: 0.6875rem;
+  }
+  .tf__stage {
+    padding-right: 0;
+  }
+  .tf__stage .tf__eyebrow {
+    padding-right: 9.5rem;
+  }
+  .tf-pipeline__step {
+    font-size: 0.625rem;
+    letter-spacing: 0.02em;
+  }
+  .tf-pipeline__step + .tf-pipeline__step::before {
+    width: 10px;
+    margin-inline: 5px;
+  }
+  .tf-label__box {
+    padding: 3px 7px 4px;
+  }
+  .tf-label__title {
+    font-size: 0.625rem;
+  }
+  .tf-label__detail {
+    font-size: 0.625rem;
+  }
+  .tf__static-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

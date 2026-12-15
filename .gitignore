@@ -1,0 +1,27 @@
+node_modules/
+dist/
+.agent-builds/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+# Python
+services/api/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# generated assets (re-created by scripts)
+apps/app/public/mediapipe/
+# local secrets
+services/api/*.json.key
+serviceAccount*.json
+
+# Python virtual environments anywhere
+.venv/
+**/.venv/
+*.egg-info/
+model-checkpoints/
+

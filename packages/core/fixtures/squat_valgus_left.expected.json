@@ -1,0 +1,247 @@
+{
+  "meta": {
+    "name": "squat_valgus_left",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "spec": {
+      "type": "squat",
+      "reps": 6,
+      "seed": 1002,
+      "leadOutSec": 0.5,
+      "params": {
+        "kneeValgusL": 12
+      }
+    },
+    "analysisVersion": "analysis-v1",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": 15.499512,
+      "unit": "deg",
+      "perRep": [
+        13.445205,
+        17.705535,
+        14.625094,
+        14.352203,
+        16.37393,
+        17.180918
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": 4.173602,
+      "unit": "deg",
+      "perRep": [
+        3.372304,
+        3.711453,
+        5.265533,
+        4.635752,
+        2.475859,
+        5.018491
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 97.880025,
+      "unit": "deg",
+      "perRep": [
+        97.710705,
+        98.049344,
+        98.306582,
+        99.558014,
+        95.301216,
+        96.713579
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 97.617099,
+      "unit": "deg",
+      "perRep": [
+        97.014372,
+        98.219826,
+        99.440275,
+        100.21644,
+        95.071463,
+        95.518545
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_ankle_separation_ratio",
+      "value": 0.842414,
+      "unit": "ratio",
+      "perRep": [
+        0.907562,
+        0.786096,
+        0.856205,
+        0.828624,
+        0.862177,
+        0.793087
+      ]
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.064528,
+      "unit": "ratio",
+      "perRep": [
+        0.055361,
+        0.073577,
+        0.060262,
+        0.058573,
+        0.068795,
+        0.071459
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.017862,
+      "unit": "ratio",
+      "perRep": [
+        0.014702,
+        0.0162,
+        0.022862,
+        0.019523,
+        0.010794,
+        0.021688
+      ],
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": 1.519047,
+      "unit": "deg",
+      "perRep": [
+        1.309966,
+        1.680824,
+        1.770268,
+        1.532902,
+        1.308768,
+        1.505192
+      ]
+    },
+    {
+      "id": "trunk_forward_lean_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "not_applicable_for_view"
+    },
+    {
+      "id": "lateral_weight_shift",
+      "value": 0.013271,
+      "unit": "hw",
+      "perRep": [
+        0.013686,
+        0.012979,
+        0.004867,
+        0.013563,
+        0.014855,
+        0.005921
+      ],
+      "side": "right"
+    },
+    {
+      "id": "squat_depth",
+      "value": 0.392364,
+      "unit": "ll",
+      "perRep": [
+        0.389286,
+        0.395441,
+        0.396936,
+        0.399001,
+        0.376342,
+        0.377068
+      ]
+    },
+    {
+      "id": "knee_in_angle_asymmetry",
+      "value": 11.325909,
+      "unit": "deg",
+      "perRep": [
+        10.072901,
+        13.994082,
+        9.359561,
+        9.716451,
+        13.898071,
+        12.162427
+      ]
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": 0.262926,
+      "unit": "deg",
+      "perRep": [
+        0.696333,
+        0.170482,
+        1.133693,
+        0.658426,
+        0.229753,
+        1.195034
+      ],
+      "method": "3d"
+    },
+    {
+      "id": "movement_consistency",
+      "value": 92.434084,
+      "unit": "percent"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": 1.202054,
+      "unit": "deg"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": 0.015659,
+      "unit": "ll"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": -0.088415,
+      "unit": "deg"
+    }
+  ],
+  "tracking": {
+    "frameCount": 493,
+    "durationMs": 16398.203,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.974767,
+    "lowerLimbVisibility": 0.973104,
+    "longestGapMs": 0,
+    "jitter": 0.015241,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 6,
+    "requiredReps": 8,
+    "confidence": 0.924195,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [
+      "asymmetry",
+      "knee_valgus"
+    ],
+    "tags": [
+      {
+        "id": "knee_valgus",
+        "side": "left",
+        "severity": 0.949951
+      },
+      {
+        "id": "asymmetry",
+        "severity": 0.915739
+      }
+    ],
+    "score": 30,
+    "category": "low"
+  }
+}

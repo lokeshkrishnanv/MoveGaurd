@@ -1,0 +1,49 @@
+.mg-tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.mg-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--mg-z-toast) + 10);
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 10px 7px;
+  border-radius: var(--mg-radius-2);
+  background: var(--mg-text);
+  color: var(--mg-text-inverse);
+  font-family: var(--mg-font-sans);
+  font-size: var(--mg-type-body-s);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  box-shadow: var(--mg-shadow-float);
+  animation: mg-tooltip-in var(--mg-dur-fast) var(--mg-ease-standard);
+}
+
+@keyframes mg-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-tooltip {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .mg-tooltip {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media print {
+  .mg-tooltip {
+    display: none;
+  }
+}

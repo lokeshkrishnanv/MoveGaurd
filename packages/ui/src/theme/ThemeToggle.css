@@ -1,0 +1,234 @@
+/*
+ * MoveGuard theme switch. Static rest states come from [data-state]; during a transition anime.js writes inline
+ * values over them (themeToggleMotion.ts). Colours here mirror themeToggleTokens.ts: keep both in sync.
+ * Raw colours are intentional: the switch art looks the same whichever page theme surrounds it.
+ */
+.mg-theme-toggle {
+  --mg-tt-h: 32px;
+  --mg-tt-pad: calc(var(--mg-tt-h) * 0.09375);
+  --mg-tt-thumb: calc(var(--mg-tt-h) - 2 * var(--mg-tt-pad));
+  --mg-tt-radius: calc(var(--mg-tt-thumb) / 2);
+  /* Dots never drop below 1.4 px so the moon and sun stay legible on 1x screens. */
+  --mg-tt-dot: max(1.4px, calc(var(--mg-tt-thumb) * 0.05));
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: calc(var(--mg-tt-h) * 2);
+  height: var(--mg-tt-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mg-radius-pill);
+  background: transparent;
+  color: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mg-theme-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.mg-theme-toggle:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 3px;
+  border-radius: var(--mg-radius-pill);
+}
+
+/* Hover: a quiet hairline around the pill (consistent feedback, no motion). */
+.mg-theme-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mg-text) 22%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--mg-dur-fast) var(--mg-ease-standard);
+}
+
+.mg-theme-toggle:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.mg-theme-toggle__track {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: #24222b;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 2px 5px rgba(0, 0, 0, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mg-theme-toggle__thumb {
+  position: absolute;
+  top: var(--mg-tt-pad);
+  left: var(--mg-tt-pad);
+  width: var(--mg-tt-thumb);
+  height: var(--mg-tt-thumb);
+  border-radius: 50%;
+  transform: translateX(0%);
+  transition: scale var(--mg-dur-fast) var(--mg-ease-standard);
+}
+
+/* Tactile press: the thumb gives a little under the finger. `scale` composes with the animated transform. */
+.mg-theme-toggle:active:not(:disabled) .mg-theme-toggle__thumb {
+  scale: 0.93;
+}
+
+.mg-theme-toggle__glow,
+.mg-theme-toggle__face,
+.mg-theme-toggle__rim,
+.mg-theme-toggle__dots {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.mg-theme-toggle__glow {
+  opacity: 0;
+}
+
+.mg-theme-toggle__glow--cool {
+  box-shadow:
+    0 0 calc(var(--mg-tt-h) * 0.24) calc(var(--mg-tt-h) * 0.05) rgba(133, 141, 228, 0.7),
+    0 0 calc(var(--mg-tt-h) * 0.1) rgba(184, 140, 231, 0.65);
+}
+
+.mg-theme-toggle__glow--warm {
+  box-shadow:
+    0 0 calc(var(--mg-tt-h) * 0.26) calc(var(--mg-tt-h) * 0.04) rgba(242, 185, 54, 0.55),
+    0 0 calc(var(--mg-tt-h) * 0.1) rgba(255, 129, 41, 0.3);
+}
+
+.mg-theme-toggle__face {
+  background-color: #34313f;
+}
+
+/* Dark: cool periwinkle/violet rim highlight. Light: bright rim with a warm edge and a soft contact shadow. */
+.mg-theme-toggle__rim--cool {
+  box-shadow:
+    inset 0 0 0 1px rgba(133, 141, 228, 0.6),
+    inset calc(var(--mg-tt-h) * 0.04) calc(var(--mg-tt-h) * 0.04) calc(var(--mg-tt-h) * 0.08) rgba(184, 140, 231, 0.35);
+}
+
+.mg-theme-toggle__rim--warm {
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.95),
+    inset calc(var(--mg-tt-h) * -0.03) calc(var(--mg-tt-h) * -0.04) calc(var(--mg-tt-h) * 0.08) rgba(242, 185, 54, 0.3),
+    0 1px 2px rgba(29, 27, 25, 0.28);
+}
+
+.mg-theme-toggle__dots {
+  color: #f6f3ff;
+}
+
+.mg-theme-toggle__dot {
+  --a: var(--ma);
+  --r: var(--mr);
+  --s: var(--ms);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--mg-tt-dot);
+  height: var(--mg-tt-dot);
+  margin: calc(var(--mg-tt-dot) / -2) 0 0 calc(var(--mg-tt-dot) / -2);
+  border-radius: 50%;
+  background-color: currentColor;
+  /* Polar placement: rotating and then pushing out makes interpolated poses travel along arcs (the swirl). */
+  transform: rotate(calc(var(--a) * 1deg)) translateX(calc(var(--r) * var(--mg-tt-radius))) scale(var(--s));
+}
+
+/* ── Light rest state ── */
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__track {
+  background-color: #ece8e0;
+  box-shadow:
+    inset 0 0 0 1px rgba(29, 27, 25, 0.24),
+    inset 0 2px 4px rgba(29, 27, 25, 0.18),
+    0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__thumb {
+  transform: translateX(123.077%);
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__face {
+  background-color: #fffdf8;
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__rim--cool {
+  opacity: 0;
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__rim--warm {
+  opacity: 1;
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__glow--warm {
+  opacity: 0.8;
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__dots {
+  color: #27231f;
+}
+
+.mg-theme-toggle[data-state='light'] .mg-theme-toggle__dot {
+  --a: var(--ua);
+  --r: var(--ur);
+  --s: var(--us);
+}
+
+/*
+ * base.css gives every element an !important colour transition while the page theme changes. The switch art is
+ * driven frame by frame by anime.js, so a CSS transition on top would make its colours lag behind the timeline.
+ */
+html.mg-theme-transition .mg-theme-toggle,
+html.mg-theme-transition .mg-theme-toggle * {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-theme-toggle::after,
+  .mg-theme-toggle__thumb {
+    transition: none;
+  }
+}
+
+/* Windows high contrast: keep the art legible with system colours (!important beats animated inline values). */
+@media (forced-colors: active) {
+  .mg-theme-toggle {
+    forced-color-adjust: none;
+  }
+  .mg-theme-toggle__track {
+    background-color: Canvas !important;
+    box-shadow: inset 0 0 0 1px CanvasText !important;
+  }
+  .mg-theme-toggle__face {
+    background-color: Canvas !important;
+    box-shadow: inset 0 0 0 1px CanvasText;
+  }
+  .mg-theme-toggle__dots {
+    color: CanvasText !important;
+  }
+  .mg-theme-toggle__glow,
+  .mg-theme-toggle__rim {
+    display: none;
+  }
+  .mg-theme-toggle:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+@media print {
+  .mg-theme-toggle {
+    display: none;
+  }
+}

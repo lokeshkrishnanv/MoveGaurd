@@ -1,0 +1,5 @@
+/* Self-hosted fonts (no third-party font CDN; CSP-friendly). See docs/DESIGN_SYSTEM.md §3. */
+@import '@fontsource-variable/newsreader/opsz.css';
+@import '@fontsource-variable/newsreader/opsz-italic.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/index.css';

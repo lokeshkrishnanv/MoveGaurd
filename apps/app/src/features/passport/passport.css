@@ -1,0 +1,359 @@
+/* Risk Passport owner page and printable report (app-records). */
+
+/* ───────── Owner page ───────── */
+.rec-passport__layout {
+  display: grid;
+  gap: var(--mg-space-8);
+  align-items: start;
+}
+
+@media (min-width: 1000px) {
+  .rec-passport__layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+.rec-passport__options {
+  display: grid;
+  gap: var(--mg-space-6);
+  min-width: 0;
+}
+
+.rec-passport__identity {
+  gap: var(--mg-space-3);
+}
+
+.rec-passport__picker {
+  gap: var(--mg-space-2);
+}
+
+.rec-passport__picker-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-2) var(--mg-space-3);
+}
+
+.rec-passport__picker-tools > span {
+  margin-right: auto;
+}
+
+.rec-passport__picker-list {
+  display: grid;
+  gap: var(--mg-space-2);
+  max-height: 22rem;
+  margin: 0;
+  padding: var(--mg-space-3);
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-2);
+}
+
+.rec-passport__preview {
+  display: grid;
+  gap: var(--mg-space-5);
+  padding: var(--mg-space-6);
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-3);
+  background: var(--mg-surface);
+  min-width: 0;
+}
+
+.rec-passport__summary {
+  display: grid;
+  gap: var(--mg-space-4);
+}
+
+.rec-passport__preview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-passport__preview-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-2) var(--mg-space-4);
+  padding: var(--mg-space-3) 0;
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.rec-passport__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+/* ───────── Report page ───────── */
+.rec-report-page {
+  display: grid;
+  gap: var(--mg-space-6);
+}
+
+.rec-report-page__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-3) var(--mg-space-5);
+}
+
+.rec-report-page__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mg-space-1);
+}
+
+.rec-report-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+/* ───────── Report document ───────── */
+.rec-report {
+  display: grid;
+  gap: var(--mg-space-6);
+  min-width: 0;
+  padding: clamp(20px, 4vw, 48px);
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-2);
+  background: var(--mg-surface);
+}
+
+.rec-report__header {
+  display: grid;
+  gap: var(--mg-space-3);
+  padding-bottom: var(--mg-space-5);
+  border-bottom: 2px solid var(--mg-text);
+}
+
+.rec-report__titles {
+  display: grid;
+  gap: var(--mg-space-1);
+}
+
+.rec-report__title {
+  margin: 0;
+}
+
+.rec-report__meta,
+.rec-report__muted {
+  color: var(--mg-text-muted);
+}
+
+.rec-report__notice {
+  justify-self: start;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1.5px solid var(--mg-text);
+  border-radius: var(--mg-radius-1);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.rec-report__section {
+  display: grid;
+  gap: var(--mg-space-3);
+  min-width: 0;
+}
+
+.rec-report__facts {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--mg-line);
+}
+
+.rec-report__facts > div {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr);
+  gap: var(--mg-space-3);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--mg-line);
+  font-size: var(--mg-type-body-s);
+}
+
+.rec-report__facts dt {
+  font-weight: 650;
+}
+
+.rec-report__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rec-report__sub {
+  display: block;
+  font-weight: 400;
+  font-size: var(--mg-type-label);
+  color: var(--mg-text-muted);
+}
+
+.rec-report__table td,
+.rec-report__table th {
+  padding-right: 14px;
+}
+
+.rec-report__details {
+  display: grid;
+  gap: var(--mg-space-5);
+}
+
+.rec-report__assessment {
+  display: grid;
+  gap: var(--mg-space-2);
+  padding-top: var(--mg-space-3);
+  border-top: 1px solid var(--mg-line);
+}
+
+.rec-report__assessment-title {
+  margin: 0;
+}
+
+.rec-report__measures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0 var(--mg-space-5);
+  margin: 0;
+}
+
+.rec-report__measures > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--mg-space-3);
+  padding: 6px 0;
+  border-bottom: 1px dotted var(--mg-line);
+  font-size: var(--mg-type-body-s);
+}
+
+.rec-report__measures dt {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Values keep their full width (up to 60%) and wrap only between number and unit. */
+.rec-report__measures dd {
+  flex: 0 0 auto;
+  max-width: 60%;
+  margin: 0;
+  font-family: var(--mg-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rec-report__reviews {
+  display: grid;
+  gap: var(--mg-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-report__quote {
+  margin: 0;
+  padding-left: var(--mg-space-3);
+  border-left: 2px solid var(--mg-line-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rec-report__limits {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: var(--mg-space-1);
+}
+
+.rec-report__footer {
+  padding-top: var(--mg-space-4);
+  border-top: 2px solid var(--mg-text);
+}
+
+/* ───────── Print: A4, black on white, shapes carry the category ───────── */
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm 18mm;
+  }
+
+  .rec-report-page {
+    display: block;
+  }
+
+  .rec-report {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: #fff;
+    color: #000;
+    font-size: 10pt;
+  }
+
+  .rec-report > * + * {
+    margin-top: 7mm;
+  }
+
+  .rec-report .mg-display-m {
+    font-size: 22pt;
+  }
+
+  .rec-report__mark {
+    height: 9mm;
+    width: auto;
+  }
+
+  .rec-report h2,
+  .rec-report h3,
+  .rec-report h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .rec-report .rec-table-scroll {
+    overflow: visible;
+  }
+
+  .rec-report table {
+    font-size: 9pt;
+  }
+
+  .rec-report thead {
+    display: table-header-group;
+  }
+
+  .rec-report tr,
+  .rec-report__assessment,
+  .rec-report__facts > div,
+  .rec-report__reviews li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .rec-report .mg-viz-badge {
+    background: none !important;
+    color: #000 !important;
+    border: 1px solid #000;
+  }
+
+  .rec-report .mg-viz-shape {
+    fill: #fff !important;
+    stroke: #000 !important;
+    stroke-width: 1.6;
+  }
+
+  .rec-report .mg-viz-shape--elevated,
+  .rec-report .mg-viz-shape--moderate {
+    fill: #000 !important;
+  }
+
+  .rec-report__notice,
+  .rec-report__header,
+  .rec-report__footer {
+    border-color: #000;
+  }
+}

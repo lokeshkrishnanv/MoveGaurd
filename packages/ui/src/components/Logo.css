@@ -1,0 +1,54 @@
+.mg-logo {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  color: inherit;
+  vertical-align: middle;
+}
+
+.mg-logo__pivot,
+.mg-logo__line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+
+.mg-logo__axis {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-dasharray: 1.25 2.6;
+  opacity: 0.55;
+}
+
+.mg-logo__arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+.mg-logo__node {
+  fill: var(--mg-pink);
+}
+
+.mg-logo__word {
+  fill: currentColor;
+  font-family: var(--mg-font-display);
+  font-size: 23px;
+  font-weight: 520;
+  font-variation-settings: 'opsz' 24;
+  letter-spacing: -0.01em;
+}
+
+@media (forced-colors: active) {
+  .mg-logo__node {
+    fill: CanvasText;
+  }
+}
+
+@media print {
+  .mg-logo__node {
+    fill: #000;
+  }
+}

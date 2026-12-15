@@ -1,0 +1,51 @@
+# Builds one MoveGuard container image and pushes it to Artifact Registry.
+#
+# Submitted from the repository root by infra/cloudrun/deploy.sh and deploy.ps1, for example:
+#   gcloud builds submit . --config infra/cloudrun/cloudbuild.yaml \
+#     --ignore-file infra/cloudrun/source.gcloudignore \
+#     --substitutions _IMAGE=europe-west1-docker.pkg.dev/PROJECT/moveguard/app:TAG,_DOCKERFILE=infra/app.Dockerfile,...
+#
+# Every _MOVEGUARD_* and _VITE_* value is PUBLIC build configuration: it is compiled into the browser
+# bundle and visible in build logs. Never pass secrets as substitutions.
+steps:
+  - id: docker-build
+    name: gcr.io/cloud-builders/docker
+    env:
+      - DOCKER_BUILDKIT=1
+    args:
+      - build
+      - --file=${_DOCKERFILE}
+      - --tag=${_IMAGE}
+      - --build-arg=MOVEGUARD_LANDING_URL=${_MOVEGUARD_LANDING_URL}
+      - --build-arg=MOVEGUARD_APP_URL=${_MOVEGUARD_APP_URL}
+      - --build-arg=VITE_FIREBASE_API_KEY=${_VITE_FIREBASE_API_KEY}
+      - --build-arg=VITE_FIREBASE_AUTH_DOMAIN=${_VITE_FIREBASE_AUTH_DOMAIN}
+      - --build-arg=VITE_FIREBASE_PROJECT_ID=${_VITE_FIREBASE_PROJECT_ID}
+      - --build-arg=VITE_FIREBASE_APP_ID=${_VITE_FIREBASE_APP_ID}
+      - --build-arg=VITE_API_BASE_URL=${_VITE_API_BASE_URL}
+      - --build-arg=VITE_ENABLE_LOCAL_DEVICE_MODE=${_VITE_ENABLE_LOCAL_DEVICE_MODE}
+      - --build-arg=VITE_SUPPORT_EMAIL=${_VITE_SUPPORT_EMAIL}
+      - ${_CONTEXT}
+
+images:
+  - ${_IMAGE}
+
+substitutions:
+  _IMAGE: ''
+  _DOCKERFILE: infra/app.Dockerfile
+  _CONTEXT: .
+  _MOVEGUARD_LANDING_URL: ''
+  _MOVEGUARD_APP_URL: ''
+  _VITE_FIREBASE_API_KEY: ''
+  _VITE_FIREBASE_AUTH_DOMAIN: ''
+  _VITE_FIREBASE_PROJECT_ID: ''
+  _VITE_FIREBASE_APP_ID: ''
+  _VITE_API_BASE_URL: ''
+  _VITE_ENABLE_LOCAL_DEVICE_MODE: 'false'
+  _VITE_SUPPORT_EMAIL: ''
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: ALLOW_LOOSE
+
+timeout: 1800s

@@ -1,0 +1,336 @@
+{
+  "version": "thresholds-dev-1",
+  "status": "development_defaults_not_validated",
+  "thresholds": [
+    {
+      "metricId": "knee_in_angle_peak",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 8,
+      "concernFull": 20,
+      "weight": 1,
+      "tag": "knee_valgus",
+      "mdc": 3
+    },
+    {
+      "metricId": "knee_in_angle_peak",
+      "types": [
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 6,
+      "concernFull": 16,
+      "weight": 1,
+      "tag": "knee_valgus",
+      "mdc": 3
+    },
+    {
+      "metricId": "knee_in_angle_peak",
+      "types": [
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 8,
+      "concernFull": 18,
+      "weight": 1,
+      "tag": "knee_valgus",
+      "mdc": 3
+    },
+    {
+      "metricId": "knee_ankle_separation_ratio",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 0.9,
+      "concernFull": 0.6,
+      "weight": 0.8,
+      "tag": "knee_valgus",
+      "mdc": 0.05
+    },
+    {
+      "metricId": "knee_ankle_separation_ratio",
+      "types": [
+        "squat"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 0.9,
+      "concernFull": 0.65,
+      "weight": 0.8,
+      "tag": "knee_valgus",
+      "mdc": 0.05
+    },
+    {
+      "metricId": "knee_flexion_excursion",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 55,
+      "concernFull": 30,
+      "weight": 0.8,
+      "tag": "stiff_landing",
+      "mdc": 5
+    },
+    {
+      "metricId": "knee_flexion_initial_contact",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 25,
+      "concernFull": 10,
+      "weight": 0.4,
+      "tag": "stiff_landing",
+      "mdc": 5
+    },
+    {
+      "metricId": "time_to_stabilize",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.8,
+      "concernFull": 2,
+      "weight": 0.5,
+      "tag": "slow_stabilization",
+      "mdc": 0.15
+    },
+    {
+      "metricId": "trunk_lateral_lean_peak",
+      "types": [
+        "jump_landing",
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 6,
+      "concernFull": 15,
+      "weight": 0.6,
+      "tag": "trunk_lean",
+      "mdc": 2
+    },
+    {
+      "metricId": "trunk_lateral_lean_peak",
+      "types": [
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 5,
+      "concernFull": 12,
+      "weight": 0.6,
+      "tag": "trunk_lean",
+      "mdc": 2
+    },
+    {
+      "metricId": "trunk_forward_lean_peak",
+      "types": [
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 45,
+      "concernFull": 65,
+      "weight": 0.5,
+      "tag": "trunk_lean",
+      "mdc": 4
+    },
+    {
+      "metricId": "knee_in_angle_asymmetry",
+      "types": [
+        "jump_landing",
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 4,
+      "concernFull": 12,
+      "weight": 0.6,
+      "tag": "asymmetry",
+      "mdc": 3
+    },
+    {
+      "metricId": "knee_flexion_asymmetry",
+      "types": [
+        "jump_landing",
+        "squat",
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 6,
+      "concernFull": 18,
+      "weight": 0.5,
+      "tag": "asymmetry",
+      "mdc": 4
+    },
+    {
+      "metricId": "landing_contact_asymmetry",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.03,
+      "concernFull": 0.1,
+      "weight": 0.5,
+      "tag": "asymmetry",
+      "mdc": 0.034
+    },
+    {
+      "metricId": "lateral_weight_shift",
+      "types": [
+        "jump_landing"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.08,
+      "concernFull": 0.25,
+      "weight": 0.5,
+      "tag": "asymmetry",
+      "mdc": 0.04
+    },
+    {
+      "metricId": "lateral_weight_shift",
+      "types": [
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.08,
+      "concernFull": 0.25,
+      "weight": 0.6,
+      "tag": "asymmetry",
+      "mdc": 0.04
+    },
+    {
+      "metricId": "squat_depth",
+      "types": [
+        "squat"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 0.25,
+      "concernFull": 0.12,
+      "weight": 0.3,
+      "tag": "limited_range",
+      "mdc": 0.03
+    },
+    {
+      "metricId": "form_drift_knee_in",
+      "types": [
+        "jump_landing",
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 2,
+      "concernFull": 8,
+      "weight": 0.6,
+      "tag": "form_drift",
+      "mdc": 2
+    },
+    {
+      "metricId": "form_drift_depth",
+      "types": [
+        "squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.03,
+      "concernFull": 0.1,
+      "weight": 0.3,
+      "tag": "form_drift",
+      "mdc": 0.03
+    },
+    {
+      "metricId": "movement_consistency",
+      "types": [
+        "jump_landing",
+        "squat"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 80,
+      "concernFull": 50,
+      "weight": 0.3,
+      "tag": "inconsistent_movement",
+      "mdc": 8
+    },
+    {
+      "metricId": "pelvic_drop_peak",
+      "types": [
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 5,
+      "concernFull": 12,
+      "weight": 0.8,
+      "tag": "pelvic_drop",
+      "mdc": 2
+    },
+    {
+      "metricId": "overstride",
+      "types": [
+        "running"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.15,
+      "concernFull": 0.35,
+      "weight": 0.6,
+      "tag": "overstride",
+      "mdc": 0.04
+    },
+    {
+      "metricId": "cadence",
+      "types": [
+        "running"
+      ],
+      "polarity": "lower_is_worse",
+      "concernStart": 165,
+      "concernFull": 145,
+      "weight": 0.4,
+      "tag": "low_cadence",
+      "mdc": 5
+    },
+    {
+      "metricId": "vertical_oscillation",
+      "types": [
+        "running"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.1,
+      "concernFull": 0.16,
+      "weight": 0.4,
+      "tag": "vertical_oscillation",
+      "mdc": 0.02
+    },
+    {
+      "metricId": "trunk_forward_lean_mean",
+      "types": [
+        "running"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 12,
+      "concernFull": 25,
+      "weight": 0.3,
+      "tag": "trunk_lean",
+      "mdc": 3
+    },
+    {
+      "metricId": "step_time_asymmetry",
+      "types": [
+        "running"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 5,
+      "concernFull": 15,
+      "weight": 0.6,
+      "tag": "asymmetry",
+      "mdc": 3
+    },
+    {
+      "metricId": "form_drift_overstride",
+      "types": [
+        "running"
+      ],
+      "polarity": "higher_is_worse",
+      "concernStart": 0.03,
+      "concernFull": 0.1,
+      "weight": 0.4,
+      "tag": "form_drift",
+      "mdc": 0.03
+    }
+  ]
+}

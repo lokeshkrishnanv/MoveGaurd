@@ -1,0 +1,250 @@
+{
+  "created_by": "ml/adaption/run_autoscientist.py",
+  "started_at": "2026-12-15T03:19:59+00:00",
+  "train_csv": "D:\\MoveGuardData\\processed\\ui_prmd\\adaption\\train.csv",
+  "train_rows": 4737,
+  "column_mapping": {
+    "prompt": "instruction",
+    "completion": "response"
+  },
+  "augmentation": "none (no synthetic rows requested; every training row is real UI-PRMD data)",
+  "held_out_test_subjects": [
+    "s09",
+    "s10"
+  ],
+  "test_rows_uploaded": 0,
+  "dataset_id": "de223879-685b-48c9-927f-fd2d74014b88",
+  "ingested_rows": 4737,
+  "models_listed": [
+    {
+      "id": "google/gemma-3-4b-pt",
+      "size": "4B",
+      "methods": [
+        "sft"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "google/gemma-4-31B-it",
+      "size": "31B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "google/gemma-4-31B-it-VLM",
+      "size": "31B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "openai/gpt-oss-120b",
+      "size": "120B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "openai/gpt-oss-20b",
+      "size": "20B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "meta-llama/Llama-3.3-70B-Instruct-Reference",
+      "size": "70B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+      "size": "109B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 10485760.0
+    },
+    {
+      "id": "mistralai/Mixtral-8x7B-Instruct-v0.1",
+      "size": "46.7B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 32768.0
+    },
+    {
+      "id": "nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16",
+      "size": "30B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 131072.0
+    },
+    {
+      "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16",
+      "size": "120B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3-4B-Base",
+      "size": "4B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 32768.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-122B-A10B",
+      "size": "122B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-2B",
+      "size": "2B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-4B",
+      "size": "4B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.5-9B",
+      "size": "9B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.6-27B",
+      "size": "27B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora",
+        "full"
+      ],
+      "context_length": 262144.0
+    },
+    {
+      "id": "Qwen/Qwen3.6-35B-A3B",
+      "size": "35B",
+      "methods": [
+        "sft",
+        "dpo"
+      ],
+      "training_types": [
+        "lora"
+      ],
+      "context_length": 262144.0
+    }
+  ],
+  "requested_model": null,
+  "run": {
+    "id": "3548d37b-a6fb-49ae-908d-1fdc0df4afaa",
+    "dataset_id": "de223879-685b-48c9-927f-fd2d74014b88",
+    "model": "Qwen/Qwen3.5-4B",
+    "status": "cancelled",
+    "created_at": "2026-12-15T03:20:20.755000Z",
+    "completed_at": "2026-12-15T03:21:48.267000Z",
+    "iterations_completed": 0.0,
+    "max_iterations": 3.0,
+    "target_win_rate": 0.7,
+    "best_win_rate": null,
+    "training_method": "instruction",
+    "download_available": false,
+    "error": null,
+    "score_metric": "win_rate"
+  },
+  "updated_at": "2026-12-15T03:41:55+00:00",
+  "note": "Created without a model id (none of the preferred small models was listed), so AutoScientist chose Qwen/Qwen3.5-4B; cancelled within ~1.5 min to use the smallest listed model (Qwen/Qwen3.5-2B). Final state from autoscientist.get at 2026-12-15T03:38Z."
+}

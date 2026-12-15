@@ -1,0 +1,154 @@
+/* Progress page (app-records). */
+
+.rec-progress__charts {
+  display: grid;
+  gap: var(--mg-space-7);
+}
+
+@media (min-width: 1100px) {
+  .rec-progress__charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mg-space-7) var(--mg-space-8);
+  }
+}
+
+.rec-progress__chart {
+  display: grid;
+  gap: var(--mg-space-3);
+  align-content: start;
+  min-width: 0;
+}
+
+.rec-progress__nodata {
+  margin: 0;
+  padding: var(--mg-space-4);
+  border: 1px dashed var(--mg-line-strong);
+  border-radius: var(--mg-radius-2);
+  color: var(--mg-text-muted);
+}
+
+.rec-progress__nodata strong {
+  color: var(--mg-text);
+}
+
+.rec-progress__switch {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.rec-progress__focus {
+  display: grid;
+  gap: var(--mg-space-7);
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .rec-progress__focus {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--mg-space-8);
+    align-items: start;
+  }
+}
+
+.rec-progress__sub {
+  display: grid;
+  gap: var(--mg-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.rec-progress__select,
+.rec-progress__filter {
+  max-width: 22rem;
+}
+
+.rec-progress__filter {
+  min-width: 12rem;
+}
+
+.rec-progress__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+.rec-progress__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mg-space-4) var(--mg-space-5);
+  margin: 0;
+  max-width: 48rem;
+}
+
+@media (min-width: 720px) {
+  .rec-progress__stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.rec-progress__stats div {
+  display: grid;
+  gap: var(--mg-space-1);
+  align-content: start;
+}
+
+.rec-progress__stats dd {
+  margin: 0;
+}
+
+.rec-progress__overdue {
+  color: var(--mg-risk-elevated-ink);
+  font-weight: 650;
+}
+
+/* History list */
+.rec-progress__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-progress__history li {
+  display: grid;
+  gap: var(--mg-space-2) var(--mg-space-5);
+  padding: var(--mg-space-4) 0;
+  border-bottom: 1px solid var(--mg-line);
+  align-items: center;
+}
+
+.rec-progress__history li:first-child {
+  border-top: 1px solid var(--mg-line);
+}
+
+@media (min-width: 760px) {
+  .rec-progress__history li {
+    grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1.6fr) minmax(160px, 1fr);
+  }
+}
+
+.rec-progress__history-main,
+.rec-progress__history-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-1) var(--mg-space-3);
+  min-width: 0;
+}
+
+.rec-progress__history-main {
+  display: grid;
+  gap: 2px;
+}
+
+.rec-progress__history-title {
+  font-weight: 650;
+  color: var(--mg-text);
+  text-decoration: underline;
+  text-decoration-color: var(--mg-line-strong);
+  text-underline-offset: 3px;
+}
+
+.rec-progress__history-title:hover {
+  text-decoration-color: currentColor;
+}

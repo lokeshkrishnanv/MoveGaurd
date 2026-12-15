@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- Dev-only page (not part of the production build): renders the social card and the Apple touch icon.
+     Capture with: node scripts/shoot.mjs --url http://localhost:4188/og.html --width 1200 --height 630 --out apps/landing/public/og-image.png
+                   node scripts/shoot.mjs --url "http://localhost:4188/og.html?icon" --width 180 --height 180 --out apps/landing/public/apple-touch-icon.png -->
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MoveGuard social card (dev)</title>
+    <style>
+      html, body { margin: 0; overflow: hidden; }
+      .og-card { box-sizing: border-box; width: 1200px; height: 630px; display: grid; grid-template-columns: 640px 1fr; gap: 40px; padding: 56px 56px 56px 64px; background: var(--mg-bg); color: var(--mg-text); }
+      .og-card__copy { display: flex; flex-direction: column; justify-content: center; gap: 20px; color: var(--mg-text); }
+      .og-card__eyebrow { margin: 28px 0 0; font-family: var(--mg-font-mono); font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mg-ink-pink); }
+      .og-card__title { margin: 0; font-family: var(--mg-font-display); font-weight: 420; font-size: 76px; line-height: 0.98; letter-spacing: -0.025em; }
+      .og-card__text { margin: 0; font-size: 24px; line-height: 1.45; color: var(--mg-text-muted); max-width: 30ch; }
+      .og-card__figure { position: relative; border: 1px solid var(--mg-line); border-radius: 12px; background: var(--mg-surface-sunken); overflow: hidden; }
+      .og-card__tag { position: absolute; left: 14px; top: 14px; font-family: var(--mg-font-mono); font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mg-text-muted); }
+      .og-icon { width: 180px; height: 180px; display: grid; place-items: center; background: var(--mg-bg); color: var(--mg-text); }
+    </style>
+  </head>
+  <body>
+    <div id="og-root"></div>
+    <script type="module">
+      import '@moveguard/ui/styles/fonts.css';
+      import '@moveguard/ui/styles/tokens.css';
+      import '@moveguard/ui/styles/base.css';
+      import { createElement } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { OgCard, TouchIcon } from '/src/pages/dev/OgCard.tsx';
+      const icon = new URLSearchParams(location.search).has('icon');
+      createRoot(document.getElementById('og-root')).render(createElement(icon ? TouchIcon : OgCard));
+    </script>
+  </body>
+</html>

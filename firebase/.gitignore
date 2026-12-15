@@ -1,0 +1,5 @@
+# Local Firebase CLI state (copy .firebaserc.example to .firebaserc for your own projects)
+.firebaserc
+.firebase/
+# Emulator logs
+*-debug.log

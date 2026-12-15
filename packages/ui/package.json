@@ -1,0 +1,30 @@
+{
+  "name": "@moveguard/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MoveGuard design system: tokens, fonts, theme, accessible React components, charts and pose rendering.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/*": "./src/styles/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "peerDependencies": {
+    "animejs": "^5.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@moveguard/core": "*",
+    "@fontsource-variable/newsreader": "^5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
+  }
+}

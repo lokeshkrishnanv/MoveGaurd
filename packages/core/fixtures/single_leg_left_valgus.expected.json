@@ -1,0 +1,160 @@
+{
+  "meta": {
+    "name": "single_leg_left_valgus",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "spec": {
+      "type": "single_leg_squat",
+      "reps": 4,
+      "seed": 1006,
+      "leadOutSec": 0.5,
+      "params": {
+        "kneeValgusL": 15
+      }
+    },
+    "analysisVersion": "analysis-v1",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": 15.669107,
+      "unit": "deg",
+      "perRep": [
+        15.624532,
+        15.713682
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": 3.994118,
+      "unit": "deg",
+      "perRep": [
+        5.103626,
+        2.884609
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 82.4049,
+      "unit": "deg",
+      "perRep": [
+        83.693001,
+        81.1168
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 81.075657,
+      "unit": "deg",
+      "perRep": [
+        81.061963,
+        81.08935
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.067595,
+      "unit": "ratio",
+      "perRep": [
+        0.067434,
+        0.067757
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.017063,
+      "unit": "ratio",
+      "perRep": [
+        0.021777,
+        0.012348
+      ],
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": 1.551642,
+      "unit": "deg",
+      "perRep": [
+        1.445549,
+        1.67226,
+        1.657736,
+        1.326423
+      ]
+    },
+    {
+      "id": "squat_depth",
+      "value": 0.278928,
+      "unit": "ll",
+      "perRep": [
+        0.289116,
+        0.270226,
+        0.278075,
+        0.27978
+      ]
+    },
+    {
+      "id": "pelvic_drop_peak",
+      "value": 5.188018,
+      "unit": "deg",
+      "perRep": [
+        5.110972,
+        5.265064
+      ],
+      "side": "left"
+    },
+    {
+      "id": "pelvic_drop_peak",
+      "value": 4.891379,
+      "unit": "deg",
+      "perRep": [
+        4.439996,
+        5.342761
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": 1.329244,
+      "unit": "deg",
+      "method": "3d"
+    }
+  ],
+  "tracking": {
+    "frameCount": 421,
+    "durationMs": 14001.264,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.974736,
+    "lowerLimbVisibility": 0.972954,
+    "longestGapMs": 0,
+    "jitter": 0.015552,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 4,
+    "requiredReps": 10,
+    "confidence": 0.88816,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [
+      "knee_valgus"
+    ],
+    "tags": [
+      {
+        "id": "knee_valgus",
+        "side": "left",
+        "severity": 0.766911
+      }
+    ],
+    "score": 27,
+    "category": "low"
+  }
+}

@@ -1,0 +1,90 @@
+/* Unfinished sessions page (app-capture). Hairline-separated editorial list, no cards. */
+.recover {
+  display: grid;
+  gap: var(--mg-space-5);
+  max-width: 880px;
+}
+.recover__eyebrow {
+  margin: 0 0 var(--mg-space-2);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mg-text-muted);
+}
+.recover__title {
+  margin: 0 0 var(--mg-space-3);
+  font-family: var(--mg-font-display);
+  font-size: var(--mg-type-display-m);
+  line-height: 1.04;
+  font-weight: 450;
+}
+.recover__lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--mg-text-muted);
+  font-size: var(--mg-type-body-l);
+}
+.recover__status { color: var(--mg-text-muted); }
+.recover__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--mg-line);
+}
+.recover__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--mg-space-4) var(--mg-space-6);
+  align-items: start;
+  padding: var(--mg-space-5) 0;
+  border-bottom: 1px solid var(--mg-line);
+}
+.recover__h2 {
+  margin: 0 0 var(--mg-space-1);
+  font-size: var(--mg-type-title);
+  line-height: 1.3;
+}
+.recover__statusline {
+  margin: 0 0 var(--mg-space-3);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-body-s);
+}
+.recover__meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2) var(--mg-space-6);
+}
+.recover__meta dt {
+  font-size: var(--mg-type-label);
+  color: var(--mg-text-muted);
+}
+.recover__meta dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.recover__age { color: var(--mg-text-muted); }
+.recover__explain {
+  margin: var(--mg-space-3) 0 0;
+  max-width: 60ch;
+}
+.recover__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mg-space-2);
+}
+.recover__empty {
+  display: grid;
+  gap: var(--mg-space-3);
+  justify-items: start;
+  padding: var(--mg-space-5) 0;
+  border-top: 1px solid var(--mg-line);
+}
+.recover__empty p { margin: 0; }
+
+@media (max-width: 719px) {
+  .recover__item { grid-template-columns: minmax(0, 1fr); }
+  .recover__actions { justify-content: flex-start; }
+}

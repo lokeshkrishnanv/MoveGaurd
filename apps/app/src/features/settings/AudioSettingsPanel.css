@@ -1,0 +1,47 @@
+/* Settings → Audio (owned by the app-coach agent). */
+.audio-settings {
+  display: grid;
+  gap: var(--mg-space-5);
+  max-width: 38rem;
+}
+
+.audio-settings__volume,
+.audio-settings__voice,
+.audio-settings__commands {
+  display: grid;
+  gap: var(--mg-space-2);
+}
+
+.audio-settings__commands {
+  padding-top: var(--mg-space-5);
+  border-top: 1px solid var(--mg-line);
+}
+
+.audio-settings__volume-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-3) var(--mg-space-4);
+}
+
+.audio-settings__volume-row input[type='range'] {
+  flex: 1 1 180px;
+  min-width: 0;
+  accent-color: var(--mg-action-bg);
+  height: 44px;
+}
+
+.audio-settings__volume-row input[type='range']:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.audio-settings__volume-row output {
+  min-width: 3.5ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-settings__attribution {
+  margin: 0;
+  font-weight: 650;
+}

@@ -1,0 +1,80 @@
+/* 28-day routine strip (app-records). Status = shape/fill + table, never colour alone. */
+.rec-adh {
+  display: grid;
+  gap: var(--mg-space-2);
+  min-width: 0;
+}
+
+.rec-adh__strip {
+  display: grid;
+  grid-template-columns: repeat(28, minmax(0, 1fr));
+  gap: 3px;
+  max-width: 40rem;
+}
+
+.rec-adh--compact .rec-adh__strip {
+  gap: 2px;
+}
+
+.rec-adh__cell {
+  display: inline-block;
+  aspect-ratio: 1;
+  min-width: 6px;
+  border: 1.5px solid var(--mg-teal);
+  border-radius: var(--mg-radius-1);
+  background: transparent;
+}
+
+.rec-adh__strip .rec-adh__cell {
+  width: 100%;
+}
+
+.rec-adh__cell--completed {
+  background: var(--mg-teal);
+}
+
+.rec-adh__cell--partial {
+  background: linear-gradient(to top, var(--mg-teal) 50%, transparent 50%);
+}
+
+.rec-adh__cell--none {
+  border-color: var(--mg-line-strong);
+}
+
+.rec-adh__axis {
+  display: flex;
+  justify-content: space-between;
+  max-width: 40rem;
+}
+
+.rec-adh__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2) var(--mg-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-adh__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+}
+
+.rec-adh__legend .rec-adh__cell {
+  width: 14px;
+}
+
+.rec-adh__table-wrap {
+  max-height: 22rem;
+  overflow: auto;
+}
+
+@media print {
+  .rec-adh__cell--completed,
+  .rec-adh__cell--partial {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

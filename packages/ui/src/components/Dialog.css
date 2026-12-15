@@ -1,0 +1,170 @@
+/* Dialogs: the one floating layer that may cast a shadow (--mg-shadow-float). Panel radius 12 px max. */
+.mg-dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--mg-z-dialog);
+}
+
+.mg-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--mg-text) 42%, transparent);
+  animation: mg-dialog-fade var(--mg-dur-base) var(--mg-ease-standard);
+}
+
+[data-theme='dark'] .mg-dialog-backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+
+.mg-dialog-position {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--mg-space-4);
+  overflow-y: auto;
+}
+
+.mg-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100dvh - 2 * var(--mg-space-4));
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-4);
+  background: var(--mg-surface-raised);
+  color: var(--mg-text);
+  box-shadow: var(--mg-shadow-float);
+  animation: mg-dialog-rise var(--mg-dur-base) var(--mg-ease-emphasized);
+}
+
+.mg-dialog:focus {
+  outline: none;
+}
+
+.mg-dialog:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.mg-dialog--sm {
+  max-width: 440px;
+}
+
+.mg-dialog--md {
+  max-width: 580px;
+}
+
+.mg-dialog--lg {
+  max-width: 800px;
+}
+
+.mg-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mg-space-4);
+  padding: var(--mg-space-5) var(--mg-space-5) 0;
+}
+
+.mg-dialog__title {
+  margin: 0;
+  padding-top: 2px;
+  font-family: var(--mg-font-display);
+  font-size: clamp(1.375rem, 1.2rem + 0.6vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.mg-dialog__close {
+  flex: none;
+  margin: -4px -8px 0 0;
+}
+
+.mg-dialog__description {
+  margin: 0;
+  padding: var(--mg-space-3) var(--mg-space-5) 0;
+  color: var(--mg-text-muted);
+  font-size: var(--mg-type-body);
+  line-height: 1.55;
+  max-width: 66ch;
+}
+
+.mg-dialog__body {
+  min-height: 0;
+  padding: var(--mg-space-4) var(--mg-space-5) 0;
+  overflow-y: auto;
+}
+
+.mg-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mg-space-3);
+  margin-top: var(--mg-space-5);
+  padding: var(--mg-space-4) var(--mg-space-5) var(--mg-space-5);
+  border-top: 1px solid var(--mg-line);
+}
+
+/* Last child keeps bottom padding when there is no footer. */
+.mg-dialog > :last-child:not(.mg-dialog__footer) {
+  padding-bottom: var(--mg-space-5);
+}
+
+@media (max-width: 520px) {
+  .mg-dialog-position {
+    align-items: flex-end;
+    padding: var(--mg-space-2);
+  }
+  .mg-dialog {
+    max-height: calc(100dvh - 2 * var(--mg-space-2));
+  }
+  .mg-dialog__footer {
+    flex-direction: column-reverse;
+  }
+  .mg-dialog__footer > * {
+    width: 100%;
+  }
+}
+
+@keyframes mg-dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mg-dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-dialog,
+  .mg-dialog-backdrop {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .mg-dialog {
+    border-color: CanvasText;
+  }
+}
+
+@media print {
+  .mg-dialog-layer {
+    position: static;
+  }
+  .mg-dialog-backdrop {
+    display: none;
+  }
+  .mg-dialog {
+    box-shadow: none;
+    max-height: none;
+  }
+}

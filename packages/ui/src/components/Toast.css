@@ -1,0 +1,122 @@
+/* Toasts float (shadow allowed). Tone = icon shape + spoken label + tinted hairline; no coloured side stripe. */
+.mg-toast-viewport {
+  position: fixed;
+  right: var(--mg-space-4);
+  bottom: var(--mg-space-4);
+  z-index: var(--mg-z-toast);
+  width: min(400px, calc(100vw - 2 * var(--mg-space-4)));
+  pointer-events: none;
+}
+
+.mg-toast-list {
+  display: grid;
+  gap: var(--mg-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mg-toast {
+  --mg-toast-ink: var(--mg-info);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--mg-space-3);
+  align-items: start;
+  padding: var(--mg-space-3) var(--mg-space-2) var(--mg-space-3) var(--mg-space-4);
+  border: 1px solid color-mix(in srgb, var(--mg-toast-ink) 35%, var(--mg-line));
+  border-radius: var(--mg-radius-3);
+  background: var(--mg-surface-raised);
+  color: var(--mg-text);
+  box-shadow: var(--mg-shadow-float);
+  pointer-events: auto;
+  animation: mg-toast-in var(--mg-dur-base) var(--mg-ease-emphasized);
+}
+
+.mg-toast--success {
+  --mg-toast-ink: var(--mg-positive);
+}
+
+.mg-toast--caution {
+  --mg-toast-ink: var(--mg-caution);
+}
+
+.mg-toast--attention {
+  --mg-toast-ink: var(--mg-attention);
+}
+
+.mg-toast__icon {
+  display: inline-flex;
+  margin-top: 1px;
+  color: var(--mg-toast-ink);
+}
+
+.mg-toast__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.mg-toast__title {
+  margin: 0;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.mg-toast__body {
+  margin: 0;
+  color: var(--mg-text-muted);
+  font-size: var(--mg-type-body-s);
+  line-height: 1.45;
+}
+
+.mg-toast__action {
+  justify-self: start;
+  margin-top: var(--mg-space-1);
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--mg-link);
+  font-size: var(--mg-type-body-s);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.mg-toast__action:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.mg-toast__close {
+  margin-top: -4px;
+}
+
+@keyframes mg-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 520px) {
+  .mg-toast-viewport {
+    right: var(--mg-space-2);
+    left: var(--mg-space-2);
+    bottom: var(--mg-space-2);
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-toast {
+    animation: none;
+  }
+}
+
+@media print {
+  .mg-toast-viewport {
+    display: none;
+  }
+}

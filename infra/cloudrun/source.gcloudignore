@@ -1,0 +1,38 @@
+# Files that infra/cloudrun/deploy.* do NOT upload to Cloud Build
+# (gcloud builds submit --ignore-file infra/cloudrun/source.gcloudignore). Same syntax as .gitignore.
+# Keeps secrets and local state out of the build bucket; .dockerignore applies on top of this.
+
+.gcloudignore
+.git
+.gitignore
+
+# Secrets and local configuration
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.json.key
+serviceAccount*.json
+**/serviceAccount*.json
+firebase/.firebaserc
+infra/cloudrun/api.env.yaml
+
+# Dependencies, build output and caches (re-created during the build)
+node_modules/
+**/node_modules/
+**/dist/
+.agent-builds/
+coverage/
+*.log
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+
+# Generated runtime assets (copied or downloaded inside the image build)
+apps/app/public/mediapipe/
+apps/app/public/models/*.task
+
+# Not needed to build any image
+docs/

@@ -1,0 +1,359 @@
+{
+  "version": "cues-1",
+  "cues": [
+    {
+      "id": "camera_unavailable",
+      "text": "Assessment paused. The camera is unavailable.",
+      "category": "system",
+      "priority": 100
+    },
+    {
+      "id": "tracking_lost",
+      "text": "Tracking lost. Step back into view.",
+      "category": "system",
+      "priority": 100
+    },
+    {
+      "id": "assessment_paused",
+      "text": "Assessment paused.",
+      "category": "system",
+      "priority": 95
+    },
+    {
+      "id": "assessment_resumed",
+      "text": "Resuming the assessment.",
+      "category": "system",
+      "priority": 95
+    },
+    {
+      "id": "stop_if_pain",
+      "text": "If you feel pain, stop and rest.",
+      "category": "system",
+      "priority": 90
+    },
+    {
+      "id": "knees_aligned",
+      "text": "Keep your knees aligned.",
+      "category": "form",
+      "priority": 60
+    },
+    {
+      "id": "controlled_movement",
+      "text": "Maintain a controlled movement.",
+      "category": "form",
+      "priority": 60
+    },
+    {
+      "id": "softer_landing",
+      "text": "Try a softer landing.",
+      "category": "form",
+      "priority": 60
+    },
+    {
+      "id": "hips_level",
+      "text": "Keep your hips level.",
+      "category": "form",
+      "priority": 60
+    },
+    {
+      "id": "trunk_steady",
+      "text": "Keep your chest up and your trunk steady.",
+      "category": "form",
+      "priority": 60
+    },
+    {
+      "id": "quicker_steps",
+      "text": "Try slightly quicker, lighter steps.",
+      "category": "form",
+      "priority": 60
+    },
+    {
+      "id": "next_exercise",
+      "text": "Next exercise.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "switch_sides",
+      "text": "Switch sides.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "set_complete",
+      "text": "Set complete.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_10s",
+      "text": "Rest for 10 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_15s",
+      "text": "Rest for 15 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_20s",
+      "text": "Rest for 20 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_30s",
+      "text": "Rest for 30 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_45s",
+      "text": "Rest for 45 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_60s",
+      "text": "Rest for 60 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "rest_90s",
+      "text": "Rest for 90 seconds.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "routine_complete",
+      "text": "Routine complete. Nice work.",
+      "category": "routine",
+      "priority": 55
+    },
+    {
+      "id": "step_into_frame",
+      "text": "We can't see anyone yet. Step into the frame.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "step_back",
+      "text": "Step back a little.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "come_closer",
+      "text": "Come a little closer.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "move_left",
+      "text": "Move a little to your left.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "move_right",
+      "text": "Move a little to your right.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "show_feet",
+      "text": "Move the camera back or tilt it down so your feet are visible.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "face_camera",
+      "text": "Face the camera directly.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "turn_side_on",
+      "text": "Turn side-on to the camera.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "camera_hip_height",
+      "text": "Place the camera at about hip height.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "level_camera",
+      "text": "Level the camera.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "more_light",
+      "text": "It's too dark. Turn on a light or face a window.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "light_behind",
+      "text": "Strong light behind you. Turn so the light is in front of you.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "clear_legs",
+      "text": "Something is blocking your legs. Clear the space or adjust loose clothing.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "steady_camera",
+      "text": "The camera seems to be moving. Rest it on a stable surface.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "hold_still",
+      "text": "Hold still for a moment.",
+      "category": "setup",
+      "priority": 50
+    },
+    {
+      "id": "countdown",
+      "text": "Recording starts in three, two, one.",
+      "category": "setup",
+      "priority": 52
+    },
+    {
+      "id": "more_consistent",
+      "text": "Good, that movement was more consistent.",
+      "category": "encouragement",
+      "priority": 40
+    },
+    {
+      "id": "nice_landing",
+      "text": "Nice, controlled landing.",
+      "category": "encouragement",
+      "priority": 40
+    },
+    {
+      "id": "good_rep",
+      "text": "Good rep.",
+      "category": "encouragement",
+      "priority": 40
+    },
+    {
+      "id": "rep_counted",
+      "text": "Rep counted.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_1",
+      "text": "That's one.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_2",
+      "text": "That's two.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_3",
+      "text": "That's three.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_4",
+      "text": "That's four.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_5",
+      "text": "That's five.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_6",
+      "text": "That's six.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_7",
+      "text": "That's seven.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_8",
+      "text": "That's eight.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_9",
+      "text": "That's nine.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_10",
+      "text": "That's ten.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_11",
+      "text": "That's eleven.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_12",
+      "text": "That's twelve.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_13",
+      "text": "That's thirteen.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_14",
+      "text": "That's fourteen.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "rep_15",
+      "text": "That's fifteen.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "last_rep",
+      "text": "Last one.",
+      "category": "encouragement",
+      "priority": 45
+    },
+    {
+      "id": "assessment_complete",
+      "text": "Assessment complete. Well done.",
+      "category": "encouragement",
+      "priority": 45
+    }
+  ]
+}

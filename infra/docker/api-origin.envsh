@@ -1,0 +1,32 @@
+#!/bin/sh
+# Installed as /docker-entrypoint.d/05-moveguard-api-origin.envsh in the app image. The nginx image
+# entrypoint SOURCES *.envsh files (they must be executable) before 20-envsubst-on-templates.sh
+# renders /etc/nginx/templates, so the variable exported here reaches the CSP template.
+#
+# API_ORIGIN is the API origin allowed by the app's connect-src:
+#   * a value set on the container (for example a Cloud Run environment variable) wins, and an
+#     explicitly empty value means "no API";
+#   * otherwise the origin of the VITE_API_BASE_URL the bundle was built with, written at build
+#     time to /etc/moveguard/api-origin (empty when the app was built without an API).
+# A malformed value stops the container, so a typo can never produce a broken or widened policy.
+# The rules match normalizeApiOrigin() in infra/headers.mjs.
+
+if [ -z "${API_ORIGIN+set}" ]; then
+  API_ORIGIN="$(cat /etc/moveguard/api-origin 2>/dev/null || true)"
+fi
+API_ORIGIN="${API_ORIGIN%/}"
+
+if [ -n "$API_ORIGIN" ]; then
+  case "$API_ORIGIN" in
+    *[!A-Za-z0-9.:/-]*)
+      echo "moveguard: API_ORIGIN may only contain letters, digits and . : / - (got an invalid value)" >&2
+      exit 1
+      ;;
+  esac
+  if ! printf '%s' "$API_ORIGIN" | grep -Eiq '^https?://[a-z0-9.-]+(:[0-9]{1,5})?$'; then
+    echo "moveguard: API_ORIGIN must be scheme://host[:port] without a path, e.g. https://api.example.com (got '$API_ORIGIN')" >&2
+    exit 1
+  fi
+fi
+
+export API_ORIGIN

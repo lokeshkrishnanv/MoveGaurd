@@ -1,0 +1,281 @@
+{
+  "meta": {
+    "name": "jump_soft",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "spec": {
+      "type": "jump_landing",
+      "reps": 3,
+      "seed": 1004,
+      "leadOutSec": 0.5,
+      "params": {
+        "landingFlexion": 70
+      }
+    },
+    "analysisVersion": "analysis-v1",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": 3.072548,
+      "unit": "deg",
+      "perRep": [
+        5.819842,
+        3.072548,
+        1.671945
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": 4.42605,
+      "unit": "deg",
+      "perRep": [
+        4.42605,
+        4.982235,
+        4.104598
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 97.655782,
+      "unit": "deg",
+      "perRep": [
+        99.596161,
+        96.617325,
+        97.655782
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 98.173877,
+      "unit": "deg",
+      "perRep": [
+        99.099398,
+        98.173877,
+        97.773548
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_initial_contact",
+      "value": 39.920814,
+      "unit": "deg",
+      "perRep": [
+        40.033884,
+        39.920814,
+        39.472066
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_initial_contact",
+      "value": 39.596769,
+      "unit": "deg",
+      "perRep": [
+        39.596769,
+        37.679879,
+        40.133489
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_excursion",
+      "value": 58.183716,
+      "unit": "deg",
+      "perRep": [
+        59.562277,
+        56.696512,
+        58.183716
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_excursion",
+      "value": 59.502629,
+      "unit": "deg",
+      "perRep": [
+        59.502629,
+        60.493999,
+        57.640059
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "time_to_peak_flexion",
+      "value": 0.333333,
+      "unit": "s",
+      "perRep": [
+        0.333333,
+        0.366667,
+        0.333333
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "time_to_peak_flexion",
+      "value": 0.333333,
+      "unit": "s",
+      "perRep": [
+        0.333333,
+        0.333333,
+        0.366667
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_ankle_separation_ratio",
+      "value": 0.954783,
+      "unit": "ratio",
+      "perRep": [
+        0.954783,
+        1.070014,
+        0.914587
+      ]
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.012983,
+      "unit": "ratio",
+      "perRep": [
+        0.023857,
+        0.012983,
+        0.007034
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.018588,
+      "unit": "ratio",
+      "perRep": [
+        0.018588,
+        0.021248,
+        0.016736
+      ],
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": 1.566289,
+      "unit": "deg",
+      "perRep": [
+        1.365579,
+        1.813633,
+        1.566289
+      ]
+    },
+    {
+      "id": "lateral_weight_shift",
+      "value": 0.017548,
+      "unit": "hw",
+      "perRep": [
+        0.022216,
+        0.001304,
+        0.017548
+      ],
+      "side": "right"
+    },
+    {
+      "id": "landing_deceleration",
+      "value": 16.37151,
+      "unit": "tl_per_s2",
+      "perRep": [
+        16.37151,
+        19.057755,
+        14.869686
+      ]
+    },
+    {
+      "id": "time_to_stabilize",
+      "value": 0.8,
+      "unit": "s",
+      "perRep": [
+        0.766667,
+        0.8,
+        0.8
+      ]
+    },
+    {
+      "id": "landing_contact_asymmetry",
+      "value": 0,
+      "unit": "s",
+      "perRep": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "knee_in_angle_asymmetry",
+      "value": 1.353502,
+      "unit": "deg",
+      "perRep": [
+        1.393792,
+        1.909687,
+        2.432653
+      ]
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": 0.518095,
+      "unit": "deg",
+      "perRep": [
+        0.496763,
+        1.556552,
+        0.117766
+      ],
+      "method": "3d"
+    },
+    {
+      "id": "movement_consistency",
+      "value": 94.164596,
+      "unit": "percent"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    }
+  ],
+  "tracking": {
+    "frameCount": 367,
+    "durationMs": 12201.9,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.960963,
+    "lowerLimbVisibility": 0.972826,
+    "longestGapMs": 0,
+    "jitter": 0.015807,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 3,
+    "requiredReps": 3,
+    "confidence": 0.947308,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [],
+    "tags": [],
+    "score": 0,
+    "category": "low"
+  }
+}

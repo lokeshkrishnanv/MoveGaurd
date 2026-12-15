@@ -1,0 +1,115 @@
+/* MoveGuard base layer: reset, document typography, focus, selection, utilities. Import after tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 88px;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--mg-bg);
+  color: var(--mg-text);
+  font-family: var(--mg-font-sans);
+  font-size: var(--mg-type-body);
+  line-height: var(--mg-leading-body);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html.mg-theme-transition body,
+html.mg-theme-transition body * {
+  transition:
+    background-color var(--mg-dur-theme) var(--mg-ease-standard),
+    border-color var(--mg-dur-theme) var(--mg-ease-standard),
+    color var(--mg-dur-theme) var(--mg-ease-standard),
+    fill var(--mg-dur-theme) var(--mg-ease-standard),
+    stroke var(--mg-dur-theme) var(--mg-ease-standard) !important;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  margin: 0;
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+img, svg, video, canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--mg-link);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+  border-radius: var(--mg-radius-1);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mg-pink) 28%, transparent);
+}
+
+.mg-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.mg-display-xl { font-family: var(--mg-font-display); font-size: var(--mg-type-display-xl); line-height: var(--mg-leading-tight); letter-spacing: -0.025em; font-weight: 420; }
+.mg-display-l { font-family: var(--mg-font-display); font-size: var(--mg-type-display-l); line-height: 0.98; letter-spacing: -0.02em; font-weight: 420; }
+.mg-display-m { font-family: var(--mg-font-display); font-size: var(--mg-type-display-m); line-height: 1.04; letter-spacing: -0.015em; font-weight: 450; }
+.mg-headline { font-family: var(--mg-font-display); font-size: var(--mg-type-headline); line-height: var(--mg-leading-snug); letter-spacing: -0.01em; font-weight: 500; }
+.mg-title { font-size: var(--mg-type-title); line-height: 1.3; font-weight: 650; }
+.mg-body-l { font-size: var(--mg-type-body-l); line-height: var(--mg-leading-body); }
+.mg-body-s { font-size: var(--mg-type-body-s); line-height: 1.5; }
+.mg-label { font-size: var(--mg-type-label); line-height: 1.3; font-weight: 650; letter-spacing: 0.01em; }
+.mg-eyebrow { font-family: var(--mg-font-mono); font-size: var(--mg-type-eyebrow); line-height: 1.2; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; }
+.mg-data { font-family: var(--mg-font-mono); font-size: var(--mg-type-data); font-variant-numeric: tabular-nums; }
+.mg-data-xl { font-family: var(--mg-font-mono); font-size: var(--mg-type-data-xl); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mg-muted { color: var(--mg-text-muted); }
+
+@media print {
+  :root, [data-theme] {
+    --mg-bg: #fff;
+    --mg-surface: #fff;
+    --mg-text: #000;
+    --mg-text-muted: #333;
+    --mg-line: #999;
+  }
+  body { background: #fff; color: #000; }
+  a { color: #000; }
+  .mg-no-print { display: none !important; }
+}

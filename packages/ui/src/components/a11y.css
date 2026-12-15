@@ -1,0 +1,40 @@
+/* Accessibility utilities (also defined in base.css; repeated so components work wherever they are imported). */
+.mg-visually-hidden,
+.mg-visually-hidden-focusable:not(:focus-within) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.mg-kbd {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-family: var(--mg-font-mono);
+  font-size: 0.8125em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--mg-text);
+}
+
+.mg-kbd__key {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.22em 0.42em 0.18em;
+  border: 1px solid var(--mg-line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--mg-radius-2);
+  background: var(--mg-surface-raised);
+  font: inherit;
+  text-align: center;
+}
+
+.mg-kbd__sep {
+  color: var(--mg-text-muted);
+}

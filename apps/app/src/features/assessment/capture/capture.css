@@ -1,0 +1,427 @@
+/* Capture screen (app-capture). The live screen always uses the dark lab surface (data-theme="dark" on .cap),
+   so the camera picture and skeleton read the same in both themes; full-page states follow the page theme. */
+
+/* ───────────── full-page states (explain, errors, interrupted) ───────────── */
+.cap-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: start center;
+  padding: clamp(24px, 6vh, 72px) var(--mg-margin, 16px) 48px;
+  background: var(--mg-bg);
+  color: var(--mg-text);
+}
+.cap-page__inner {
+  width: 100%;
+  max-width: 640px;
+}
+.cap-page__eyebrow {
+  margin: 0 0 var(--mg-space-2);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mg-text-muted);
+}
+.cap-page__title {
+  margin: 0 0 var(--mg-space-4);
+  font-family: var(--mg-font-display);
+  font-size: var(--mg-type-headline);
+  line-height: 1.15;
+  font-weight: 500;
+  outline: none;
+}
+.cap-page__body {
+  display: grid;
+  gap: var(--mg-space-4);
+  font-size: var(--mg-type-body);
+  line-height: 1.6;
+}
+.cap-page__body > p { margin: 0; }
+.cap-page__lead {
+  margin: 0;
+  font-size: var(--mg-type-body-l);
+}
+.cap-page__h2 {
+  margin: var(--mg-space-2) 0 0;
+  font-size: var(--mg-type-title);
+  line-height: 1.3;
+}
+.cap-page__steps {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: var(--mg-space-2);
+}
+.cap-page__note {
+  color: var(--mg-text-muted);
+  font-size: var(--mg-type-body-s);
+}
+.cap-page__option {
+  padding-top: var(--mg-space-4);
+  border-top: 1px solid var(--mg-line);
+}
+.cap-page__mono {
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-body-s);
+  overflow-wrap: anywhere;
+}
+.cap-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+  margin-top: var(--mg-space-6);
+}
+
+/* ───────────── live screen ───────────── */
+.cap {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--mg-lab);
+  color: var(--mg-lab-text);
+}
+.cap__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-3);
+  padding: var(--mg-space-2) var(--mg-space-4);
+  border-bottom: 1px solid var(--mg-lab-line);
+  min-height: 52px;
+}
+.cap__title {
+  flex: 1;
+  margin: 0;
+  font-weight: 650;
+  font-size: var(--mg-type-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap__title-sub {
+  font-weight: 400;
+  color: var(--mg-lab-muted);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-body-s);
+}
+.cap__bar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+}
+.cap__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 400px);
+  min-height: 0;
+}
+.cap__stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+}
+.cap__video,
+.cap__overlay,
+.cap-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cap__video {
+  object-fit: contain;
+}
+.cap__video--mirrored {
+  transform: scaleX(-1);
+}
+.cap__veil {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--mg-lab) 55%, transparent);
+}
+
+.cap-guide { pointer-events: none; }
+.cap-guide__zone {
+  fill: none;
+  stroke: var(--mg-lab-muted);
+  stroke-width: 3;
+  stroke-dasharray: 14 10;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.8;
+}
+.cap-guide__corner {
+  fill: none;
+  stroke: var(--mg-lab-text);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+.cap-guide__hint {
+  fill: none;
+  stroke: var(--mg-lab-muted);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.6;
+}
+.cap-guide--aligned .cap-guide__zone,
+.cap-guide--aligned .cap-guide__corner {
+  stroke: var(--mg-teal);
+  stroke-dasharray: none;
+  opacity: 1;
+}
+
+.cap__rec {
+  position: absolute;
+  top: var(--mg-space-3);
+  left: var(--mg-space-3);
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+  padding: 4px 10px;
+  border-radius: var(--mg-radius-pill);
+  background: color-mix(in srgb, var(--mg-lab) 80%, transparent);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-label);
+}
+.cap__rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mg-pink);
+}
+.cap__countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--mg-space-2);
+  pointer-events: none;
+}
+.cap__countdown-num {
+  font-family: var(--mg-font-mono);
+  font-size: clamp(5rem, 14vw, 10rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--mg-lab-text);
+  text-shadow: 0 2px 24px rgb(0 0 0 / 0.6);
+}
+.cap__countdown-label {
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--mg-lab) 80%, transparent);
+  padding: 2px 8px;
+  border-radius: var(--mg-radius-1);
+}
+
+.cap__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mg-space-4);
+  padding: var(--mg-space-5) var(--mg-space-5) var(--mg-space-6);
+  border-left: 1px solid var(--mg-lab-line);
+  overflow-y: auto;
+  min-height: 0;
+}
+.cap-panel__title {
+  margin: 0;
+  font-family: var(--mg-font-display);
+  font-size: var(--mg-type-headline);
+  line-height: 1.15;
+  font-weight: 500;
+  outline: none;
+}
+.cap-panel__live {
+  display: grid;
+  gap: var(--mg-space-3);
+}
+.cap-panel__lead {
+  margin: 0;
+  font-size: var(--mg-type-body);
+}
+.cap-panel__note {
+  margin: 0;
+  font-size: var(--mg-type-body-s);
+  color: var(--mg-lab-muted);
+  font-family: var(--mg-font-mono);
+}
+.cap-issue {
+  display: grid;
+  gap: var(--mg-space-2);
+}
+.cap-issue__text {
+  margin: 0;
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
+  line-height: 1.25;
+  font-weight: 650;
+}
+.cap-issue__fix {
+  margin: 0;
+  font-size: var(--mg-type-body-l);
+  color: var(--mg-lab-text);
+}
+.cap-reps {
+  display: grid;
+  gap: var(--mg-space-2);
+}
+.cap-reps__count {
+  margin: 0;
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-data-xl);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cap-reps__of {
+  font-size: 0.45em;
+  color: var(--mg-lab-muted);
+}
+.cap-reps__sub {
+  margin: 0;
+  font-family: var(--mg-font-mono);
+  color: var(--mg-lab-muted);
+}
+.cap-cue {
+  margin: 0;
+  padding: var(--mg-space-2) var(--mg-space-3);
+  border: 1px solid var(--mg-lab-line);
+  border-radius: var(--mg-radius-2);
+  font-size: var(--mg-type-body-l);
+}
+.cap-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2);
+}
+.cap-panel__actions:empty { display: none; }
+.cap-inline-icon {
+  display: inline-flex;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+
+.cap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2);
+}
+.cap-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--mg-lab-line);
+  border-radius: var(--mg-radius-pill);
+  font-size: var(--mg-type-label);
+}
+.cap-chip__label { color: var(--mg-lab-muted); }
+.cap-chip__value {
+  font-family: var(--mg-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.cap-chip--low { border-color: var(--mg-orange); }
+.cap-chip--medium { border-color: var(--mg-golden); }
+.cap-chip--high { border-color: var(--mg-teal); }
+
+.cap-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--mg-lab-line);
+}
+.cap-check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--mg-space-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mg-lab-line);
+  font-size: var(--mg-type-body-s);
+  line-height: 1.4;
+}
+.cap-check .cap-mark { margin-top: 3px; }
+.cap-check__label { font-weight: 650; }
+.cap-check__status {
+  grid-column: 2;
+  color: var(--mg-lab-muted);
+}
+.cap-mark {
+  stroke-width: 1.5;
+  stroke-linecap: square;
+  fill: none;
+}
+.cap-mark--pass { stroke: var(--mg-teal); }
+.cap-mark--warn { stroke: var(--mg-golden); }
+.cap-mark--fail { stroke: var(--mg-orange); }
+.cap-mark--pending { stroke: var(--mg-lab-muted); }
+.cap-check--fail .cap-check__status { color: var(--mg-lab-text); }
+
+.cap-panel__camera { max-width: 320px; }
+
+/* The side panel is narrow at every viewport: stack banner actions under the text. */
+.cap__panel .mg-banner { grid-template-columns: auto 1fr auto; }
+.cap__panel .mg-banner__action {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  justify-self: start;
+}
+
+/* Voice command control in the top bar: one row (opt-in hint to the left of the mic button). */
+.cap__bar .vc {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--mg-space-2);
+}
+.cap__bar .vc__row { flex-wrap: nowrap; gap: var(--mg-space-2); }
+.cap__bar .vc__status:empty { display: none; }
+.cap__bar .vc__status,
+.cap__bar .vc__hint {
+  max-width: 22ch;
+  font-size: var(--mg-type-label);
+  line-height: 1.3;
+  text-align: right;
+}
+.cap__bar .vc--compact .vc__button {
+  width: 44px;
+  height: 44px;
+}
+
+/* Tablet and phone: picture on top, guidance below (scrolls inside the panel). */
+@media (max-width: 899px) {
+  .cap__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 1fr) auto;
+  }
+  .cap__panel {
+    border-left: 0;
+    border-top: 1px solid var(--mg-lab-line);
+    max-height: 46dvh;
+    padding: var(--mg-space-4);
+    gap: var(--mg-space-3);
+  }
+  .cap__title-sub { display: none; }
+}
+@media (max-width: 560px) {
+  .cap__bar { gap: var(--mg-space-2); padding: var(--mg-space-2) var(--mg-space-3); }
+  .cap__bar .vc__hint { max-width: 13ch; }
+  .cap__exit { padding-inline: var(--mg-space-2); }
+  /* Icon-only sound toggle on phones; the label stays available to screen readers. */
+  .cap__btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 899px) and (min-height: 900px) {
+  .cap__panel { max-height: 40dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cap * { transition: none !important; animation: none !important; }
+}

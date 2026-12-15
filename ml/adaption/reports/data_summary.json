@@ -1,0 +1,195 @@
+{
+  "source": "UI-PRMD (University of Idaho), Zenodo record 23104965, segmented Vicon episodes",
+  "licence": "PDDL 1.0 (public domain dedication; commercial use allowed)",
+  "episodes_found": 1980,
+  "episodes_used": 1979,
+  "skipped": [
+    {
+      "key": "m10_s05_e09_incorrect",
+      "exercise": "m10",
+      "subject": "s05",
+      "episode": "e09",
+      "form": "incorrect",
+      "reason": "defective: 1 frame(s) (< 30)"
+    }
+  ],
+  "train_subjects": [
+    "s01",
+    "s02",
+    "s03",
+    "s04",
+    "s05",
+    "s06",
+    "s07",
+    "s08"
+  ],
+  "test_subjects": [
+    "s09",
+    "s10"
+  ],
+  "train_episodes": 1579,
+  "test_episodes": 400,
+  "train_rows": 4737,
+  "test_rows": 1200,
+  "profiles": {
+    "full": {
+      "title": "full motion-capture feature set",
+      "features": [
+        "duration_s",
+        "knee_flex_range_l",
+        "knee_flex_range_r",
+        "hip_flex_range_l",
+        "hip_flex_range_r",
+        "knee_flex_vel_peak_l",
+        "knee_flex_vel_peak_r",
+        "pelvis_drop_ll",
+        "trunk_incl_peak",
+        "trunk_incl_range",
+        "knee_ankle_sep_ratio",
+        "stance_width_ll",
+        "stance_length_ll",
+        "ankle_lift_l_ll",
+        "ankle_lift_r_ll",
+        "shoulder_elev_range_l",
+        "shoulder_elev_range_r",
+        "arm_plane_l",
+        "arm_plane_r",
+        "elbow_flex_mean_l",
+        "elbow_flex_mean_r",
+        "knee_asym_pct",
+        "hip_asym_pct",
+        "shoulder_asym_pct",
+        "ldlj"
+      ]
+    },
+    "camera_front": {
+      "title": "camera-compatible subset, front view",
+      "features": [
+        "duration_s",
+        "knee_flex_range_l",
+        "knee_flex_range_r",
+        "pelvis_drop_ll",
+        "knee_asym_pct",
+        "knee_ankle_sep_ratio"
+      ]
+    },
+    "camera_side": {
+      "title": "camera-compatible subset, side view",
+      "features": [
+        "duration_s",
+        "knee_flex_range_l",
+        "knee_flex_range_r",
+        "pelvis_drop_ll",
+        "knee_asym_pct",
+        "trunk_incl_peak"
+      ]
+    }
+  },
+  "frame_mismatch_episodes": 0,
+  "feature_missing_counts": {
+    "knee_flex_range_l": 15,
+    "knee_flex_range_r": 15,
+    "hip_flex_range_l": 15,
+    "hip_flex_range_r": 15,
+    "knee_flex_vel_peak_l": 15,
+    "knee_flex_vel_peak_r": 15,
+    "pelvis_drop_ll": 25,
+    "trunk_incl_peak": 27,
+    "trunk_incl_range": 27,
+    "knee_ankle_sep_ratio": 49,
+    "stance_width_ll": 25,
+    "stance_length_ll": 25,
+    "ankle_lift_l_ll": 2,
+    "ankle_lift_r_ll": 2,
+    "shoulder_elev_range_l": 27,
+    "shoulder_elev_range_r": 27,
+    "arm_plane_l": 801,
+    "arm_plane_r": 338,
+    "elbow_flex_mean_l": 16,
+    "knee_asym_pct": 15,
+    "hip_asym_pct": 15,
+    "shoulder_asym_pct": 27
+  },
+  "class_balance_train": {
+    "correct": {
+      "m01": 80,
+      "m02": 80,
+      "m03": 70,
+      "m04": 80,
+      "m05": 80,
+      "m06": 80,
+      "m07": 80,
+      "m08": 80,
+      "m09": 80,
+      "m10": 80,
+      "all": 790
+    },
+    "incorrect": {
+      "m01": 80,
+      "m02": 80,
+      "m03": 70,
+      "m04": 80,
+      "m05": 80,
+      "m06": 80,
+      "m07": 80,
+      "m08": 80,
+      "m09": 80,
+      "m10": 79,
+      "all": 789
+    },
+    "total": {
+      "m01": 160,
+      "m02": 160,
+      "m03": 140,
+      "m04": 160,
+      "m05": 160,
+      "m06": 160,
+      "m07": 160,
+      "m08": 160,
+      "m09": 160,
+      "m10": 159,
+      "all": 1579
+    }
+  },
+  "class_balance_test": {
+    "correct": {
+      "m01": 20,
+      "m02": 20,
+      "m03": 20,
+      "m04": 20,
+      "m05": 20,
+      "m06": 20,
+      "m07": 20,
+      "m08": 20,
+      "m09": 20,
+      "m10": 20,
+      "all": 200
+    },
+    "incorrect": {
+      "m01": 20,
+      "m02": 20,
+      "m03": 20,
+      "m04": 20,
+      "m05": 20,
+      "m06": 20,
+      "m07": 20,
+      "m08": 20,
+      "m09": 20,
+      "m10": 20,
+      "all": 200
+    },
+    "total": {
+      "m01": 40,
+      "m02": 40,
+      "m03": 40,
+      "m04": 40,
+      "m05": 40,
+      "m06": 40,
+      "m07": 40,
+      "m08": 40,
+      "m09": 40,
+      "m10": 40,
+      "all": 400
+    }
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "version": "error-tags-1",
+  "tags": [
+    {
+      "id": "knee_valgus",
+      "label": "Knee moving inward",
+      "observation": "Your {side} knee moved inward {phase} ({value}).",
+      "observationNoSide": "Your knees moved inward {phase} ({value}).",
+      "context": "Knees drifting inward is a common movement pattern, and it often improves with hip strength and practice at keeping the knees in line with the toes.",
+      "exerciseTargets": [
+        "clamshell",
+        "side_lying_hip_abduction",
+        "banded_lateral_walk",
+        "bodyweight_box_squat",
+        "lateral_step_down",
+        "drop_landing_stick"
+      ]
+    },
+    {
+      "id": "stiff_landing",
+      "label": "Stiff landing",
+      "observation": "Your {side} knee bent relatively little as you landed ({value}).",
+      "observationNoSide": "Your knees bent relatively little as you landed ({value}).",
+      "context": "Bending the hips and knees as you land spreads the load over more time. Soft-landing drills can make this feel more natural.",
+      "exerciseTargets": [
+        "snap_down_soft_landing",
+        "drop_landing_stick",
+        "bodyweight_box_squat",
+        "ankle_knee_to_wall",
+        "calf_raise"
+      ]
+    },
+    {
+      "id": "slow_stabilization",
+      "label": "Slow to settle after landing",
+      "observation": "It took a while to settle after landing ({value}).",
+      "context": "Settling quickly after a landing reflects balance and control, which usually improve with regular balance and landing practice.",
+      "exerciseTargets": [
+        "single_leg_balance",
+        "drop_landing_stick",
+        "snap_down_soft_landing",
+        "dead_bug"
+      ]
+    },
+    {
+      "id": "trunk_lean",
+      "label": "Trunk lean",
+      "observation": "Your upper body leaned {phase} ({value}).",
+      "context": "Some trunk movement is normal. A steadier trunk helps the legs move in a controlled way, and core exercises can help with that.",
+      "exerciseTargets": [
+        "dead_bug",
+        "side_plank_knees",
+        "hip_flexor_kneeling_stretch",
+        "tempo_squat_pause"
+      ]
+    },
+    {
+      "id": "asymmetry",
+      "label": "Left-right difference",
+      "observation": "Your weight shifted toward your {side} side {phase} ({value}).",
+      "observationNoSide": "Your left and right sides moved differently {phase} ({value}).",
+      "context": "Small differences between sides are common. Single-leg exercises let each side work on its own and can help even things out.",
+      "exerciseTargets": [
+        "split_squat_supported",
+        "lateral_step_down",
+        "single_leg_balance",
+        "glute_bridge"
+      ]
+    },
+    {
+      "id": "limited_range",
+      "label": "Limited squat depth",
+      "observation": "Your squat depth was limited ({value}).",
+      "context": "Depth depends on ankle and hip mobility as well as comfort. Mobility work and box squats can help you move through a fuller range.",
+      "exerciseTargets": [
+        "ankle_knee_to_wall",
+        "hip_flexor_kneeling_stretch",
+        "bodyweight_box_squat",
+        "tempo_squat_pause"
+      ]
+    },
+    {
+      "id": "form_drift",
+      "label": "Form changed over the set",
+      "observation": "Your movement changed over the later repetitions ({value}).",
+      "context": "Form often changes as muscles tire. Slower, controlled repetitions build the endurance to keep good form for longer.",
+      "exerciseTargets": [
+        "tempo_squat_pause",
+        "glute_bridge",
+        "dead_bug",
+        "side_plank_knees"
+      ]
+    },
+    {
+      "id": "inconsistent_movement",
+      "label": "Inconsistent repetitions",
+      "observation": "Your repetitions varied from one to the next ({value}).",
+      "context": "Repeating a movement the same way each time takes practice. Slow, paused repetitions help build a consistent pattern.",
+      "exerciseTargets": [
+        "tempo_squat_pause",
+        "bodyweight_box_squat",
+        "single_leg_balance"
+      ]
+    },
+    {
+      "id": "pelvic_drop",
+      "label": "Pelvic drop",
+      "observation": "Your pelvis dropped on the free-leg side while you stood on your {side} leg ({value}).",
+      "observationNoSide": "Your pelvis dropped on the free-leg side ({value}).",
+      "context": "Keeping the hips level on one leg relies on the muscles at the side of the hip, which respond well to targeted strengthening.",
+      "exerciseTargets": [
+        "side_lying_hip_abduction",
+        "side_plank_knees",
+        "banded_lateral_walk",
+        "single_leg_balance",
+        "lateral_step_down"
+      ]
+    },
+    {
+      "id": "overstride",
+      "label": "Overstriding",
+      "observation": "Your {side} foot landed well ahead of your hips ({value}).",
+      "observationNoSide": "Your feet landed well ahead of your hips ({value}).",
+      "context": "Landing with the foot closer to under the hips is often easier with slightly quicker steps. Cadence and posture drills can help.",
+      "exerciseTargets": [
+        "quick_step_cadence_drill",
+        "a_march_posture",
+        "marching_warm_up"
+      ]
+    },
+    {
+      "id": "low_cadence",
+      "label": "Low step rate",
+      "observation": "Your step rate was on the low side ({value}).",
+      "context": "Cadence is personal and changes with speed. Slightly quicker, lighter steps are something many runners find comfortable to practise.",
+      "exerciseTargets": [
+        "quick_step_cadence_drill",
+        "a_march_posture",
+        "calf_raise"
+      ]
+    },
+    {
+      "id": "vertical_oscillation",
+      "label": "Bouncy running",
+      "observation": "Your body moved up and down quite a lot with each step ({value}).",
+      "context": "Some bounce is part of running. Directing more effort forward rather than upward can make running feel smoother.",
+      "exerciseTargets": [
+        "quick_step_cadence_drill",
+        "a_march_posture",
+        "calf_raise"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@moveguard/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MoveGuard shared domain logic: pose landmarks, quality gate, analysis, risk heuristic, exercise planner, synthetic rig. Pure TypeScript.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./data/*": "./data/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p . --noEmit",
+    "fixtures": "vitest run src/fixtures.gen.test.ts"
+  }
+}

@@ -70,40 +70,40 @@ A movement-quality model trained with **Adaption AutoScientist** on a public reh
 MoveGuard is a client-heavy web application. All movement analysis runs in the browser. A small set of stateless serverless functions on Vercel acts as a secure gateway to the external AI services, so that no API key ever reaches the client.
 
 ```
-┌──────────────────────────── BROWSER (user's device) ────────────────────────────┐
-│                                                                                  │
-│  Camera ─▶ MediaPipe Pose Landmarker (WebAssembly) ─▶ 33 landmarks per frame     │
-│              │                                                                   │
-│              ▼                                                                   │
-│  One Euro smoothing + tracking monitor (gaps, glitches, confidence)              │
-│              │                                                                   │
-│              ▼                                                                   │
-│  Quality gate (9 checks) ──fail──▶ corrective instruction (on screen + voice)    │
-│              │ pass                                                              │
-│              ▼                                                                   │
-│  Protocol state machine: rep / foot-strike detection + live voice cues           │
-│              │                                                                   │
-│              ▼                                                                   │
-│  Feature extraction ─▶ development heuristic score + movement tags               │
-│              │                                                                   │
-│              ▼                                                                   │
-│  Rule-based planner (curated library) ─▶ corrective routine                      │
-│              │                                                                   │
-│              ▼                                                                   │
-│  IndexedDB: results, keypoint replays, progress, Risk Passport                   │
-│                                                                                  │
-└───────┬──────────────────────┬──────────────────────┬───────────────────────────┘
-        │ measurements only    │ signed text only     │ numeric features only
-        ▼                      ▼                      ▼
-┌────────────────────────── VERCEL SERVERLESS FUNCTIONS ──────────────────────────┐
-│  /api/coach            /api/tts               /api/quality-model   /api/ai-status│
-│  validate input        verify HMAC signature  validate features    report which  │
-│  safety rules          voice allow-list       render training      services are  │
-│  Gemini call           length + rate limits   text format          configured    │
-│  grounding checks      ElevenLabs call        call served model    (no secrets)  │
-│  sign speech text                                                                │
-└───────┬──────────────────────┬──────────────────────┬───────────────────────────┘
-        ▼                      ▼                      ▼
+┌────────────────────────────── BROWSER (user's device) ───────────────────────────────┐
+│                                                                                      │
+│  Camera ──> MediaPipe Pose Landmarker (WebAssembly) ──> 33 landmarks per frame       │
+│             │                                                                        │
+│             v                                                                        │
+│  One Euro smoothing + tracking monitor (gaps, glitches, confidence)                  │
+│             │                                                                        │
+│             v                                                                        │
+│  Quality gate (9 checks) ──fail──> corrective instruction (on screen + voice)        │
+│             │ pass                                                                   │
+│             v                                                                        │
+│  Protocol state machine: rep / foot-strike detection + live voice cues               │
+│             │                                                                        │
+│             v                                                                        │
+│  Feature extraction ──> development heuristic score + movement tags                  │
+│             │                                                                        │
+│             v                                                                        │
+│  Rule-based planner (curated library) ──> corrective routine                         │
+│             │                                                                        │
+│             v                                                                        │
+│  IndexedDB: results, keypoint replays, progress, Risk Passport                       │
+│                                                                                      │
+└────┬──────────────────────┬──────────────────────┬───────────────────────────────────┘
+     │ measurements only    │ signed text only     │ numeric features only
+     v                      v                      v
+┌──────────────────────────── VERCEL SERVERLESS FUNCTIONS ─────────────────────────────┐
+│  /api/coach             /api/tts               /api/quality-model    /api/ai-status  │
+│  validate input         verify HMAC signature  validate features     report which    │
+│  safety rules           voice allow-list       render training       services are    │
+│  Gemini call            length + rate limits   text format           configured      │
+│  grounding checks       ElevenLabs call        call served model     (no secrets)    │
+│  sign speech text                                                                    │
+└────┬──────────────────────┬──────────────────────┬───────────────────────────────────┘
+     v                      v                      v
    Google Gemini API      ElevenLabs TTS API     Adaption-trained LoRA model
                                                  (serving not yet enabled)
 
@@ -225,12 +225,12 @@ MoveGuard uses three AI services. Each has a separate, clearly defined role:
 | **Adaption** | Fine-tunes MoveGuard's own movement-quality model on real motion-capture data | Squat-form second opinion on the results page | Trained; serving not enabled |
 
 ```
-Camera ─▶ MediaPipe (on device) ─▶ measurements (angles, landing, symmetry, cadence)
-                                        │
-   ElevenLabs cue pack guides the user ◀┤
-                                        ├─▶ Gemini: explanation and Q&A (server-verified)
-                                        │      └─▶ ElevenLabs reads the explanation aloud
-                                        └─▶ Adaption-trained model: "is this repetition correct?"
+Camera ──> MediaPipe (on device) ──> measurements (angles, landing, symmetry, cadence)
+                                          │
+   ElevenLabs cue pack guides the user <──┤
+                                          ├──> Gemini: explanation and Q&A (server-verified)
+                                          │       └──> ElevenLabs reads the explanation aloud
+                                          └──> Adaption-trained model: repetition form check
 ```
 
 ### 4.1 Google Gemini: grounded movement coach

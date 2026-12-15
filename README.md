@@ -45,94 +45,114 @@ Everything in this path is stored only in the browser (IndexedDB). Settings has 
 
 ---
 
-## Prize integrations
+## How we used Google Gemini, ElevenLabs and Adaption (stage study guide)
 
-### Google Gemini: grounded AI coach
+**The one-line story:** your phone camera sees your movement, MoveGuard measures it on your device, **Gemini explains** what the numbers mean in plain language, **ElevenLabs speaks** to you while you move, and **Adaption trained our own movement-quality model** on real lab data.
 
-- **What:** "Explain my results" and "Ask the coach" on the results page.
-- **Why:** numbers like "knee-in angle 14°" mean little on their own. The coach turns them into plain language without inventing facts, giving medical advice or recommending exercises outside the library.
-- **How:**
-  - **Minimal input.** The browser sends a non-identifying summary: assessment type and view, score, category and confidence, movement tags, measured values, a pain flag and the routine's exercise ids. It never sends video, landmarks, ids, names or timestamps.
-  - **Grounded prompt.** A server-side function puts these facts in the system instruction and requests **structured JSON** with a response schema. The default model is `gemini-3.5-flash-lite`; `GEMINI_MODEL` overrides it.
-  - **Server-side validation of every answer.** An answer is rejected if:
-    - a number does not match a measured value (rounding is allowed for);
-    - it mentions a tag the analysis did not produce;
-    - it names an exercise outside the MoveGuard library;
-    - it uses diagnostic or predictive language;
-    - it contains links;
-    - it exceeds the length limits.
+```
+Camera ──▶ MediaPipe (on device, 33 body points) ──▶ measurements (knee angles, landing, symmetry…)
+                                                        │
+   ElevenLabs voice cues guide you while you move ◀─────┤
+                                                        ├──▶ Gemini: "what does this mean for me?" (explain + Q&A)
+                                                        │        └──▶ ElevenLabs reads the explanation aloud ("Listen")
+                                                        └──▶ Adaption-trained model: "does this repetition look correct?"
+```
 
-    If pain was reported, the next steps always start with seeing a professional. A rejected answer is retried once, with the list of problems. After that the app keeps its on-device template explanation.
-  - **Safety declines.** Questions about pain, injuries, diagnosis or treatment are declined by rules **before** the model is called. The schema also lets Gemini decline off-topic or medical questions itself.
-  - **Protection.** The key stays on the server. Requests are rate-limited (15/min per client, 150/min global), cross-site browser calls are refused, and errors are safe. Answers are labelled "Written by Gemini from your measurements" with the model name.
-- **Where:**
-  - Server: `apps/app/api/coach.ts`, `apps/app/api/_lib/{coach-handler,coach-prompt,grounding,gemini,coach-input}.ts`.
-  - Client: `apps/app/src/services/ai/{client,coach-input}.ts`.
-  - UI: `apps/app/src/features/assessment/results/AiCoachPanel.tsx`.
-  - Tests: `apps/app/src/services/ai/api-{grounding,validation,security,handlers}.test.ts`.
+| | Problem it solves | What the judge sees | Status |
+|---|---|---|---|
+| **Gemini** | Numbers like "knee-in 14°" mean nothing to most people | Results page: **Explain my results** and **Ask the coach** | Live on the hosted app |
+| **ElevenLabs** | You can't read a screen in the middle of a squat | Spoken coaching during the camera assessment and routine; **Listen** on results | Live on the hosted app |
+| **Adaption** | We need our *own* model that learns what correct vs faulty movement looks like | Real training runs, results and a ready integration (report: [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md)) | Model trained; live serving not enabled yet |
 
-### ElevenLabs: voice coaching
+---
 
-- **What:**
-  1. A **pre-generated cue pack**: 59 catalogued cues (setup guidance, rep counts, rest timers, safety and completion cues) in two ElevenLabs voices, **Sarah (calm)** and **George (warm)**, made with `eleven_flash_v2_5` and shipped as static MP3s.
-  2. **Live speech** ("Listen") for the coach's explanations and answers.
-- **Why:** you cannot read a screen in the middle of a squat. Voice makes setup and routines hands-free.
-- **How (credit protection):**
-  - **The cue pack costs no credits at runtime.** A script generates it once and skips files that already exist. It works offline and in device-only mode, and no key ever reaches the browser.
-  - **Live speech accepts only signed text.** `/api/tts` speaks only text that carries an HMAC signature issued by `/api/coach`, valid for 24 h, so it cannot be used as an open text-to-speech proxy.
-  - **Further limits.** Live speech also has:
-    - a voice allow-list;
-    - a 900-character cap and a 4 KB body limit;
-    - rate limits of 8/min per client and 60/min global;
-    - an in-memory cache, so replaying the same text does not spend credits again;
-    - refusal of cross-site calls.
-  - **Fallback.** Cue playback falls back from ElevenLabs to the device's built-in voice. "Voice by ElevenLabs" attribution is shown wherever ElevenLabs audio is used.
-- **Where:**
-  - Generator: `scripts/generate-voice-cues.mjs`.
-  - Pack: `apps/app/public/voice/` (`manifest.json` plus `sarah/` and `george/`).
-  - Playback: `apps/app/src/services/audio/{voicePack,coach,remoteProviders}.ts`.
-  - Live speech: `apps/app/api/tts.ts`, `apps/app/api/_lib/{tts-handler,signing}.ts`.
+### 1. Google Gemini: the grounded AI movement coach
 
-### Adaption: movement-quality model
+**Say this on stage (≈20 s):** "After your assessment, MoveGuard has precise measurements, but people don't think in degrees. So we built an AI coach with Gemini. It explains *your* result in plain language and answers your questions. The important part: Gemini only sees your measurements, and every sentence it writes is checked on our server. If it invents a number, mentions something we didn't measure, or uses medical language, we reject it."
 
-Full report: [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md). Code: `ml/adaption/`.
+**Demo moment:** finish an assessment (or open a result) → **Explain my results** → read the summary, the observation per movement pattern and the next steps → type a question in **Ask the coach**, e.g. *"Why does knee alignment matter?"* or *"Which exercise should I start with?"* → try a medical question (*"Do I have a torn ligament?"*) and show the polite decline.
 
-- **What:** a small language model, fine-tuned with **Adaption AutoScientist**, that reads a text summary of one repetition's biomechanical features and answers `{"exercise": …, "form": "correct" | "incorrect"}`. In the app it would add a second opinion on squat form, labelled **"Experimental model trained with Adaption"**. It never changes the risk score.
-- **Why:** to learn, from real expert-designed recordings, whether a repetition looks like the correct way to do an exercise or like a known faulty pattern. Predicting the exercise as well gives an out-of-distribution guard: if the model does not see a deep squat, the app shows "uncertain".
-- **Data:** **UI-PRMD** (University of Idaho; PDDL 1.0): 10 healthy adults, 10 rehabilitation exercises, each performed correctly and deliberately "non-optimally". The model uses Vicon motion capture at 100 Hz, and 1,979 of 1,980 episodes are usable.
-  - The split is by participant and was fixed before modelling: **train s01–s08** (1,579 episodes), **held-out test s09–s10** (400 episodes). Test rows were never uploaded to Adaption.
-  - 25 documented features are computed per episode. Each episode is rendered three ways: all features, a front-camera subset and a side-camera subset. The camera subsets match what MoveGuard measures from a phone.
-  - This gives **4,737 training rows**, all real data, with no synthetic augmentation. The Python training renderer and the TypeScript serving renderer produce byte-identical text, checked by shared fixtures.
-- **AutoScientist run:**
-  - The final run (`43235ec1-…`) used base model **`Qwen/Qwen3.5-2B`**, the smallest SFT model listed, with LoRA instruction tuning. It **succeeded** after 1 of 2 iterations.
-  - The platform's **best win rate was 0.4319 against a target of 0.9**. By Adaption's own head-to-head metric, the adapted model did **not** beat the base model.
-  - That metric compares free-text answers on rows from the training participants. It is not label accuracy and not a participant-level test.
-  - Two earlier runs are documented: a cancelled 4B run, and a failed run caused by a column-mapping issue that was diagnosed and fixed.
-- **Local baselines (same split, scikit-learn):**
-  - Held-out test: exercise classification 91.8 % and form over all exercises 89.0 % (n = 400).
-  - Deep-squat form: 95–97.5 % on the two test people (n = 40). That figure is optimistic. Leave-one-participant-out validation (about 65–77 % ± 15–20 pp) is the realistic expectation for a new person.
-  - Source: `ml/adaption/reports/baselines.md`.
-- **Integration:**
-  - `POST /api/quality-model` takes strictly validated numbers only (no video, landmarks or ids), renders the same text as training and calls an OpenAI-compatible endpoint serving the LoRA.
-  - Without configuration it returns `503 not_configured` and the UI hides the block.
-  - Adaption does not host inference for trained checkpoints, so serving needs our own endpoint (for example vLLM with the downloaded LoRA). **This is not enabled on the demo deployment.**
-- **Where:** `ml/adaption/` (extraction, features, dataset, baselines, AutoScientist client, evaluation), `apps/app/api/quality-model.ts`, `apps/app/src/services/ai/adaption.ts` and its tests.
+**How it works, step by step:**
+1. **The phone measures, not the AI.** All analysis (33 body points, knee angles, landing, symmetry) runs in the browser. Gemini is never shown video or body points.
+2. **A minimal, anonymous summary goes to our server:** assessment type, score and confidence, the movement patterns found (with side and severity), the measured values, a pain flag and the exercise ids in the routine. No name, no id, no video, no timestamps.
+3. **Our server function (`/api/coach`) calls Gemini** (`gemini-3.5-flash-lite`) with a strict system instruction (explain only these facts, no diagnosis, no injury prediction, only exercises from our library, calm plain language) and asks for **structured JSON** using a response schema: `summary`, `observations` per pattern, `nextSteps`.
+4. **We fact-check Gemini before showing anything.** The answer is rejected if it contains a number that isn't in the measurements, a movement pattern we didn't detect, an exercise outside the library, a link, diagnostic or predictive wording, or is too long. A rejected answer is retried once with the list of problems; if it fails again the app keeps its own on-device explanation (the user never sees a bad answer).
+5. **Safety rules run before the model.** Questions about pain, injury, diagnosis or treatment get a fixed, friendly reply ("please see a qualified professional") without calling Gemini at all; these replies are labelled as MoveGuard safety rules, not Gemini. If pain was reported, the first next step is always to see a professional.
+6. **Labelled and protected.** Answers show "Written by Gemini from your measurements" with the model name. The API key lives only on the server; requests are rate-limited (15/min per client, 150/min overall) and cross-site calls are refused.
+
+**Why this is a strong use of Gemini:** it turns raw biomechanics into personalised, understandable advice (the "chatbot that gives personalised advice" idea), but *grounded*: Gemini is used for what it is great at (language and explanation) while the facts come from our measurements and every output is verified.
+
+**Likely judge questions:**
+- *"What if Gemini hallucinates?"* → Every answer is validated on the server against the input; invented numbers, patterns or exercises are rejected and the app falls back to its own text.
+- *"Isn't it giving medical advice?"* → No: medical questions are declined by rules before Gemini is called, diagnostic words are blocked, and the app is framed as screening, not diagnosis.
+- *"What data does Google get?"* → Only an anonymous summary of measurements; never video, images, body points or identity.
+
+**Code:** `apps/app/api/coach.ts`, `apps/app/api/_lib/{coach-handler,coach-prompt,grounding,gemini,coach-input}.ts` (server); `apps/app/src/services/ai/` (client); `apps/app/src/features/assessment/results/AiCoachPanel.tsx` (UI); tests `apps/app/src/services/ai/api-*.test.ts`.
+
+---
+
+### 2. ElevenLabs: hands-free voice coaching
+
+**Say this on stage (≈20 s):** "During a squat or a jump you can't look at your phone. So MoveGuard talks to you with ElevenLabs voices: it tells you to step back until your whole body is in frame, counts you in, reminds you to keep your knees aligned and to land softly, and guides you through the routine. And on the results page, one tap reads Gemini's explanation aloud."
+
+**Demo moment:** start a camera assessment with sound on → hear setup guidance and the countdown → do the movement and hear the cues → open the routine player and hear "Next exercise", rest and "Switch sides" → on the results page press **Listen**.
+
+**How it works, step by step (two layers):**
+1. **A pre-recorded voice pack (no delay, works offline).** A script (`scripts/generate-voice-cues.mjs`) sent every coaching line in our cue catalogue to ElevenLabs once: **59 cues** (setup guidance, countdown, rep counts, form cues such as "Keep your knees aligned." and "Try a softer landing.", rest timers, safety and completion) in **two voices, Sarah (calm) and George (warm)**, model `eleven_flash_v2_5`. They are shipped as small MP3 files with the app (`apps/app/public/voice/`).
+2. **A smart audio coach plays them.** One utterance at a time (never overlapping), important/safety cues interrupt less important ones, frequent cues are throttled so it never chatters, and if a file is missing it falls back to the device's own voice. Because the files are static, the voice works offline and costs **zero credits** at runtime, and no key is ever in the browser.
+3. **Live speech for dynamic text.** Gemini's explanation is new every time, so **Listen** calls our server function `/api/tts`, which calls ElevenLabs and returns the audio.
+4. **Abuse-proof by design.** `/api/tts` only speaks text that carries a cryptographic signature (HMAC) issued by our own `/api/coach` endpoint, so nobody can use our key as a free text-to-speech service. Plus: a voice allow-list, a 900-character cap, rate limits (8/min per client, 60/min overall), and caching so replays don't spend credits again.
+5. **Credit-aware.** We run on a fixed free-tier quota, so the pack is generated once, live speech is short and cached, and if the quota ever runs out the app quietly switches to the device voice. "Voice by ElevenLabs" is credited wherever it's used.
+
+**Why this is a strong use of ElevenLabs:** voice is not decoration here; it makes the core experience (exercising in front of a camera) usable hands-free, and the signed-text design shows responsible use of an AI voice API.
+
+**Likely judge questions:**
+- *"Why pre-generate instead of calling the API live?"* → Coaching must be instant (no network delay mid-squat), work offline, and not burn credits; only truly dynamic text (Gemini's explanation) is synthesised live.
+- *"Can someone abuse your key?"* → No: live speech only accepts text signed by our own coach endpoint, with rate limits and length caps.
+- *"Does MoveGuard record my voice?"* → No. Speaker output (ElevenLabs) is separate from the optional push-to-talk voice commands, which are never continuous and never stored.
+
+**Code:** `scripts/generate-voice-cues.mjs`, `apps/app/public/voice/` (manifest + `sarah/` + `george/`), `apps/app/src/services/audio/` (voice pack, coach queue), `apps/app/api/tts.ts`, `apps/app/api/_lib/{tts-handler,signing}.ts`.
+
+---
+
+### 3. Adaption: training MoveGuard's own movement-quality model
+
+**Say this on stage (≈30 s):** "We didn't want to rely only on hand-written rules, so we trained our own AI model with Adaption's AutoScientist. We took UI-PRMD, a real public dataset where 10 people performed 10 exercises both correctly and incorrectly in a motion-capture lab. We turned every repetition into a biomechanics summary and asked a model to answer: which exercise is this, and was the form correct? We split the data by person, so two people were never shown to the model. Adaption fine-tuned a Qwen 2B model for us. Our first run under-trained; we diagnosed it from the loss curve, changed the recipe, and the second run reached a 0.89 win rate against the base model, with the loss dropping from 2.65 to 0.14."
+
+**What AutoScientist is (one sentence):** Adaption's automated training loop; you upload your own data, it picks or accepts a training recipe, fine-tunes an open model (here with LoRA adapters), and evaluates the result against the base model with a **win rate**.
+
+**How we did it, step by step:**
+1. **Real data, legally usable.** UI-PRMD (University of Idaho; public domain, PDDL 1.0): 10 healthy adults × 10 rehabilitation exercises (including the deep squat), each done correctly and deliberately "non-optimally", recorded with Vicon motion capture at 100 Hz. 1,979 of 1,980 repetitions were usable.
+2. **Biomechanics features.** For each repetition we compute 25 documented features with NumPy/SciPy (knee flexion range, hip/pelvis depth, trunk inclination, knee-to-ankle separation, left/right asymmetry, duration, speed, smoothness…). Each repetition is written three ways: all features, a *front-camera* subset and a *side-camera* subset, matching what MoveGuard can measure from a phone.
+3. **Fair split, fixed before training.** Participants s01–s08 for training (1,579 repetitions), **s09–s10 held out as the test set (400 repetitions) and never uploaded** to Adaption.
+4. **Training data for a language model.** Each row is a text summary of the features (prompt) and the answer as JSON (`{"exercise": …, "form": "correct" | "incorrect"}`): **4,737 real training rows**, no synthetic data.
+5. **Uploaded and trained with the Adaption Python SDK** (`ml/adaption/`). Along the way we found and fixed a real pipeline issue: in raw upload mode the platform stored our rows in different columns, so the first attempt trained on empty fields; we diagnosed it from the exported dataset and fixed it with an explicit column mapping.
+6. **Run 1 (AutoScientist's default recipe, 1 epoch):** succeeded but under-trained: 21 optimiser steps, loss 2.65, **win rate 0.43** (it did not beat the base model).
+7. **Run 2 (our recipe: 3 epochs, learning rate 2e-4, batch 8, chosen from the training-side evidence only):** 63 optimiser steps, loss **0.143**, **win rate 0.89** (target 0.90). The trained LoRA adapter (about 44 MB) was downloaded.
+8. **Integrated into the app, ready to switch on.** `POST /api/quality-model` takes only validated numbers (no video, no body points, no ids), writes them in exactly the same text format as training (checked byte-for-byte by shared tests) and calls the served model; the results page then shows a squat-form second opinion labelled **"Experimental model trained with Adaption"**. It never changes the risk score.
 
 <!-- ADAPTION_RESULTS:START -->
-**Adaption AutoScientist results (real runs, 2026-12-15; details in [§5.1 of the report](docs/ml/ADAPTION_MODEL.md#51-run-state-at-hand-off)):**
+**Results (real runs, 2026-12-15; details in [§5.1 of the report](docs/ml/ADAPTION_MODEL.md#51-run-state-at-hand-off)):**
 
 | Run | Recipe | Optimiser steps | Eval loss (Adaption holdout) | Best win rate vs base model |
 |---|---|---|---|---|
 | `43235ec1` | AutoScientist default (1 epoch, lr 1e-5) | 21 | 2.65 | 0.43 |
 | **`8e691965`** (selected) | our overrides (3 epochs, lr 2e-4, batch 8) on `Qwen/Qwen3.5-2B`, LoRA r16 | 63 | **0.143** | **0.89** (target 0.90) |
 
-The win rate is Adaption's own head-to-head comparison on rows from the training participants: a training-side signal, **not** a test accuracy. **Held-out evaluation on participants s09–s10 is still pending**: Adaption does not host trained checkpoints, and running the downloaded LoRA needs the 4.5 GB base model plus a GPU server, which did not fit before the submission. Until it is served, the app keeps the "Experimental model trained with Adaption" block hidden; the integration code (`apps/app/api/quality-model.ts`, `apps/app/src/services/ai/adaption.ts`) is ready and tested.
+**Reference baselines on the same split (scikit-learn, held-out test people s09–s10):** exercise classification **91.8 %** (n = 400), correct-vs-incorrect form over all exercises **89.0 %** (n = 400), deep-squat form 95–97.5 % (n = 40, optimistic: leave-one-person-out validation of about 65–77 % is the realistic expectation for a new person). Source: `ml/adaption/reports/baselines.md`.
 <!-- ADAPTION_RESULTS:END -->
 
-**Known limits:**
-- Small, homogeneous cohort, with errors performed deliberately rather than by patients.
-- A lab-to-phone sensor gap: the model has never seen phone-camera data.
-- Laterality: left-dominant performers score worse.
+**Be honest about these on stage (judges respect it):**
+- The **win rate is Adaption's own training-side comparison** (on rows from the training participants), not a test accuracy. **Testing the Adaption model on the two held-out people is still pending**.
+- **Adaption doesn't host trained models**, so showing it live needs our own GPU server for the adapter (for example vLLM). Until then the app keeps the Adaption block hidden instead of faking it; the endpoint and UI are built and tested.
+- The cohort is small and healthy, the "incorrect" movements were performed on purpose, and the model has learned from lab motion capture, not phone cameras (the lab-to-phone gap is the next thing to close).
+
+**Likely judge questions:**
+- *"Why a language model for a classification task?"* → Adaption's platform fine-tunes language models, so we framed movement quality as "read a structured biomechanics summary, answer in JSON". A 2B model with a 44 MB LoRA adapter is small, and the same model can later learn to explain its answer. We also predict the exercise, which works as a sanity check: if the model doesn't recognise a squat, the app shows "uncertain".
+- *"How do you know it's not cheating?"* → The split is by person, fixed before training, and the two test people were never uploaded.
+- *"What did you learn from run 1?"* → That the default recipe under-trained (21 steps, flat loss); we changed epochs and learning rate based on training-side evidence only and the loss fell from 2.65 to 0.14.
+
+**Code and report:** `ml/adaption/` (extraction, features, dataset, baselines, AutoScientist client, evaluation), `apps/app/api/quality-model.ts`, `apps/app/src/services/ai/adaption.ts`, full write-up in [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md).
 
 ---
 

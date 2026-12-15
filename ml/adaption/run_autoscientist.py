@@ -6,7 +6,7 @@ pick a small base model suited to later serving -> create the run (no synthetic 
 real data) -> poll with logging -> download the best checkpoint when available.
 
 The run record (ids, base model, status, iterations, best win rate; never the API key) is written to
-D:\\MoveGuardData\\runs\\adaption\\<run_id>.json and ml/adaption/reports/adaption_run.json.
+D:\\MoveGuardData\\runs\\adaption\\<run_id>.json and ml/adaption/reports/runs/<run_id>.json.
 If the run is still training when --max-wait-min elapses, resume with:
     ml/adaption/.venv/Scripts/python ml/adaption/poll_run.py --run-id <run_id>
 

@@ -113,7 +113,7 @@ Chance is 10 % for exercise and 50 % for form. Brier is binary for the form task
 The script is `ml/adaption/run_autoscientist.py`. It runs pre-flight checks (≥ 1,000 rows; refuses to upload if any test-subject row is present), then:
 1. Uploads `train.csv` in **raw mode** with `column_mapping={"prompt": "instruction", "completion": "response"}` and waits for ingestion.
 2. Lists the runtime models and picks the smallest suitable SFT model.
-3. Creates the run with **no synthetic augmentation**, so every training row is real UI-PRMD data, and `max_iterations=3`.
+3. Creates the run with **no synthetic augmentation**, so every training row is real UI-PRMD data. `max_iterations` is bounded (1–3), `create()` gets an explicit `column_mapping` onto the materialised `original_prompt`/`original_completion` columns, and optional `--hyperparams-json` overrides apply.
 4. Polls, persists the run record and downloads the checkpoint when available.
 
 `poll_run.py` resumes polling later.

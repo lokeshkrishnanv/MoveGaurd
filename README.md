@@ -118,8 +118,15 @@ Full report: [docs/ml/ADAPTION_MODEL.md](docs/ml/ADAPTION_MODEL.md). Code: `ml/a
   - Adaption does not host inference for trained checkpoints, so serving needs our own endpoint (for example vLLM with the downloaded LoRA). **This is not enabled on the demo deployment.**
 - **Where:** `ml/adaption/` (extraction, features, dataset, baselines, AutoScientist client, evaluation), `apps/app/api/quality-model.ts`, `apps/app/src/services/ai/adaption.ts` and its tests.
 
-<!-- ADAPTION_RESULTS:START (orchestrator: replace this block when docs/ml/ADAPTION_MODEL.md §7.1 has results) -->
-**Held-out evaluation of the Adaption-trained model: pending.** The checkpoint is evaluated offline on participants s09–s10 with `ml/adaption/evaluate_adaption.py`. Until results appear in [§7.1 of the report](docs/ml/ADAPTION_MODEL.md#71-held-out-results), no test metric is claimed for the Adaption model.
+<!-- ADAPTION_RESULTS:START -->
+**Adaption AutoScientist results (real runs, 2026-12-15; details in [§5.1 of the report](docs/ml/ADAPTION_MODEL.md#51-run-state-at-hand-off)):**
+
+| Run | Recipe | Optimiser steps | Eval loss (Adaption holdout) | Best win rate vs base model |
+|---|---|---|---|---|
+| `43235ec1` | AutoScientist default (1 epoch, lr 1e-5) | 21 | 2.65 | 0.43 |
+| **`8e691965`** (selected) | our overrides (3 epochs, lr 2e-4, batch 8) on `Qwen/Qwen3.5-2B`, LoRA r16 | 63 | **0.143** | **0.89** (target 0.90) |
+
+The win rate is Adaption's own head-to-head comparison on rows from the training participants: a training-side signal, **not** a test accuracy. **Held-out evaluation on participants s09–s10 is still pending**: Adaption does not host trained checkpoints, and running the downloaded LoRA needs the 4.5 GB base model plus a GPU server, which did not fit before the submission. Until it is served, the app keeps the "Experimental model trained with Adaption" block hidden; the integration code (`apps/app/api/quality-model.ts`, `apps/app/src/services/ai/adaption.ts`) is ready and tested.
 <!-- ADAPTION_RESULTS:END -->
 
 **Known limits:**

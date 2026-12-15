@@ -2,7 +2,7 @@
 
 Usage:
   ml/adaption/.venv/Scripts/python ml/adaption/poll_run.py [--run-id ID] [--max-wait-min 30] [--poll-s 60] [--no-download]
-Without --run-id the run in ml/adaption/reports/adaption_run.json is used.
+Without --run-id the most recently updated record in ml/adaption/reports/runs/ is used.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     record = load_record(args.run_id)
     run_id = args.run_id or record.get("run", {}).get("id")
     if not run_id:
-        raise SystemExit("No run id given and no ml/adaption/reports/adaption_run.json record found")
+        raise SystemExit("No run id given and no record in ml/adaption/reports/runs/")
     record.setdefault("run", {})["id"] = run_id
     client = make_client()
     record = poll(client, record, args.poll_s, args.max_wait_min * 60)

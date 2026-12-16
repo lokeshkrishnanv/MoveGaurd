@@ -98,7 +98,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: 'cookies',
     title: 'Cookies, local storage and attribution',
     blocks: [
-      p('This website and the app do not set advertising or analytics cookies and do not load third-party trackers. They store a small number of essential preferences in your browser, such as the theme and your cookie choice.'),
+      p('This website and the app do not set advertising or analytics cookies and do not load third-party trackers. To count visits, they use Vercel Web Analytics from our hosting provider, which works without cookies and records anonymous page views (the page visited, the referring website, and country, browser and device type); identifiers and campaign parameters are removed from page addresses before they are sent. They store a small number of essential preferences in your browser, such as the theme and your cookie choice.'),
       p('If you allow “attribution” in the cookie preferences, campaign parameters in the address you arrived from (utm_source, utm_medium, utm_campaign, utm_term and utm_content) are kept in session storage for this visit and passed to the app when you open it. With a cloud account they are saved once in your profile. Without your consent they are ignored, and withdrawing consent deletes them from this browser.'),
       p('You can change your choice at any time with “Cookie preferences” in the footer.'),
     ],

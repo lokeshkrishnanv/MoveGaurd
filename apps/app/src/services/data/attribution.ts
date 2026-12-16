@@ -1,7 +1,7 @@
 /**
  * Privacy-conscious attribution (docs/ARCHITECTURE.md §7): utm_* parameters on the first page load are validated,
  * kept in sessionStorage for this tab only, removed from the address bar, and written once into the profile at the
- * end of onboarding. No cookies, no third-party analytics.
+ * end of onboarding. No cookies; page-view statistics (services/analytics) never receive these parameters.
  */
 import { ATTRIBUTION_STORAGE_KEY } from '../../config';
 import { UTM_KEYS, type UtmKey } from './profile';

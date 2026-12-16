@@ -352,7 +352,7 @@ The deep-squat figure is optimistic because of the small sample. Leave-one-parti
 - **Camera video never leaves the device** and is never stored. Only landmarks and derived measurements are kept.
 - In device-only mode, all data stays in the browser's IndexedDB, with no account and no server-side storage. Settings has **Download my data** and **Delete all my data**.
 - AI requests carry only a minimal, anonymous summary of measurements, and are sent only when the user asks.
-- No third-party analytics and no advertising cookies.
+- No advertising or analytics cookies. Visits are counted with Vercel Web Analytics, which is cookieless; identifiers, campaign parameters and share tokens are removed from page addresses before they are sent.
 
 ### 5.2 Security
 
@@ -367,7 +367,7 @@ The deep-squat figure is optimistic because of the small sample. Leave-one-parti
   - logging with no sensitive data.
 - Live speech accepts only server-signed text (HMAC-SHA-256 with expiry, compared in constant time).
 - A strict Content-Security-Policy and standard security headers are set (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`). `wasm-unsafe-eval` is allowed on the application only, as required by MediaPipe.
-- The MediaPipe runtime and models are self-hosted, so no third-party scripts are loaded at runtime.
+- The MediaPipe runtime and models are self-hosted. The only other runtime script is Vercel Web Analytics, served from the site's own origin, so the Content-Security-Policy needs no external script sources.
 
 ### 5.3 Safety
 

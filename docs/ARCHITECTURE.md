@@ -142,8 +142,9 @@ Separation required by the brief (camera, pose, features, scoring, explanation, 
 ## 7. Cross-destination behaviour
 
 - **Theme**: each origin persists `mg-theme` in localStorage; `public/theme-init.js` (external, CSP-friendly, blocking, tiny) applies `data-theme` before first paint. Landing → app links append `?theme=<light|dark>`; the app adopts it and strips the parameter.
-- **Attribution (UTM)**: captured on the landing page only after the visitor allows "attribution" in cookie preferences; stored in `sessionStorage`; forwarded as query parameters on app links; the app stores it in `sessionStorage` and includes it once in the sign-up profile. No third-party analytics.
+- **Attribution (UTM)**: captured on the landing page only after the visitor allows "attribution" in cookie preferences; stored in `sessionStorage`; forwarded as query parameters on app links; the app stores it in `sessionStorage` and includes it once in the sign-up profile. Campaign parameters never reach the page-view statistics (below).
 - **Consent**: the landing page stores only essential preferences locally unless attribution is allowed. No advertising or analytics cookies exist.
+- **Page-view statistics**: Vercel Web Analytics (`@vercel/analytics`, cookieless), mounted in each site's `main.tsx`. Its `beforeSend` reduces every address to origin and path (`apps/landing/src/lib/analytics.ts`); the app also replaces assessment, session and grant IDs with `[id]` (`apps/app/src/services/analytics`). The script is served from the site's own origin (`/_vercel/insights/`), so the CSP is unchanged.
 
 ## 8. Security model (summary; details in docs/SECURITY.md)
 

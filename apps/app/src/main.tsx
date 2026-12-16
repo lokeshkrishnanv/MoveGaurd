@@ -1,11 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
+import { Analytics } from '@vercel/analytics/react';
 import '@moveguard/ui/styles/fonts.css';
 import '@moveguard/ui/styles/tokens.css';
 import '@moveguard/ui/styles/base.css';
 import './styles/app.css';
 import App from './App';
+import { analyticsBeforeSend } from './services/analytics';
 import { captureAttribution } from './services/data/attribution';
 
 // utm_* parameters from the landing page: validated into sessionStorage and removed from the address bar before the
@@ -21,5 +23,6 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <App />
     </BrowserRouter>
+    <Analytics mode={import.meta.env.PROD ? 'production' : 'development'} beforeSend={analyticsBeforeSend} />
   </StrictMode>,
 );

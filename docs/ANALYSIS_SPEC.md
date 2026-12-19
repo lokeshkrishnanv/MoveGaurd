@@ -119,6 +119,8 @@ Each metric is a `MetricValue` with `id`, optional `side`, `value` (or `null` + 
 
 For metrics present in both the current and the baseline assessment (same type and view): `delta = current − baseline`; direction from the metric's `polarity` and `mdc` (minimal detectable change) in `thresholds.json`: `|delta| < mdc` → `stable`; otherwise `improved` or `worsened`. Include `scoreDelta` when both are scored. The baseline is the user's own chosen assessment, never a population norm.
 
+Movement range is compared too, through the comparison-only list `comparisons` in `thresholds.json`. These entries carry only `polarity` and `mdc`; they are never scored, so they change neither the score nor the at-least-3-metrics retake rule. Directions follow the closest scored metric: `knee_flexion_peak` for jump landing, squat and single-leg squat (`lower_is_worse`, mdc 5°, as `knee_flexion_excursion`), `squat_depth` for the single-leg squat (`lower_is_worse`, mdc 0.03 LL, as the squat), and `knee_flexion_at_strike` for running (`lower_is_worse`, mdc 5°). Running `knee_flexion_peak` (swing phase) has no agreed direction and is not compared. A scoring threshold, when one exists for the metric and type, takes precedence.
+
 ## 9. Development heuristic risk score
 
 Used only when no trained model is available. Always labelled `source: "heuristic-dev"`.
@@ -178,21 +180,27 @@ Template explanations (core) and Gemini explanations (server) may only reference
 - Glitch detection live uses the §3.3 rule with `TL` from the setup phase.
 - Movement change vs tracking failure: a fast change counts as real movement when connected joints move coherently and visibility stays ≥ 0.5; an isolated jump of one landmark with low neighbour motion, or a visibility collapse, is a tracking failure and triggers a "tracking lost" state instead of a measurement.
 
-## 13. Quality gate (setup), rolling 1.5 s window
+## 13. Quality gate (setup), rolling 1.0 s window
 
-| Check | Pass rule | Failure guidance (examples) |
-|---|---|---|
-| `person_present` | pose detected in ≥ 80% of frames | "We can't see anyone yet. Step into the frame." |
-| `full_body` | all `FULL_BODY_GATE` landmarks with visibility ≥ 0.6 and inside a 2% margin in ≥ 90% of frames | Names the missing region: head, shoulders, arms (warning only), hips, knees, ankles, feet, and the edge (top/bottom/left/right) with a fix ("Move the camera back or tilt it down so your feet are visible"). |
-| `distance` | body height fraction `h = max(Y of 27–32) − Y(0)` (normalised) in `[0.50, 0.90]` | `h > 0.90` or edge contact: "Step back about one step". `h < 0.50`: "Come about one step closer". |
-| `framing` | midHip x in `[0.30, 0.70]` and camera roll (shoulder line or hip line vs horizontal while standing) ≤ 8° | "Move a little to your left/right" (direction from the user's point of view, respecting the mirrored preview). "Level the camera". |
-| `lighting` | mean luma 60–235, luma std ≥ 18; person box luma ≥ 0.6 × background luma | "It's too dark. Turn on a light or face a window." "Strong light behind you. Turn so the light is in front of you." |
-| `occlusion` | lower-limb mean visibility ≥ 0.7 and no required landmark below 0.5 for > 30% of frames | "Something is blocking your legs. Clear the space or adjust loose clothing." |
-| `stability` | standing still: RMS of knee/ankle positions about their mean / TL < 0.02 | "Hold still for a moment." |
-| `camera_motion` | background mean absolute frame difference (64×36 grayscale, outside the person box) < 12 | "The camera seems to be moving. Rest it on a stable surface." |
-| `view_angle` | detected view equals protocol view; midHip y in `[0.35, 0.75]` | "Face the camera directly." / "Turn side-on to the camera." / "Place the camera at about hip height." |
+Implemented in `packages/core/src/quality/gate.ts` (`QUALITY_THRESHOLDS`, the single source of these values) and fed by `apps/app/src/features/assessment/capture/pipeline.ts`. Pose checks use the live-smoothed frames of the last 1.0 s (at least 12 frames, at most 4 s on slow devices; fewer than 10 frames → every check `pending`, never a failure). Pixel checks use the median of the latest 5 frame-statistics samples (64 px grayscale, taken every 250 ms). `warn` gives advice and its fix on screen but does not block; `fail` on a required check blocks.
 
-The gate opens only when every required check passes continuously for 1.5 s; then a 3-second "hold steady" countdown starts the recording. Any required check failing during the countdown cancels it.
+| Check | Pass rule | Warning (advice only) | Blocks (`fail`) | Guidance (examples) |
+|---|---|---|---|---|
+| `person_present` | pose detected in ≥ 80 % of frames | | below 80 % | "We can't see anyone yet. Step into the frame." |
+| `full_body` | all `FULL_BODY_GATE` landmarks (side-on: nose and the near-side chain) with visibility ≥ 0.5 and inside a 2 % margin in ≥ 80 % of frames | arms out of frame | gate landmarks fail in > 20 % of frames | Names the region and edge: "Move the camera back or tilt it down so your feet are visible." |
+| `distance` | body height fraction `h = max(Y of 27–32) − Y(0)` (normalised) in `[0.50, 0.90]` | | `h > 0.90` or head and feet touching opposite edges; `h < 0.50` | "Step back about one step." / "Come about one step closer." (side-on: move the camera) |
+| `framing` | midHip x in `[0.30, 0.70]`; camera roll ≤ 8° (frontal view) | midHip x outside `[0.30, 0.70]`; roll > 8° | midHip x < 0.15 or > 0.85 | "Move a little to your left/right." (the person's own left/right) / "Level the camera so the picture is straight." |
+| `lighting` | mean luma 40–245, luma std ≥ 18, person box luma ≥ 0.6 × background luma | backlight (person < 0.6 × background); low contrast (std < 18) | mean luma < 40 or > 245; no statistics yet (`pending`) | "It's too dark. Turn on a light or face a window." / "Strong light behind you. Turn so the light is in front of you." |
+| `occlusion` | lower-limb mean visibility ≥ 0.6 and no required landmark below 0.5 in > 30 % of frames | | otherwise | "Something is blocking your legs. Clear the space or adjust loose clothing." |
+| `stability` | while standing still (setup and countdown, frontal protocols): RMS of knee/ankle positions about their mean / TL < 0.035 | 0.035 to < 0.08 (sway, a practice squat) | ≥ 0.08 (walking about, jumping, or landmarks jumping in poor light; about ±16 px of jitter at 720p) | "Hold still for a moment." / "Too much movement to start. Stand still in the starting position for a moment. If you already are, add more light so tracking can settle." |
+| `camera_motion` | median background motion (mean absolute grayscale difference between samples outside the padded person box, 0–255) < 12 | 12 to < 24, or ≥ 24 with fewer than 3 samples | ≥ 24 over at least 3 samples (a hand-held or moving camera) | "The camera seems to be moving. Rest the camera on a stable surface." / "The camera is moving too much to start. … Recording starts once the picture is steady." |
+| `view_angle` | detected view equals the protocol view (shoulder-width ratio ≥ 0.5 frontal, ≤ 0.4 side-on, otherwise ambiguous; a side-on protocol also accepts ambiguous); midHip y in `[0.35, 0.75]` | | otherwise | "Face the camera directly." / "Turn side-on to the camera." / "Place the camera at about hip height." |
+
+When background motion cannot be measured (no background region), `camera_motion` is `pending`, not required, and labelled "Camera movement is not being checked". `stability` is not checked for the side-on running protocol, because the person may already be running during setup, nor while recording.
+
+The gate opens once every required check has passed continuously for 0.7 s (a failure shorter than 0.4 s, such as one noisy frame or a hand passing the lens, is ignored); then a 3-second "hold steady" countdown starts the recording. A required check failing for 0.4 s or more during the countdown cancels it.
+
+Why these values: they are development defaults, checked against synthetic rig frames in `packages/core/src/quality/gate.test.ts` (including boundary cases) and chosen so that a steady setup with a still person is not held back. The blocking tiers for `stability` and `camera_motion` sit at about twice their warning limits, so only clearly unsteady setups wait. An earlier draft of this section listed stricter values (1.5 s window and hold, visibility 0.6 in 90 % of frames, luma 60–235, lower-limb visibility 0.7, stability 0.02 TL) that were never implemented. None of the values has yet been validated on a set of real phone recordings (good setup, too close or too far, dim, backlit, side-on running); that is the next tuning step.
 
 ## 14. Parity fixtures and tolerances
 

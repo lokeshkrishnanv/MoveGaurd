@@ -50,7 +50,8 @@ export const PLANNER_WARM_UP_ID = 'marching_warm_up';
 export const PLANNER_FOUNDATION_IDS: readonly string[] = ['glute_bridge', 'single_leg_balance', 'dead_bug', 'calf_raise'];
 export const PLANNER_WITHHELD_REASON =
   'You reported pain, so no exercise routine was created. Please see a qualified healthcare professional, such as a physiotherapist or doctor, before starting new exercises.';
-export const CLINICIAN_ASSIGNED_LABEL = 'Assigned by your physiotherapist';
+/** Generic default; the API names a verified profession (e.g. "Assigned by your physiotherapist") only when recorded. */
+export const CLINICIAN_ASSIGNED_LABEL = 'Assigned by your clinician';
 export const MAX_ASSIGNED_EXERCISES = 8;
 export const MAX_ASSIGNED_NOTE_CHARS = 500;
 

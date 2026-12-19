@@ -7,8 +7,8 @@ import type { CameraErrorKind } from '../../../services/camera/types';
 import { poseErrorCopy, type PoseLoadErrorKind } from '../../../services/pose/errors';
 import type { PoseModelVariant } from '../../../services/pose/device';
 import { formatAge, sessionAgeMs } from '../../../services/session/rules';
-import { interruptionCopy, PRIVACY_LINE, repsSaved } from './copy';
-import type { CaptureState } from './machine';
+import { BLOCKED_COPY, interruptionCopy, PRIVACY_LINE, repsSaved, RUN_RESTART_NOTE } from './copy';
+import type { CaptureState, SessionBlockReason } from './machine';
 
 function PanelShell({ eyebrow, title, children, actions }: { eyebrow: string; title: string; children: ReactNode; actions: ReactNode }) {
   return (
@@ -52,9 +52,16 @@ export function ExplainPanel(props: {
     >
       <p className="cap-page__lead">{PRIVACY_LINE}</p>
       {resume && (
-        <Banner tone="info" title={`${repsSaved(resume.completedRepCount)} Started ${formatAge(sessionAgeMs(resume))}.`}>
+        <Banner
+          tone="info"
+          title={
+            protocol.type === 'running'
+              ? `Run started ${formatAge(sessionAgeMs(resume))}.`
+              : `${repsSaved(resume.completedRepCount)} Started ${formatAge(sessionAgeMs(resume))}.`
+          }
+        >
           {protocol.type === 'running'
-            ? 'Set up the camera again. Once tracking passes the checks, confirm to continue running.'
+            ? 'Set up the camera again. Running is recorded in one continuous take, so once the checks pass and you confirm, the run starts again from the beginning. Your pain answer is kept.'
             : `Set up the camera again. Once tracking passes the checks, confirm to continue the remaining ${remaining} rep${remaining === 1 ? '' : 's'}.`}
         </Banner>
       )}
@@ -166,12 +173,15 @@ export function ProblemPanel(props: {
 export function InterruptedPanel(props: {
   state: CaptureState;
   reps: number;
+  /** running: resuming starts the run again (one continuous take) */
+  running?: boolean;
   onResume(): void;
   onFinish(): void;
   onLeave(): void;
 }) {
   const copy = interruptionCopy(props.state.interruption, props.reps);
   const recording = props.state.hasRecording;
+  const running = !!props.running;
   return (
     <PanelShell
       eyebrow="Interrupted"
@@ -183,7 +193,7 @@ export function InterruptedPanel(props: {
           </Button>
           {recording && props.reps > 0 && (
             <Button variant="secondary" onClick={props.onFinish}>
-              Finish with {props.reps} rep{props.reps === 1 ? '' : 's'}
+              {running ? 'Finish and analyse this run' : `Finish with ${props.reps} rep${props.reps === 1 ? '' : 's'}`}
             </Button>
           )}
           <Button variant="ghost" onClick={props.onLeave}>
@@ -198,8 +208,41 @@ export function InterruptedPanel(props: {
       {recording && (
         <p>
           Resuming turns the camera back on and repeats the camera checks. Nothing is measured until they pass and you confirm.
+          {running ? ` ${RUN_RESTART_NOTE}` : ''}
         </p>
       )}
+    </PanelShell>
+  );
+}
+
+/** The stored session can no longer be continued from this page (stale or second tab, expired, finished elsewhere). */
+export function BlockedPanel(props: { reason: SessionBlockReason; onStartFresh(): void; onUnfinished(): void; onResults?: () => void }) {
+  const copy = BLOCKED_COPY[props.reason];
+  return (
+    <PanelShell
+      eyebrow="Unfinished session"
+      title={copy.title}
+      actions={
+        <>
+          {props.onResults ? (
+            <Button variant="primary" onClick={props.onResults}>
+              Go to the results
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={props.onStartFresh}>
+              Start a fresh assessment
+            </Button>
+          )}
+          <Button variant="ghost" onClick={props.onUnfinished}>
+            Unfinished sessions
+          </Button>
+        </>
+      }
+    >
+      <p className="cap-page__lead" role="status">
+        {copy.body}
+      </p>
+      <p>The camera is off. Nothing more is recorded on this page.</p>
     </PanelShell>
   );
 }

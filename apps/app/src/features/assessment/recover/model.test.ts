@@ -57,9 +57,30 @@ describe('recovery view model', () => {
     expect(changed.explanation).toMatch(/updated/);
   });
 
+  it('lists a recording whose analysis failed, with a retry and a clear explanation', () => {
+    const item = toRecoveryItem(cp({ status: 'failed', error: 'analysis_failed', interruption: undefined }), NOW);
+    expect(item.state).toBe('failed');
+    expect(item.statusLabel).toBe('Could not be analysed');
+    expect(item.explanation).toMatch(/try the analysis again/);
+    expect(item.resumeTo).toBeNull();
+    expect(item.processingTo).toBe('/assess/session/abc%201/processing');
+    expect(item.processingLabel).toBe('Try analysis again');
+    expect(toRecoveryItem(cp({ status: 'processing' }), NOW).processingLabel).toBe('Continue to results');
+  });
+
   it('labels running progress in foot strikes', () => {
     const item = toRecoveryItem(cp({ type: 'running', completedRepCount: 1, status: 'paused', interruption: undefined }), NOW);
     expect(item.repsLabel).toBe('1 foot strike recorded');
     expect(item.statusLabel).toBe('Paused');
+  });
+
+  it('says a resumed run starts again (one continuous take), and keeps "Resume" for reps', () => {
+    const run = toRecoveryItem(cp({ type: 'running', completedRepCount: 12, status: 'interrupted' }), NOW);
+    expect(run.resumeLabel).toBe('Record the run again');
+    expect(run.explanation).toMatch(/one continuous take/);
+    expect(run.resumeTo).toBe('/assess/running/capture?resume=abc%201');
+    const squat = toRecoveryItem(cp({}), NOW);
+    expect(squat.resumeLabel).toBe('Resume');
+    expect(squat.explanation).toBeNull();
   });
 });

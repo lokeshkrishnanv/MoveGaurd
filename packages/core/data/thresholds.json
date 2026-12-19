@@ -332,5 +332,33 @@
       "tag": "form_drift",
       "mdc": 0.03
     }
+  ],
+  "comparisons": [
+    {
+      "metricId": "knee_flexion_peak",
+      "types": [
+        "jump_landing",
+        "squat",
+        "single_leg_squat"
+      ],
+      "polarity": "lower_is_worse",
+      "mdc": 5
+    },
+    {
+      "metricId": "squat_depth",
+      "types": [
+        "single_leg_squat"
+      ],
+      "polarity": "lower_is_worse",
+      "mdc": 0.03
+    },
+    {
+      "metricId": "knee_flexion_at_strike",
+      "types": [
+        "running"
+      ],
+      "polarity": "lower_is_worse",
+      "mdc": 5
+    }
   ]
 }

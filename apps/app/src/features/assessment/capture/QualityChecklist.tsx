@@ -35,6 +35,11 @@ function StatusMark({ status }: { status: QualityCheckResult['status'] }) {
   }
 }
 
+/** The first warning (advice that does not block) with a fix, in gate priority order. */
+export function firstWarning(report: QualityReport | null): QualityCheckResult | null {
+  return report?.checks.find((c) => c.status === 'warn' && !!c.fix) ?? null;
+}
+
 export function QualityChecklist({ report }: { report: QualityReport | null }) {
   if (!report) return null;
   return (
@@ -48,6 +53,7 @@ export function QualityChecklist({ report }: { report: QualityReport | null }) {
             {c.message}
             {!c.required && c.status !== 'pass' ? ' (advice only)' : ''}
           </span>
+          {(c.status === 'warn' || c.status === 'fail') && c.fix && <span className="cap-check__fix">{c.fix}</span>}
         </li>
       ))}
     </ul>

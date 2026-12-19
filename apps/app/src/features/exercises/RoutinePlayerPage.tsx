@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
-import type { AdherenceSummary, CueId, Exercise, RoutineLog, RoutinePlan } from '@moveguard/core';
+import { PLANNER_WITHHELD_REASON, type AdherenceSummary, type CueId, type Exercise, type RoutineLog, type RoutinePlan } from '@moveguard/core';
 import {
   Banner,
   Button,
@@ -43,17 +43,33 @@ import {
   type PlayerAction,
   type PlayerState,
 } from './routinePlayer';
+import { loadAdherence } from './localAdherence';
+import { routineAvailability } from './routineAvailability';
+import { SoundControls } from './SoundControls';
 import { useAsync } from './useAsync';
 import './exercises.css';
 
-const ROUTINE_CUES: CueId[] = ['stop_if_pain', 'next_exercise', 'switch_sides', 'set_complete', 'routine_complete', 'rest_10s', 'rest_15s', 'rest_20s', 'rest_30s', 'rest_45s'];
+const ROUTINE_CUES: CueId[] = [
+  'stop_if_pain',
+  'next_exercise',
+  'switch_sides',
+  'set_complete',
+  'routine_complete',
+  'rest_10s',
+  'rest_15s',
+  'rest_20s',
+  'rest_30s',
+  'rest_45s',
+];
 const VOICE_COMMANDS: VoiceCommand[] = ['pause', 'resume', 'next', 'repeat', 'stop'];
 
 export default function RoutinePlayerPage() {
   const repo = useRepository();
   const data = useAsync(async () => {
     const [routine, list] = await Promise.all([repo.getCurrentRoutine(), repo.listExercises()]);
-    return { routine, exercises: new Map(list.map((e) => [e.id, e])) };
+    // Reached from the dashboard, a bookmark or saved progress: the pain rule applies here too.
+    const { withheld } = await routineAvailability(repo, routine);
+    return { routine, exercises: new Map(list.map((e) => [e.id, e])), withheld };
   }, [repo]);
 
   if (data.status === 'loading') return <RouteFallback label="Loading your routine" />;
@@ -63,6 +79,26 @@ export default function RoutinePlayerPage() {
         <h1 className="mg-display-m">Routine</h1>
         <ErrorState title="Your routine did not load" body={userMessage(data.error)} onRetry={data.retry} headingLevel={2} />
       </div>
+    );
+  }
+  if (data.data.withheld) {
+    return (
+      <PageMessage
+        eyebrow="Routine"
+        title="No routine this time"
+        headingLevel={1}
+        actions={
+          <>
+            <ButtonLink to="/routine">Back to your routine</ButtonLink>
+            <ButtonLink to="/dashboard" variant="secondary">
+              Back to the dashboard
+            </ButtonLink>
+          </>
+        }
+      >
+        <p>{PLANNER_WITHHELD_REASON}</p>
+        <p className="mg-body-s mg-muted">Your earlier routine is still saved. Check with a professional before you return to it.</p>
+      </PageMessage>
     );
   }
   if (!data.data.routine || data.data.routine.items.length === 0) {
@@ -149,7 +185,7 @@ function Player({ plan, exercises }: { plan: RoutinePlan; exercises: Map<string,
       const log = await repo.logRoutine(plan.id, buildRoutineLog(stateRef.current, plan, Date.now()));
       clearProgress();
       setSave({ status: 'saved', log });
-      repo.getAdherence(7).then(setAdherence, () => setAdherence(null));
+      loadAdherence(repo, 7).then(setAdherence, () => setAdherence(null));
     } catch (err) {
       setSave({
         status: 'error',
@@ -353,6 +389,7 @@ function Player({ plan, exercises }: { plan: RoutinePlan; exercises: Map<string,
             </Button>
           </div>
 
+          <SoundControls coach={coach} state={coachState} />
           <VoiceCommandButton commands={VOICE_COMMANDS} onCommand={onVoice} />
         </section>
       </div>

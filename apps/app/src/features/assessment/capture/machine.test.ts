@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureReducer, hasUnsavedRecording, initialCaptureState, type CaptureEvent, type CaptureState } from './machine';
+import { captureReducer, hasUnsavedRecording, initialCaptureState, wantsScreenAwake, type CaptureEvent, type CaptureState } from './machine';
 
 const run = (s: CaptureState, ...events: CaptureEvent[]): CaptureState => events.reduce(captureReducer, s);
 const toSetup = (s = initialCaptureState()): CaptureState =>
@@ -128,5 +128,49 @@ describe('capture state machine', () => {
     expect(hasUnsavedRecording(toSetup())).toBe(false);
     expect(hasUnsavedRecording(toRecording())).toBe(true);
     expect(hasUnsavedRecording(run(toRecording(), { type: 'PAUSE' }))).toBe(true);
+  });
+
+  it('stops for good when the stored session cannot be continued from this page', () => {
+    for (const s of [initialCaptureState(true), toSetup(), toRecording(), run(toRecording(), { type: 'PAUSE' }), run(toRecording(), { type: 'INTERRUPT', reason: 'page_hidden' })]) {
+      const blocked = run(s, { type: 'BLOCKED', reason: 'other_tab' });
+      expect(blocked).toMatchObject({ phase: 'blocked', blocked: 'other_tab', gateOpen: false });
+      // terminal: nothing resumes, records or finishes from here
+      for (const e of [{ type: 'RESUME' }, { type: 'START_CAMERA' }, { type: 'GATE_OPEN' }, { type: 'FINISH', reason: 'user' }, { type: 'RETRY' }] as CaptureEvent[]) {
+        expect(run(blocked, e).phase).toBe('blocked');
+      }
+      expect(hasUnsavedRecording(blocked)).toBe(false);
+      expect(wantsScreenAwake(blocked)).toBe(false);
+    }
+    const done = run(toRecording(), { type: 'FINISH', reason: 'reps' }, { type: 'SAVED' });
+    expect(run(done, { type: 'BLOCKED', reason: 'finished' }).phase).toBe('done');
+  });
+
+  it('never resumes recording after a camera or model switch without the person confirming', () => {
+    for (const e of [{ type: 'SWITCH_CAMERA' }, { type: 'USE_MODEL' }] as CaptureEvent[]) {
+      let s = run(toRecording(), { type: 'PAUSE' }, e);
+      s = run(s, { type: 'CAMERA_READY' }, { type: 'VIDEO_READY', modelReady: true }, { type: 'MODEL_READY' });
+      expect(s.phase).toBe('revalidating');
+      s = run(s, { type: 'GATE_OPEN' });
+      expect(s.phase).toBe('revalidating'); // waits for "Continue assessment"
+      expect(run(s, { type: 'CONFIRM_RESUME' }).phase).toBe('countdown');
+    }
+    // before anything was recorded a switch simply returns to setup
+    const setup = run(toSetup(), { type: 'SWITCH_CAMERA' }, { type: 'CAMERA_READY' }, { type: 'VIDEO_READY', modelReady: true });
+    expect(run(setup, { type: 'GATE_OPEN' }).phase).toBe('countdown');
+  });
+
+  it('keeps the screen awake during hands-free setup and recording only', () => {
+    expect(wantsScreenAwake(initialCaptureState())).toBe(false);
+    expect(wantsScreenAwake(run(initialCaptureState(), { type: 'START_CAMERA' }))).toBe(true);
+    expect(wantsScreenAwake(toSetup())).toBe(true);
+    expect(wantsScreenAwake(run(toSetup(), { type: 'GATE_OPEN' }))).toBe(true);
+    expect(wantsScreenAwake(toRecording())).toBe(true);
+    // the automatic tracking-lost pause is still hands-free; a user pause lets the screen sleep
+    expect(wantsScreenAwake(run(toRecording(), { type: 'TRACKING_LOST' }))).toBe(true);
+    expect(wantsScreenAwake(run(toRecording(), { type: 'PAUSE' }))).toBe(false);
+    expect(wantsScreenAwake(run(toRecording(), { type: 'INTERRUPT', reason: 'visibility_hidden' }))).toBe(false);
+    expect(wantsScreenAwake(run(toRecording(), { type: 'FINISH', reason: 'reps' }))).toBe(false);
+    // returning from an interruption asks again once the camera restarts
+    expect(wantsScreenAwake(run(toRecording(), { type: 'INTERRUPT', reason: 'visibility_hidden' }, { type: 'RESUME' }))).toBe(true);
   });
 });

@@ -37,6 +37,43 @@ describe('computeAdherence', () => {
     expect(a.byDay).toEqual([{ date: '2026-12-14', status: 'none' }, { date: '2026-12-15', status: 'completed' }]);
   });
 
+  it('counts sessions on the local calendar day when given the person\'s time zone', () => {
+    // Los Angeles: Monday 18:00 and Tuesday 08:00 local are both Tuesday in UTC.
+    const la = 'America/Los_Angeles';
+    const logs = [log('2026-12-14T18:00:00-08:00'), log('2026-12-15T08:00:00-08:00')];
+    const now = new Date('2026-12-15T09:00:00-08:00');
+    expect(computeAdherence(logs, 2, now)).toMatchObject({ completedSessions: 1, streakDays: 1 }); // UTC: one day
+    const local = computeAdherence(logs, 2, now, la);
+    expect(local.byDay).toEqual([{ date: '2026-12-14', status: 'completed' }, { date: '2026-12-15', status: 'completed' }]);
+    expect(local).toMatchObject({ completedSessions: 2, streakDays: 2 });
+  });
+
+  it('puts a session just after midnight in India on the new local day', () => {
+    // Wednesday 00:30 IST is still Tuesday in UTC.
+    const a = computeAdherence([log('2026-12-16T00:30:00+05:30')], 2, new Date('2026-12-16T10:00:00+05:30'), 'Asia/Kolkata');
+    expect(a.byDay).toEqual([{ date: '2026-12-15', status: 'none' }, { date: '2026-12-16', status: 'completed' }]);
+  });
+
+  it('keeps consecutive local days consecutive across a daylight saving change and a month end', () => {
+    // US clocks go back on 2026-11-01; Berlin sessions across 31 Mar / 1 Apr after its March change.
+    const ny = computeAdherence(
+      [log('2026-10-31T21:00:00-04:00'), log('2026-11-01T21:00:00-05:00'), log('2026-11-02T07:00:00-05:00')],
+      3,
+      new Date('2026-11-02T12:00:00-05:00'),
+      'America/New_York',
+    );
+    expect(ny.byDay.map((d) => d.date)).toEqual(['2026-10-31', '2026-11-01', '2026-11-02']);
+    expect(ny).toMatchObject({ completedSessions: 3, streakDays: 3 });
+    const berlin = computeAdherence([log('2026-03-31T23:30:00+02:00'), log('2026-04-01T00:15:00+02:00', 'partial')], 2, new Date('2026-04-01T12:00:00+02:00'), 'Europe/Berlin');
+    expect(berlin.byDay).toEqual([{ date: '2026-03-31', status: 'completed' }, { date: '2026-04-01', status: 'partial' }]);
+  });
+
+  it('falls back to UTC days for an unknown time zone', () => {
+    const logs = [log('2026-12-14T23:30:00-05:00')];
+    const now = new Date('2026-12-15T12:00:00Z');
+    expect(computeAdherence(logs, 2, now, 'Not/A_Zone')).toEqual(computeAdherence(logs, 2, now));
+  });
+
   it('counts the streak of completed days ending today, beyond the window and through leap day and new year', () => {
     const days = ['2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02'];
     const a = computeAdherence(days.map((d) => log(`${d}T07:00:00Z`)), 3, new Date('2028-03-02T21:00:00Z'));

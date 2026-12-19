@@ -4,8 +4,10 @@
  * the outbox only remembers which sessions are waiting, so they can be retried when the device is back online.
  *
  * Entries are kept in localStorage under an `mg-` key, so "Delete all data" (services/data/deviceData.ts)
- * removes them together with everything else. An entry holds only a session id and timestamps.
+ * removes them together with everything else. An entry holds only a session id, timestamps and, in cloud mode,
+ * the account that queued it: other accounts never see or submit it, and it is deleted at sign-out.
  */
+import { canAccessSession, currentSessionOwner } from '../session/owner';
 
 export interface OutboxEntry {
   clientSessionId: string;
@@ -13,6 +15,8 @@ export interface OutboxEntry {
   /** Number of submissions that failed because the device was offline */
   attempts: number;
   lastAttemptAt: string;
+  /** Account that queued the session (cloud mode) */
+  ownerUid?: string;
 }
 
 /** The subset of the Web Storage API the outbox needs (injectable for tests). */
@@ -23,11 +27,14 @@ export interface OutboxStorage {
 }
 
 export interface Outbox {
+  /** Entries of the signed-in account (all entries in device-only mode). */
   list(): OutboxEntry[];
   has(clientSessionId: string): boolean;
   /** Adds the session, or records another failed attempt when it is already queued. */
   enqueue(clientSessionId: string, now?: Date): OutboxEntry;
   remove(clientSessionId: string): void;
+  /** Deletes every entry (any account) the predicate selects; returns how many were deleted. */
+  purge(shouldRemove: (entry: OutboxEntry) => boolean): number;
 }
 
 export const OUTBOX_KEY = 'mg-outbox';
@@ -41,7 +48,8 @@ function isEntry(v: unknown): v is OutboxEntry {
     e.clientSessionId.length > 0 &&
     typeof e.queuedAt === 'string' &&
     typeof e.lastAttemptAt === 'string' &&
-    typeof e.attempts === 'number'
+    typeof e.attempts === 'number' &&
+    (e.ownerUid === undefined || typeof e.ownerUid === 'string')
   );
 }
 
@@ -75,23 +83,32 @@ export function createOutbox(storage: OutboxStorage = memoryStorage()): Outbox {
     }
   };
 
+  const visible = (): OutboxEntry[] => read().filter((e) => canAccessSession(e));
+
   return {
-    list: read,
-    has: (id) => read().some((e) => e.clientSessionId === id),
+    list: visible,
+    has: (id) => visible().some((e) => e.clientSessionId === id),
     enqueue(id, now = new Date()) {
       const entries = read();
       const at = now.toISOString();
-      const existing = entries.find((e) => e.clientSessionId === id);
+      const existing = entries.find((e) => e.clientSessionId === id && canAccessSession(e));
+      const owner = currentSessionOwner();
       const entry: OutboxEntry = existing
         ? { ...existing, attempts: existing.attempts + 1, lastAttemptAt: at }
-        : { clientSessionId: id, queuedAt: at, attempts: 1, lastAttemptAt: at };
+        : { clientSessionId: id, queuedAt: at, attempts: 1, lastAttemptAt: at, ...(owner ? { ownerUid: owner } : {}) };
       write([...entries.filter((e) => e.clientSessionId !== id), entry]);
       return entry;
     },
     remove(id) {
       const entries = read();
-      const next = entries.filter((e) => e.clientSessionId !== id);
+      const next = entries.filter((e) => !(e.clientSessionId === id && canAccessSession(e)));
       if (next.length !== entries.length) write(next);
+    },
+    purge(shouldRemove) {
+      const entries = read();
+      const next = entries.filter((e) => !shouldRemove(e));
+      if (next.length !== entries.length) write(next);
+      return entries.length - next.length;
     },
   };
 }

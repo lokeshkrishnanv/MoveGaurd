@@ -4,7 +4,7 @@
  * clientSessionId), mark the session completed. No JSX here; the Processing page renders the stages.
  */
 import { extractFeatures, summarizeTracking, type AssessmentType, type SessionCheckpoint } from '@moveguard/core';
-import { OfflineError, type Repository } from '../data/types';
+import { ApiError, OfflineError, type Repository } from '../data/types';
 import { userMessage } from '../data/userMessage';
 import type { SessionStore } from '../session/types';
 import type { Outbox } from './outbox';
@@ -43,6 +43,8 @@ export type ProcessOutcome =
   | { kind: 'missing' }
   /** The recording was not finished (still recording, paused, interrupted) or was discarded */
   | { kind: 'unfinished'; status: SessionCheckpoint['status']; type: AssessmentType }
+  /** The analysis cannot succeed as things stand (stored as `failed`); the recording stays saved for a later try */
+  | { kind: 'failed'; message: string; type: AssessmentType }
   /** Anything else: a user-safe message; the recording stays saved for a retry */
   | { kind: 'error'; message: string };
 
@@ -58,6 +60,23 @@ export interface ProcessDeps {
 
 export const PROCESSING_ERROR = 'We could not analyse this recording. It is still saved on this device, so you can try again.';
 const LOAD_ERROR = 'We could not open this recording on your device. Please try again.';
+/** Shown for a `failed` session: the recording itself could not be measured. */
+export const ANALYSIS_FAILED =
+  'The movement in this recording could not be measured. This can happen when tracking was too unsteady. The recording is still saved on this device: you can try the analysis again, or record a fresh assessment.';
+/** Storing kept failing: after this many attempts the session is marked `failed` (it can still be retried). */
+export const MAX_PROCESSING_ATTEMPTS = 3;
+
+/** Error codes stored on a `failed` checkpoint. */
+export type ProcessingFailure = 'analysis_failed' | 'invalid_recording' | 'storage_failed';
+
+/** A repository rejection that a retry cannot fix (the recording itself was refused). */
+function isDeterministic(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 400 || err.status === 422);
+}
+
+async function markFailed(store: SessionStore, cp: SessionCheckpoint, error: ProcessingFailure, attempts: number): Promise<void> {
+  await store.markStatus(cp.clientSessionId, 'failed', { error, attempts }).catch(() => undefined);
+}
 
 /** Waits for the next paint so stage text is visible before synchronous analysis starts. */
 export function nextPaint(): Promise<void> {
@@ -90,14 +109,22 @@ async function run(clientSessionId: string, deps: ProcessDeps): Promise<ProcessO
   if (UNFINISHED.has(checkpoint.status)) return { kind: 'unfinished', status: checkpoint.status, type };
 
   const session = checkpoint.session;
+  const attempts = (checkpoint.attempts ?? 0) + 1;
   try {
-    deps.onStage?.('tracking', type);
-    await pause();
-    summarizeTracking(session, session.reps.filter((r) => r.valid).length);
+    let features;
+    try {
+      deps.onStage?.('tracking', type);
+      await pause();
+      summarizeTracking(session, session.reps.filter((r) => r.valid).length);
 
-    deps.onStage?.('measuring', type);
-    await pause();
-    const features = extractFeatures(session);
+      deps.onStage?.('measuring', type);
+      await pause();
+      features = extractFeatures(session);
+    } catch {
+      // The same recording fails the same way every time: say so instead of offering endless retries.
+      await markFailed(store, checkpoint, 'analysis_failed', attempts);
+      return { kind: 'failed', message: ANALYSIS_FAILED, type };
+    }
 
     deps.onStage?.('storing', type);
     await pause();
@@ -112,13 +139,23 @@ async function run(clientSessionId: string, deps: ProcessDeps): Promise<ProcessO
         }
         return { kind: 'queued' };
       }
+      if (isDeterministic(err)) {
+        await markFailed(store, checkpoint, 'invalid_recording', attempts);
+        return { kind: 'failed', message: ANALYSIS_FAILED, type };
+      }
+      if (attempts >= MAX_PROCESSING_ATTEMPTS) {
+        await markFailed(store, checkpoint, 'storage_failed', attempts);
+        return { kind: 'failed', message: userMessage(err, PROCESSING_ERROR), type };
+      }
+      await store.markStatus(clientSessionId, checkpoint.status, { attempts }).catch(() => undefined);
       return { kind: 'error', message: userMessage(err, PROCESSING_ERROR) };
     }
 
     deps.onStage?.('preparing', type);
     outbox.remove(clientSessionId);
     try {
-      await store.markStatus(clientSessionId, 'completed', { assessmentId: record.id });
+      // The stored assessment holds what results need; the device copy keeps no pose frames once it is stored.
+      await store.markStatus(clientSessionId, 'completed', { assessmentId: record.id, session: { ...session, frames: [] } });
     } catch {
       // The assessment is stored and submissions are idempotent, so a failed status update is harmless.
     }

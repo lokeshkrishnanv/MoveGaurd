@@ -2,12 +2,14 @@
  * Capture flow as an explicit state machine (pure reducer, unit-tested):
  * explain → requesting → (denied | no_camera | in_use | error) → initializing_camera → loading_model → setup
  * → countdown → recording ⇄ paused → interrupted → revalidating → finishing → done.
+ * Any phase → blocked when the stored session can no longer be continued from this page (finished, discarded or
+ * expired elsewhere, taken over by another tab).
  *
  * Rules (docs/ARCHITECTURE.md §5): recording only starts after the gate opens and the countdown completes;
  * an interruption always stops the camera and needs camera → model → gate → (user confirms) before recording
  * continues; tracking loss pauses automatically and resumes only after the gate passes again.
  */
-import type { InterruptionReason } from '@moveguard/core';
+import type { AssessmentType, InterruptionReason } from '@moveguard/core';
 import type { CameraErrorInfo } from '../../../services/camera/types';
 
 export type CapturePhase =
@@ -26,7 +28,24 @@ export type CapturePhase =
   | 'interrupted'
   | 'revalidating'
   | 'finishing'
-  | 'done';
+  | 'done'
+  | 'blocked';
+
+/**
+ * Why this page stopped: the stored session was finished, failed, discarded or expired, another tab or window took
+ * it over, it belongs to another account, or it is no longer stored (same reasons as an unusable ?resume= link).
+ */
+export type SessionBlockReason =
+  | 'missing'
+  | 'wrong_type'
+  | 'unavailable'
+  | 'expired'
+  | 'version_mismatch'
+  | 'abandoned'
+  | 'failed'
+  | 'finished'
+  | 'other_tab'
+  | 'other_account';
 
 export type PauseReason = 'user' | 'tracking_lost';
 export type FinishReason = 'reps' | 'duration' | 'user';
@@ -54,6 +73,8 @@ export interface CaptureState {
   /** where camera/model setup returns to */
   gatePhase: GatePhase;
   finishReason: FinishReason | null;
+  /** set in the blocked phase */
+  blocked: SessionBlockReason | null;
 }
 
 export type CaptureEvent =
@@ -76,6 +97,7 @@ export type CaptureEvent =
   | { type: 'FINISH'; reason: FinishReason }
   | { type: 'SAVED' }
   | { type: 'SAVE_FAILED'; detail: string }
+  | { type: 'BLOCKED'; reason: SessionBlockReason }
   | { type: 'RETRY' };
 
 export function initialCaptureState(resuming = false): CaptureState {
@@ -90,6 +112,7 @@ export function initialCaptureState(resuming = false): CaptureState {
     gateOpen: false,
     gatePhase: resuming ? 'revalidating' : 'setup',
     finishReason: null,
+    blocked: null,
   };
 }
 
@@ -108,9 +131,39 @@ export function isErrorPhase(phase: CapturePhase): boolean {
   return phase === 'denied' || phase === 'no_camera' || phase === 'in_use' || phase === 'error';
 }
 
+/**
+ * Running is recorded in one continuous take: cadence spans first to last strike and step times would include the
+ * gap, so a resumed run starts again instead of continuing (docs/ANALYSIS_SPEC.md §6, running).
+ */
+export function restartsTakeOnResume(type: AssessmentType): boolean {
+  return type === 'running';
+}
+
 /** A recording with saved progress that leaving the page would interrupt. */
 export function hasUnsavedRecording(s: CaptureState): boolean {
   return s.hasRecording && (s.phase === 'recording' || s.phase === 'paused' || s.phase === 'countdown' || s.phase === 'revalidating');
+}
+
+/**
+ * Keep the screen on while the person sets up and records hands-free (camera start, checks, countdown,
+ * recording, and the automatic tracking-lost pause). A user pause, an interruption, errors and finishing
+ * release it.
+ */
+export function wantsScreenAwake(s: CaptureState): boolean {
+  switch (s.phase) {
+    case 'requesting':
+    case 'initializing_camera':
+    case 'loading_model':
+    case 'setup':
+    case 'countdown':
+    case 'recording':
+    case 'revalidating':
+      return true;
+    case 'paused':
+      return s.pauseReason === 'tracking_lost';
+    default:
+      return false;
+  }
 }
 
 function toCountdown(s: CaptureState, from: GatePhase): CaptureState {
@@ -142,13 +195,29 @@ export function captureReducer(s: CaptureState, e: CaptureEvent): CaptureState {
       if (s.phase !== 'loading_model' && !isLivePhase(s.phase)) return s;
       return { ...s, phase: 'error', gateOpen: false, error: { source: 'model', kind: e.kind, detail: e.detail } };
 
+    // With reps already saved, recording continues only after the person confirms again (never straight from a
+    // camera or model switch, e.g. after a user pause).
     case 'USE_MODEL':
       if (s.phase !== 'setup' && s.phase !== 'revalidating' && !(s.phase === 'paused' && s.pauseReason === 'user')) return s;
-      return { ...s, phase: 'loading_model', gateOpen: false, gatePhase: s.hasRecording ? 'revalidating' : 'setup' };
+      return {
+        ...s,
+        phase: 'loading_model',
+        gateOpen: false,
+        gatePhase: s.hasRecording ? 'revalidating' : 'setup',
+        needsConfirm: s.hasRecording,
+        confirmed: false,
+      };
 
     case 'SWITCH_CAMERA':
       if (s.phase !== 'setup' && s.phase !== 'revalidating' && s.phase !== 'paused' && s.phase !== 'countdown') return s;
-      return { ...s, phase: 'requesting', gateOpen: false, gatePhase: s.hasRecording ? 'revalidating' : 'setup' };
+      return {
+        ...s,
+        phase: 'requesting',
+        gateOpen: false,
+        gatePhase: s.hasRecording ? 'revalidating' : 'setup',
+        needsConfirm: s.hasRecording,
+        confirmed: false,
+      };
 
     case 'GATE_OPEN': {
       const next = { ...s, gateOpen: true };
@@ -214,6 +283,11 @@ export function captureReducer(s: CaptureState, e: CaptureEvent): CaptureState {
 
     case 'SAVE_FAILED':
       return s.phase === 'finishing' ? { ...s, phase: 'error', error: { source: 'save', kind: 'save', detail: e.detail } } : s;
+
+    case 'BLOCKED':
+      // Terminal for this page: nothing is recorded or stored any more.
+      if (s.phase === 'done' || s.phase === 'blocked') return s;
+      return { ...s, phase: 'blocked', blocked: e.reason, gateOpen: false, pauseReason: null };
 
     case 'RETRY':
       if (!isErrorPhase(s.phase)) return s;

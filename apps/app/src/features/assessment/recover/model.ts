@@ -14,7 +14,11 @@ export interface RecoveryItem {
   /** why a fresh assessment is needed (expired / protocol changed) */
   explanation: string | null;
   resumeTo: string | null;
+  /** label of the resume link (running starts the take again) */
+  resumeLabel: string;
   processingTo: string | null;
+  /** label of the processing link: continue a waiting analysis, or try a failed one again */
+  processingLabel: string;
   startFreshTo: string;
 }
 
@@ -31,6 +35,7 @@ const REASON_LABEL: Partial<Record<InterruptionReason, string>> = {
 
 function statusLabel(cp: SessionCheckpoint, state: RecoveryState): string {
   if (state === 'processing') return 'Recorded, waiting for analysis';
+  if (state === 'failed') return 'Could not be analysed';
   if (state === 'expired') return 'Expired';
   if (state === 'version_mismatch') return 'Needs a fresh start';
   switch (cp.status) {
@@ -85,9 +90,15 @@ export function toRecoveryItem(cp: SessionCheckpoint, now: number = Date.now()):
         ? 'It was started more than 72 hours ago. Your movement may have changed since then, so a fresh assessment is needed.'
         : state === 'version_mismatch'
           ? 'The assessment protocol has been updated since this session was recorded, so its reps cannot be combined with new ones.'
-          : null,
+          : state === 'failed'
+            ? 'The analysis stopped with an error, so there are no results yet. The recording is still saved on this device: try the analysis again, or start a fresh assessment.'
+            : state === 'resumable' && cp.type === 'running' && reps > 0
+              ? 'Running is recorded in one continuous take, so resuming starts the run again from the beginning. Your pain answer is kept.'
+              : null,
     resumeTo: state === 'resumable' ? `/assess/${cp.type}/capture?resume=${enc}` : null,
-    processingTo: state === 'processing' ? `/assess/session/${enc}/processing` : null,
+    resumeLabel: cp.type === 'running' && reps > 0 ? 'Record the run again' : 'Resume',
+    processingTo: state === 'processing' || state === 'failed' ? `/assess/session/${enc}/processing` : null,
+    processingLabel: state === 'failed' ? 'Try analysis again' : 'Continue to results',
     startFreshTo: `/assess/${cp.type}`,
   };
 }

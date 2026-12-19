@@ -76,3 +76,13 @@ export function clockText(ms: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+/** Who assigned a clinician routine: the label the API provides, or the generic wording. */
+export function assignedByText(label: string | undefined): string {
+  return label?.trim() || 'Assigned by your clinician';
+}
+
+/** Heading of the note on an assigned routine, matching who assigned it ("Note from your clinician"). */
+export function noteFromText(assignedByLabel: string | undefined): string {
+  const m = /^Assigned by (.+)$/.exec(assignedByLabel?.trim() ?? '');
+  return m ? `Note from ${m[1]}` : 'Note from your clinician';
+}

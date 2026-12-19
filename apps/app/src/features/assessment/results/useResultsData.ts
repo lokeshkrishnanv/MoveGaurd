@@ -7,7 +7,14 @@ export type ResultsState =
   | { status: 'loading' }
   | { status: 'not_found' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; record: AssessmentRecord; baselines: Baseline[]; routine: RoutinePlan | null };
+  | {
+      status: 'ready';
+      record: AssessmentRecord;
+      baselines: Baseline[];
+      routine: RoutinePlan | null;
+      /** the current baseline of this type, loaded when the record has no stored comparison (null otherwise) */
+      baselineRecord: AssessmentRecord | null;
+    };
 
 export function useResultsData(assessmentId: string | undefined) {
   const repository = useRepository();
@@ -28,7 +35,11 @@ export function useResultsData(assessmentId: string | undefined) {
           repository.listBaselines().catch(() => [] as Baseline[]),
           repository.getCurrentRoutine().catch(() => null),
         ]);
-        if (!cancelled) setState({ status: 'ready', record, baselines, routine });
+        // Recorded before a baseline was set: the stored record has no comparison, so compare on this page.
+        const current = baselines.find((b) => b.type === record.type);
+        const needsBaseline = !!current && current.assessmentId !== record.id && !record.baselineComparison?.items.length;
+        const baselineRecord = current && needsBaseline ? await repository.getAssessment(current.assessmentId).catch(() => null) : null;
+        if (!cancelled) setState({ status: 'ready', record, baselines, routine, baselineRecord });
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiError && (err.status === 404 || err.code === 'not_found')) setState({ status: 'not_found' });

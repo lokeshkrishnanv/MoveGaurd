@@ -82,18 +82,32 @@ export class SessionRecorder {
     this.setVideo(video);
   }
 
+  /**
+   * Drop everything recorded so far (running: metrics such as cadence and step-time asymmetry need one continuous
+   * take, so a resumed run starts again instead of being stitched to the earlier one).
+   */
+  restartTake(): void {
+    this.frames = [];
+    this.reps = [];
+    this.offset = 0;
+  }
+
   /** Session time for a pipeline time in the current segment. */
   toSessionT(pipelineT: number): number {
     return pipelineT + this.offset;
   }
 
-  /** Record one RAW frame (and feed its smoothed twin to the live counter). Returns live events in session time. */
-  push(raw: PoseFrame, smoothed: SmoothedFrame): { events: LiveRepEvent[]; newReps: RepSegment[] } {
+  /**
+   * Record one RAW frame (and feed its smoothed twin to the live counter). Returns live events in session time.
+   * `countable` false (a tracking failure): the frame is kept for the offline analysis but never counts a rep.
+   */
+  push(raw: PoseFrame, smoothed: SmoothedFrame, countable = true): { events: LiveRepEvent[]; newReps: RepSegment[] } {
     if (!this.segmentOpen || !this.counter) return { events: [], newReps: [] };
     const t = this.toSessionT(raw.t);
     const last = this.lastT;
     if (last !== null && t <= last) return { events: [], newReps: [] };
     this.frames.push({ t, landmarks: raw.landmarks, world: raw.world });
+    if (!countable) return { events: [], newReps: [] };
     const events = this.counter.push({ ...smoothed, t });
     const newReps: RepSegment[] = [];
     for (const ev of events) {

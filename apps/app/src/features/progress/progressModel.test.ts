@@ -47,10 +47,28 @@ describe('measurement trends', () => {
     record({ id: 'm4', createdAt: '2026-12-01T12:00:00Z', score: 40, metrics: kneeIn(8, 7) }),
   ];
 
-  it('offers only measured, non-drift metrics of the type', () => {
+  it('offers only measured metrics of the type', () => {
     const ids = metricOptions('squat', records).map((o) => o.id);
     expect(ids).toEqual(['knee_in_angle_peak', 'squat_depth']);
     expect(metricOptions('running', records)).toEqual([]);
+  });
+
+  it('charts form drift over the set across assessments once it was measured', () => {
+    const drift = (v: number | null): MetricValue[] => [
+      ...kneeIn(10, 10),
+      { id: 'form_drift_knee_in', value: v, unit: 'deg', ...(v === null ? { reason: 'insufficient_reps' as const } : {}) },
+    ];
+    const withDrift = [
+      record({ id: 'd1', createdAt: '2026-11-01T12:00:00Z', score: 50, metrics: drift(6) }),
+      record({ id: 'd2', createdAt: '2026-12-01T12:00:00Z', score: 45, metrics: drift(2) }),
+    ];
+    const option = metricOptions('squat', withDrift).find((o) => o.id === 'form_drift_knee_in');
+    expect(option).toBeDefined();
+    const trend = measurementTrend(withDrift, 'squat', option!);
+    expect(trend.series[0]!.points.map((p) => p.value)).toEqual([6, 2]);
+    // never measured (e.g. too few reps every time): not offered
+    const never = [record({ id: 'n1', createdAt: '2026-11-01T12:00:00Z', score: 50, metrics: drift(null) })];
+    expect(metricOptions('squat', never).map((o) => o.id)).not.toContain('form_drift_knee_in');
   });
 
   it('builds left/right series with labelled gaps and without retakes', () => {

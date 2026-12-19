@@ -3,6 +3,7 @@
  * confidence factors, retake explanations and baseline display. Plain, calm, non-diagnostic language.
  */
 import {
+  compareToBaseline,
   formatMetricValue,
   getErrorTag,
   getProtocol,
@@ -434,14 +435,39 @@ export type BaselineView =
   | { kind: 'unavailable' }
   | { kind: 'is_baseline' }
   | { kind: 'comparison'; baselineDate: string; rows: BaselineRow[]; scoreDelta?: number }
-  /** No comparison: offer to set this assessment as the baseline (replacing `hasOther` when true) */
-  | { kind: 'can_set'; hasOther: boolean };
+  /** No comparison: offer to set this assessment as the baseline (replacing `hasOther` when true), and say why */
+  | { kind: 'can_set'; hasOther: boolean; reason?: BaselineGap };
 
-export function buildBaselineView(record: Pick<AssessmentRecord, 'id' | 'type' | 'status' | 'risk' | 'baselineComparison'>, baselines: readonly Baseline[]): BaselineView {
+/** Why this assessment is not compared with the current baseline. */
+export type BaselineGap = 'baseline_later' | 'different_view' | 'baseline_not_scored' | 'nothing_in_common' | 'baseline_unavailable';
+
+export function buildBaselineView(
+  record: Pick<AssessmentRecord, 'id' | 'type' | 'status' | 'risk' | 'baselineComparison' | 'view' | 'createdAt' | 'features'>,
+  baselines: readonly Baseline[],
+  baselineRecord: Pick<AssessmentRecord, 'id' | 'status' | 'risk' | 'view' | 'createdAt' | 'features'> | null = null,
+): BaselineView {
   if (isRetake(record)) return { kind: 'unavailable' };
   const current = baselines.find((b) => b.type === record.type);
   if (current?.assessmentId === record.id) return { kind: 'is_baseline' };
-  const cmp = record.baselineComparison;
+  let cmp = record.baselineComparison;
+  let gap: BaselineGap | undefined;
+  if (current && !cmp?.items.length) {
+    // No comparison was stored with this assessment (it was recorded before the baseline was set): compare here.
+    if (!baselineRecord || baselineRecord.id !== current.assessmentId) gap = 'baseline_unavailable';
+    else if (baselineRecord.createdAt > record.createdAt) gap = 'baseline_later';
+    else if (isRetake(baselineRecord)) gap = 'baseline_not_scored';
+    else if (baselineRecord.view !== record.view) gap = 'different_view';
+    else {
+      const computed = compareToBaseline(record.features, record.risk.score, {
+        assessmentId: baselineRecord.id,
+        date: baselineRecord.createdAt,
+        features: baselineRecord.features,
+        score: baselineRecord.risk.score,
+      });
+      if (computed.items.length) cmp = computed;
+      else gap = 'nothing_in_common';
+    }
+  }
   if (cmp && cmp.items.length) {
     const rows: BaselineRow[] = cmp.items.map((it) => {
       // Shown values and the change are derived from display-rounded numbers so "5° → 4°" never reads as "0°"; the
@@ -464,7 +490,32 @@ export function buildBaselineView(record: Pick<AssessmentRecord, 'id' | 'type' |
     if (typeof cmp.scoreDelta === 'number') view.scoreDelta = cmp.scoreDelta;
     return view;
   }
-  return { kind: 'can_set', hasOther: !!current };
+  const view: BaselineView = { kind: 'can_set', hasOther: !!current };
+  if (current && gap) view.reason = gap;
+  return view;
+}
+
+/** The sentence BaselineSection shows when this assessment is not compared with the current baseline. */
+export function baselineGapText(reason: BaselineGap | undefined, name: string): string {
+  switch (reason) {
+    case 'baseline_later':
+      return `Your current ${name} baseline was recorded after this assessment, so this one is not compared with it.`;
+    case 'different_view':
+      return `Your ${name} baseline was recorded from a different camera angle, so the measurements cannot be compared.`;
+    case 'baseline_not_scored':
+      return `Your ${name} baseline could not be scored, so there is nothing to compare this assessment with.`;
+    case 'nothing_in_common':
+      return `This assessment and your ${name} baseline have no measurements in common to compare.`;
+    default:
+      return `This assessment could not be compared with your current ${name} baseline.`;
+  }
+}
+
+/** Heading of a clinician review: the API's label ("Your physiotherapist" only for a verified profession), else generic. */
+export function reviewedByText(reviewerLabel: string | undefined): string {
+  const label = reviewerLabel?.trim();
+  if (!label) return 'Reviewed by your clinician';
+  return `Reviewed by ${/^Your\b/.test(label) ? `y${label.slice(1)}` : label}`;
 }
 
 export function scoreDeltaText(delta: number): string {

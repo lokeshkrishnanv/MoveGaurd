@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { synthesizeSession, type AssessmentRecord, type Baseline, type SyntheticSessionSpec } from '@moveguard/core';
 import { processSessionOnDevice } from '../../../services/data/local/pipeline';
 import {
+  baselineGapText,
   buildBaselineView,
   buildMetricGroups,
   buildPatterns,
@@ -12,6 +13,7 @@ import {
   isRetake,
   isSimulated,
   reasonText,
+  reviewedByText,
   scoreDeltaText,
   severityWord,
 } from './resultsModel';
@@ -178,6 +180,37 @@ describe('baseline display', () => {
 
   it('never offers a baseline for retake records', () => {
     expect(buildBaselineView(lowConfidence, [])).toEqual({ kind: 'unavailable' });
+  });
+
+  it('compares on the page when the assessment was recorded before the baseline was set', () => {
+    const earlier = recordFor({ type: 'squat', reps: 6, seed: 1001, leadOutSec: 0.5 }, 'a5'); // stored without a comparison
+    expect(earlier.baselineComparison?.items.length ?? 0).toBe(0);
+    const view = buildBaselineView(earlier, [baselineFor(squatValgus)], squatValgus);
+    expect(view.kind).toBe('comparison');
+    if (view.kind === 'comparison') expect(view.rows.length).toBeGreaterThan(0);
+  });
+
+  it('gives the real reason when no comparison is possible', () => {
+    const earlier = recordFor({ type: 'squat', reps: 6, seed: 1001, leadOutSec: 0.5 }, 'a6');
+    const base = [baselineFor(squatValgus)];
+    const reason = (baselineRecord: AssessmentRecord | null) => {
+      const v = buildBaselineView(earlier, base, baselineRecord);
+      return v.kind === 'can_set' ? v.reason : v.kind;
+    };
+    expect(reason({ ...squatValgus, createdAt: '2026-12-16T09:00:00Z' })).toBe('baseline_later');
+    expect(reason({ ...squatValgus, view: 'sagittal' })).toBe('different_view');
+    expect(reason(null)).toBe('baseline_unavailable');
+    const notScored = buildBaselineView(earlier, [baselineFor(lowConfidence)], lowConfidence);
+    expect(notScored).toMatchObject({ kind: 'can_set', hasOther: true, reason: 'baseline_not_scored' });
+    expect(baselineGapText('baseline_later', 'squat')).toMatch(/recorded after this assessment/);
+    expect(baselineGapText('different_view', 'squat')).toMatch(/different camera angle/);
+    expect(baselineGapText(undefined, 'squat')).toBe('This assessment could not be compared with your current squat baseline.');
+  });
+
+  it('names the reviewer only as the API labels them', () => {
+    expect(reviewedByText('Your physiotherapist')).toBe('Reviewed by your physiotherapist');
+    expect(reviewedByText('Your clinician')).toBe('Reviewed by your clinician');
+    expect(reviewedByText(undefined)).toBe('Reviewed by your clinician');
   });
 
   it('describes score changes with the direction spelled out', () => {

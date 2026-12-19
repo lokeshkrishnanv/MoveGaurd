@@ -9,7 +9,12 @@
  * - `lighting` and `camera_motion` use the latest 5 `stats` samples (medians). Missing person/background luma
  *   skips only the backlight rule. Without any `backgroundMotion`, camera_motion is `pending` and not required
  *   (best effort, labelled "not being checked"); without any stats, lighting is `pending` and blocks.
- * - `stability` is evaluated only when `expectStill` (otherwise `pass`, "Not checked while moving").
+ *   A moving background warns from `backgroundMotionMax`; it blocks only when severe (`backgroundMotionFail`)
+ *   over at least `motionFailSamples` samples, so a person walking past or a light flicker never holds the start.
+ * - `stability` is evaluated only when `expectStill` (otherwise `pass`, "Not checked while moving") and not for
+ *   side-on protocols (running: the person may already be running during setup). It warns from
+ *   `stabilityRmsTL` and blocks only for large movement or jitter (`stabilityFailRmsTL`, e.g. walking about, or
+ *   landmarks jumping in poor light); ordinary sway or a practice squat stays advice only.
  * - `allRequiredPass`: every required check is `pass` or `warn`. `primaryIssue`: first failing required check in
  *   the order person_present, full_body, distance, view_angle, framing, lighting, occlusion, camera_motion, stability.
  */
@@ -49,12 +54,29 @@ export const QUALITY_THRESHOLDS = {
   requiredVisibility: 0.5,
   maxLowVisibilityShare: 0.3,
   stabilityRmsTL: 0.035,
+  /** blocking stability limit: about ±16 px of knee/ankle jitter at 720p and a normal distance (twice the warning) */
+  stabilityFailRmsTL: 0.08,
   backgroundMotionMax: 12,
+  /** blocking camera-motion limit (mean absolute luma change of the background between samples, 0–255) */
+  backgroundMotionFail: 24,
+  /** samples needed before camera motion may block (about 0.75 s at 4 samples per second) */
+  motionFailSamples: 3,
   frontalSWR: 0.5,
   sagittalSWR: 0.4,
   midHipYMin: 0.35,
   midHipYMax: 0.75,
   statsSamples: 5,
+} as const;
+
+/**
+ * Gate timing (ANALYSIS_SPEC §13): quality window, continuous pass before the countdown, failures short enough
+ * to ignore, and the hold-steady countdown. The app's live pipeline uses these values.
+ */
+export const QUALITY_GATE_TIMING = {
+  windowMs: 1000,
+  holdMs: 700,
+  graceMs: 400,
+  countdownMs: 3000,
 } as const;
 
 /** Display / priority order of the checks. */
@@ -374,9 +396,9 @@ function checkStability(w: WindowInfo, expectStill: boolean, protocolView: Camer
   }
   if (!cnt) return pending('stability');
   const rms = Math.sqrt(sq / cnt) / w.tl;
-  return rms < Q.stabilityRmsTL
-    ? result('stability', 'pass', true, C.pass, { value: rms })
-    : result('stability', 'warn', true, C.fail, { fix: C.fix, value: rms });
+  if (rms < Q.stabilityRmsTL) return result('stability', 'pass', true, C.pass, { value: rms });
+  if (rms < Q.stabilityFailRmsTL) return result('stability', 'warn', true, C.fail, { fix: C.fix, value: rms });
+  return result('stability', 'fail', true, C.severe, { fix: C.severeFix, value: rms });
 }
 
 function checkCameraMotion(stats: readonly FrameStats[]): QualityCheckResult {
@@ -386,9 +408,11 @@ function checkCameraMotion(stats: readonly FrameStats[]): QualityCheckResult {
   if (!s.length) return pending('camera_motion', true, C.pending);
   if (!m.length) return result('camera_motion', 'pending', false, C.unavailable);
   const v = median(m);
-  return v < Q.backgroundMotionMax
-    ? result('camera_motion', 'pass', true, C.pass, { value: v })
-    : result('camera_motion', 'warn', true, C.fail, { fix: C.fix, value: v });
+  if (v < Q.backgroundMotionMax) return result('camera_motion', 'pass', true, C.pass, { value: v });
+  if (v >= Q.backgroundMotionFail && m.length >= Q.motionFailSamples) {
+    return result('camera_motion', 'fail', true, C.severe, { fix: C.severeFix, value: v });
+  }
+  return result('camera_motion', 'warn', true, C.fail, { fix: C.fix, value: v });
 }
 
 /** Evaluate every check for the current window. Never throws on empty input (returns 'pending'). */
@@ -450,7 +474,11 @@ export class QualityGate {
    * holdMs: continuous passing before the countdown (short, so capture starts quickly once the person is in place).
    * graceMs: a failure shorter than this (one noisy frame, a hand passing the lens) is ignored instead of resetting.
    */
-  constructor(public holdMs = 700, public countdownMs = 3000, public graceMs = 400) {}
+  constructor(
+    public holdMs: number = QUALITY_GATE_TIMING.holdMs,
+    public countdownMs: number = QUALITY_GATE_TIMING.countdownMs,
+    public graceMs: number = QUALITY_GATE_TIMING.graceMs,
+  ) {}
 
   update(report: QualityReport, nowMs: number): GateState {
     if (!Number.isFinite(nowMs)) return { open: false, passingForMs: 0, countdownMs: null };

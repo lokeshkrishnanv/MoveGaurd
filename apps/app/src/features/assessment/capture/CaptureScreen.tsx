@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@moveguard/ui';
 import type { CameraErrorKind } from '../../../services/camera/types';
 import { hasUnsavedRecording, isErrorPhase } from './machine';
 import { LiveView } from './LiveView';
-import { CameraErrorPanel, ExplainPanel, InterruptedPanel, ProblemPanel } from './panels';
+import { BlockedPanel, CameraErrorPanel, ExplainPanel, InterruptedPanel, ProblemPanel } from './panels';
 import { useCaptureController } from './useCaptureController';
 import './capture.css';
 
@@ -59,8 +59,31 @@ export function CaptureScreen(props: { type: AssessmentType; painReported: boole
         onBack={requestExit}
       />
     );
+  } else if (state.phase === 'blocked') {
+    const reason = state.blocked ?? 'missing';
+    view = (
+      <BlockedPanel
+        reason={reason}
+        onStartFresh={() => void navigate(`/assess/${props.type}`, { replace: true })}
+        onUnfinished={() => void navigate('/assess/recover', { replace: true })}
+        onResults={
+          reason === 'finished'
+            ? () => void navigate(`/assess/session/${encodeURIComponent(snap.clientSessionId)}/processing`, { replace: true })
+            : undefined
+        }
+      />
+    );
   } else if (state.phase === 'interrupted') {
-    view = <InterruptedPanel state={state} reps={reps} onResume={() => c.resume()} onFinish={() => c.finishNow()} onLeave={requestExit} />;
+    view = (
+      <InterruptedPanel
+        state={state}
+        reps={reps}
+        running={snap.protocol.type === 'running'}
+        onResume={() => c.resume()}
+        onFinish={() => c.finishNow()}
+        onLeave={requestExit}
+      />
+    );
   } else {
     view = <LiveView controller={c} snap={snap} onExit={requestExit} onStop={requestStop} onStartFresh={() => void c.discard().then(() => navigate(`/assess/${props.type}`, { replace: true }))} />;
   }

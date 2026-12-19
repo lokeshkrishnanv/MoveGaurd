@@ -18,10 +18,12 @@ import SkeletonOverlay from '../../../components/SkeletonOverlay';
 import VoiceCommandButton from '../../../components/VoiceCommandButton';
 import type { VoiceCommand } from '../../../services/audio/types';
 import { formatModelProgress } from '../../../services/pose/model';
+import { BodyPositionGuide, BodyPositionLabel } from './BodyPositionGuide';
 import type { CaptureController, CaptureSnapshot } from './controller';
-import { confidenceLevel, formatClock, repsSaved } from './copy';
+import { confidenceLevel, formatClock, repsSaved, RUN_RESTART_NOTE, RUN_RESTARTED } from './copy';
 import { FramingGuide } from './FramingGuide';
-import { QualityChecklist } from './QualityChecklist';
+import { isLivePhase } from './machine';
+import { firstWarning, QualityChecklist } from './QualityChecklist';
 
 const VOICE_COMMANDS: VoiceCommand[] = ['pause', 'resume', 'repeat', 'stop'];
 const BODY_CHECKS = ['person_present', 'full_body', 'distance', 'framing'] as const;
@@ -88,10 +90,16 @@ export function LiveView(props: {
   const mirrored = camera?.mirrored ?? false;
   const aligned = !!quality && BODY_CHECKS.every((id) => quality.checks.find((x) => x.id === id)?.status === 'pass');
   const primary = quality?.primaryIssue;
+  const viewOk = quality?.checks.find((x) => x.id === 'view_angle')?.status === 'pass';
+  // No check is failing, but one gives advice (backlight, tilted or moving camera, off-centre, arms out of view).
+  const warning = primary ? null : firstWarning(quality);
   const gatePhase = phase === 'setup' || phase === 'revalidating' || (phase === 'paused' && state.pauseReason === 'tracking_lost');
   const running = protocol.type === 'running';
   const countdown = snap.countdownRemainingMs === null ? null : Math.max(1, Math.ceil(snap.countdownRemainingMs / 1000));
   const canSwitch = (phase === 'setup' || phase === 'revalidating' || phase === 'paused' || phase === 'countdown') && snap.devices.length > 1;
+  // Audio output changed, or the browser paused audio (an alarm, a call, Siri): offer a tap to turn coaching back on.
+  const audioInterrupted =
+    snap.audio.available && !snap.audio.muted && (!!snap.audio.error || (snap.audio.needsUnlock && isLivePhase(phase)));
   // Phones: swap front/back by facing mode. Laptops with several webcams (facing unknown): go to the next camera.
   const facing = camera?.facing ?? null;
   const flipLabel = facing === 'environment' ? 'Use front camera' : facing === 'user' ? 'Use back camera' : 'Switch camera';
@@ -151,6 +159,8 @@ export function LiveView(props: {
           <video ref={c.attachVideo} className={`cap__video${mirrored ? ' cap__video--mirrored' : ''}`} muted playsInline autoPlay aria-hidden="true" />
           <SkeletonOverlay ref={c.attachOverlay} video={geometry} mirrored={mirrored} className="cap__overlay" />
           {(gatePhase || phase === 'countdown') && <FramingGuide width={geometry.width} height={geometry.height} aligned={aligned} />}
+          {gatePhase && <BodyPositionGuide width={geometry.width} height={geometry.height} view={protocol.cameraSetup.view} />}
+          {gatePhase && <BodyPositionLabel view={protocol.cameraSetup.view} ok={viewOk} />}
           {phase === 'recording' && (
             <p className="cap__rec">
               <span className="cap__rec-dot" aria-hidden="true" />
@@ -195,7 +205,9 @@ export function LiveView(props: {
 
             {gatePhase && (
               <div className="cap-issue">
-                {phase === 'paused' && <p className="cap-panel__lead">Tracking lost. Step back into view. {repsSaved(snap.completedReps)}</p>}
+                {phase === 'paused' && (
+                  <p className="cap-panel__lead">Tracking lost. Step back into view. {running ? RUN_RESTART_NOTE : repsSaved(snap.completedReps)}</p>
+                )}
                 {snap.geometryMismatch && phase === 'revalidating' ? (
                   <p className="cap-issue__text">This camera’s picture shape differs from the one used earlier, so the recordings cannot be combined.</p>
                 ) : primary ? (
@@ -205,11 +217,16 @@ export function LiveView(props: {
                   </>
                 ) : quality && quality.allRequiredPass ? (
                   <>
-                    <p className="cap-issue__text">All checks passed</p>
+                    <p className="cap-issue__text">{warning ? 'Required checks passed' : 'All checks passed'}</p>
                     <p className="cap-issue__fix">
                       {state.needsConfirm && !state.confirmed ? 'Confirm below when you are ready to continue.' : 'Hold still in the starting position.'}
                     </p>
                     <ProgressBar value={Math.min(1500, snap.passingForMs)} max={1500} label="Steady time" hideLabel showValue={false} size="sm" />
+                    {warning && (
+                      <p className="cap-issue__tip">
+                        <span className="cap-issue__tip-label">{warning.message}.</span> {warning.fix}
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="cap-issue__text">Looking for you…</p>
@@ -238,7 +255,13 @@ export function LiveView(props: {
                   </>
                 )}
                 {snap.completing && <p className="cap-panel__lead">All reps recorded. Finishing…</p>}
-                {phase === 'paused' && <p className="cap-panel__lead">{repsSaved(snap.completedReps)} Resume when you are ready; the camera checks run again first.</p>}
+                {phase === 'paused' &&
+                  (running ? (
+                    <p className="cap-panel__lead">{RUN_RESTART_NOTE} The camera checks run again first.</p>
+                  ) : (
+                    <p className="cap-panel__lead">{repsSaved(snap.completedReps)} Resume when you are ready; the camera checks run again first.</p>
+                  ))}
+                {phase === 'recording' && running && snap.runRestarted && <p className="cap-panel__hint">{RUN_RESTARTED}</p>}
                 {phase === 'recording' && snap.lastCue && <p className="cap-cue">{snap.lastCue.text}</p>}
                 <p className="cap-panel__note">
                   Time {formatClock(snap.recordingMs)} · limit {formatClock(snap.maxDurationMs)}
@@ -316,12 +339,34 @@ export function LiveView(props: {
             </Banner>
           )}
           {snap.saveWarning && <Banner tone="attention">{snap.saveWarning}</Banner>}
-          {snap.audio.error && <Banner tone="caution">{snap.audio.error}</Banner>}
+          {audioInterrupted && (
+            <Banner
+              tone="caution"
+              action={
+                <Button size="sm" variant="secondary" iconStart={<SpeakerIcon size={16} />} onClick={() => c.unlockAudio()}>
+                  Resume coaching
+                </Button>
+              }
+            >
+              {snap.audio.error ?? 'Voice coaching is paused.'}
+            </Banner>
+          )}
+          {snap.screenAwake === 'unavailable' && (gatePhase || phase === 'countdown' || phase === 'recording') && (
+            <p className="cap-panel__hint" data-testid="screen-awake-note">
+              This browser cannot keep the screen on. Turn off auto-lock for the assessment so the screen does not lock mid-set.
+            </p>
+          )}
 
           {(gatePhase || phase === 'countdown' || phase === 'recording' || phase === 'paused') && (
             <>
               <div className="cap-chips">
                 <Chip label="Tracking" value={snap.tracking && snap.tracking.status !== 'no_person' ? snap.tracking.confidence : null} />
+                {phase === 'recording' && snap.tracking?.unsure && (
+                  <span className="cap-chip cap-chip--unsure" role="status">
+                    <span className="cap-chip__label">Tracking unsure</span>
+                    <span className="cap-chip__value">not counted</span>
+                  </span>
+                )}
                 <Chip label="Lower limbs" value={snap.tracking && snap.tracking.status !== 'no_person' ? snap.tracking.lowerLimbConfidence : null} />
                 <span className="cap-chip" data-frames={snap.perf.frames}>
                   <span className="cap-chip__label">Speed</span>

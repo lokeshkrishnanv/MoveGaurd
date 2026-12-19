@@ -3,7 +3,19 @@ import { IdbSessionStore, MemorySessionStore } from './idbStore';
 import type { SessionStore } from './types';
 
 export * from './types';
-export { IdbSessionStore, MemorySessionStore, SessionNotFoundError, SESSION_DB_NAME, validateCheckpoint } from './idbStore';
+export {
+  IdbSessionStore,
+  MemorySessionStore,
+  SessionConflictError,
+  SessionNotFoundError,
+  SESSION_DB_NAME,
+  validateCheckpoint,
+  writeConflict,
+} from './idbStore';
+export type { SessionConflictReason } from './idbStore';
+export { canAccessSession, currentSessionOwner, getSessionScope, setSessionScope, subscribeSessionScope } from './owner';
+export type { SessionScope } from './owner';
+// accountScope.ts (sign-in / sign-out cleanup) is imported directly by the cloud auth controller.
 export {
   RESUMABLE_STATUSES,
   UNFINISHED_STATUSES,

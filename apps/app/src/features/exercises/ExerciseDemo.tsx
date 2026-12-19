@@ -3,9 +3,20 @@
  * Plays on its own unless the device asks for reduced motion; then a mid-movement frame is shown and the
  * person can press Play. `restartKey` changes restart the demonstration from the beginning (e.g. "repeat").
  */
-import { useEffect, useRef, useState } from 'react';
-import { exerciseDemoFrame, type Exercise } from '@moveguard/core';
-import { Button, PauseIcon, PlayIcon, PoseCanvas, ReplayIcon, prefersReducedMotion, useReducedMotion, type PoseCanvasHandle } from '@moveguard/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { exerciseDemoFloorY, exerciseDemoFrame, type Exercise } from '@moveguard/core';
+import {
+  Button,
+  PauseIcon,
+  PlayIcon,
+  PoseCanvas,
+  ReplayIcon,
+  prefersReducedMotion,
+  useReducedMotion,
+  type FitTransform,
+  type PoseCanvasHandle,
+  type PoseThemeColors,
+} from '@moveguard/ui';
 import { viewLabel } from './labels';
 
 const SOURCE = { width: 1280, height: 720 };
@@ -24,6 +35,22 @@ export function ExerciseDemo({ exercise, restartKey = 0, showRestart = true, cla
   const time = useRef(0);
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const demo = exercise.demo;
+  // Floor line under the figure, so a figure on a box or step is visibly above the floor (drawn under the skeleton).
+  const floorY = useMemo(() => exerciseDemoFloorY(demo), [demo]);
+  const drawFloor = useCallback(
+    (ctx: CanvasRenderingContext2D, fit: FitTransform, colors: PoseThemeColors) => {
+      const y = Math.round(fit.offsetY + floorY * SOURCE.height * fit.scale) + 0.5;
+      const inset = fit.width * 0.08;
+      ctx.strokeStyle = colors.muted;
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(fit.offsetX + inset, y);
+      ctx.lineTo(fit.offsetX + fit.width - inset, y);
+      ctx.stroke();
+    },
+    [floorY],
+  );
 
   // New exercise: start from the beginning (or a representative still frame under reduced motion).
   useEffect(() => {
@@ -69,6 +96,7 @@ export function ExerciseDemo({ exercise, restartKey = 0, showRestart = true, cla
           video={SOURCE}
           fit="contain"
           showFrame
+          underlay={drawFloor}
           label={`Animated demonstration of ${exercise.name}, ${viewLabel(demo.view).toLowerCase()}`}
         />
       </div>

@@ -1,11 +1,12 @@
 /**
  * Live pipeline (no DOM, unit-tested with synthetic frames): RAW frame → PoseSmoother (display/gate only) →
- * TrackingMonitor → evaluateQuality over a rolling 1.5 s window (at ~10 Hz) → QualityGate.
+ * TrackingMonitor → evaluateQuality over a rolling 1.0 s window (at ~10 Hz) → QualityGate (timing from core).
  * Times are pipeline milliseconds (strictly increasing); the recorder maps them to session time.
  */
 import {
   evaluateQuality,
   PoseSmoother,
+  QUALITY_GATE_TIMING,
   QualityGate,
   TrackingMonitor,
   type AssessmentType,
@@ -18,7 +19,7 @@ import {
   type VideoGeometry,
 } from '@moveguard/core';
 
-export const QUALITY_WINDOW_MS = 1000;
+export const QUALITY_WINDOW_MS = QUALITY_GATE_TIMING.windowMs;
 /** On slow devices (< ~7 fps) keep at least this many frames so the gate (which needs 10) can still evaluate... */
 export const QUALITY_MIN_FRAMES = 12;
 /** ...but never let the window grow beyond this. */
@@ -43,7 +44,7 @@ export interface PipelineFrameResult {
 export class LivePipeline {
   private smoother = new PoseSmoother();
   private monitor: TrackingMonitor;
-  private gate = new QualityGate(700, 3000, 400);
+  private gate = new QualityGate(QUALITY_GATE_TIMING.holdMs, QUALITY_GATE_TIMING.countdownMs, QUALITY_GATE_TIMING.graceMs);
   private window: SmoothedFrame[] = [];
   private stats: FrameStats[] = [];
   private lastEvalAt = -Infinity;

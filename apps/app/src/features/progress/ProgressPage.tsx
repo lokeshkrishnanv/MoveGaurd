@@ -21,6 +21,7 @@ import { useRepository } from '../../services/data';
 import type { Repository } from '../../services/data/types';
 import { userMessage } from '../../services/data/userMessage';
 import { currentStreak, formatDate, formatDateTime, isRetake, loadAllSummaries, plural, reassessmentText, typeLabel } from '../dashboard/records';
+import { loadAdherence } from '../exercises/localAdherence';
 import { AdherenceStrip } from './AdherenceStrip';
 import {
   baselineFor,
@@ -60,7 +61,7 @@ function useProgressData() {
     (async () => {
       try {
         const summaries = await loadAllSummaries(repo);
-        const [baselines, adherence] = await Promise.allSettled([repo.listBaselines(), repo.getAdherence(ADHERENCE_DAYS)]);
+        const [baselines, adherence] = await Promise.allSettled([repo.listBaselines(), loadAdherence(repo, ADHERENCE_DAYS)]);
         if (!active) return;
         setState({
           kind: 'ready',

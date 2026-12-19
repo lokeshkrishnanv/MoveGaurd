@@ -47,21 +47,37 @@ export default function VoiceCommandButton({ commands, onCommand, compact = fals
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const prefs = useSyncExternalStore(subscribeVoiceCommandPrefs, getVoiceCommandPrefs);
   const [optIn, setOptIn] = useState(false);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
   const statusId = useId();
   const hintId = useId();
   const ready = voiceCommandsReady(prefs, state.processing);
+  const mic = micProblem(state);
 
   let status = '';
   if (state.listening) status = 'Listening…';
   else if (state.error) status = state.error;
   else if (state.lastHeard) status = `Heard "${HEARD_LABEL[state.lastHeard]}".`;
 
+  // The camera screen hides voice commands when the browser has none (every command has an on-screen button).
+  if (compact && !state.supported) return null;
+
   // Compact (camera screen): the opt-in hint would not fit in the toolbar, so the icon button itself opens the opt-in.
   const compactOptIn = compact && !ready && state.supported;
-  const label = state.listening ? 'Listening… press to stop' : compactOptIn ? 'Turn on voice commands' : 'Voice command';
+  const label = state.listening
+    ? 'Listening… press to stop'
+    : compactOptIn
+      ? 'Turn on voice commands'
+      : mic === 'blocked'
+        ? 'Voice command (microphone blocked)'
+        : mic === 'missing'
+          ? 'Voice command (no microphone found)'
+          : 'Voice command';
+  // Compact: problems and the listening state are shown in a small bubble under the button, not only announced.
+  const bubble = compact && (state.listening || (!!state.error && state.error !== dismissedError));
+  const title = compact ? (!state.listening && (state.error ?? (mic === 'blocked' ? VOICE_MESSAGES.denied : null))) || label : undefined;
 
   return (
-    <div className={['vc', compact && 'vc--compact', state.listening && 'vc--listening'].filter(Boolean).join(' ')}>
+    <div className={['vc', compact && 'vc--compact', state.listening && 'vc--listening', mic && 'vc--mic-problem'].filter(Boolean).join(' ')}>
       <div className="vc__row">
         <button
           type="button"
@@ -69,21 +85,35 @@ export default function VoiceCommandButton({ commands, onCommand, compact = fals
           disabled={!ready && !compactOptIn}
           aria-pressed={compactOptIn ? undefined : state.listening}
           aria-describedby={`${statusId}${ready ? '' : ` ${hintId}`}`}
-          title={compact ? label : undefined}
+          title={title}
           onClick={() => {
+            setDismissedError(null);
             if (compactOptIn) setOptIn(true);
             else if (state.listening) controller.cancel();
             else void controller.listenOnce();
           }}
         >
           <span className="vc__icon" aria-hidden="true">
-            {ready ? <MicIcon size={20} /> : <MicOffIcon size={20} />}
+            {ready && !mic ? <MicIcon size={20} /> : <MicOffIcon size={20} />}
           </span>
           <span className={compact ? 'mg-visually-hidden' : 'vc__label'}>{label}</span>
         </button>
-        <p id={statusId} className={compact ? 'mg-visually-hidden' : 'vc__status mg-body-s'} role="status" aria-live="polite">
-          {status}
-        </p>
+        {bubble ? (
+          <div className="vc__bubble" data-tone={state.error ? 'problem' : 'info'}>
+            <p id={statusId} className="vc__bubble-text" role="status" aria-live="polite">
+              {status}
+            </p>
+            {!state.listening && (
+              <button type="button" className="vc__bubble-close" onClick={() => setDismissedError(state.error)}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        ) : (
+          <p id={statusId} className={compact ? 'mg-visually-hidden' : 'vc__status mg-body-s'} role="status" aria-live="polite">
+            {status}
+          </p>
+        )}
       </div>
       {!ready ? (
         <p id={hintId} className={compact ? 'mg-visually-hidden' : 'vc__hint mg-body-s mg-muted'}>
@@ -110,6 +140,13 @@ export default function VoiceCommandButton({ commands, onCommand, compact = fals
       />
     </div>
   );
+}
+
+/** A microphone problem the icon and tooltip should show: blocked permission, or no microphone found. */
+export function micProblem(state: Pick<VoiceCommandState, 'permission' | 'error'>): 'blocked' | 'missing' | null {
+  if (state.permission === 'denied' || state.error === VOICE_MESSAGES.denied) return 'blocked';
+  if (state.error === VOICE_MESSAGES.noMic) return 'missing';
+  return null;
 }
 
 /** Plain-language privacy explanation shown before voice commands are turned on. */

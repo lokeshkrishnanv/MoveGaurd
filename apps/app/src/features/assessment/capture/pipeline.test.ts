@@ -8,14 +8,22 @@ import { getProtocol, PROTOCOL_VERSION, synthesizeSession, type FrameStats, type
 import { formCueFor, repCues, setupCueFor, SetupCueThrottle } from './cues';
 import { LivePipeline } from './pipeline';
 import { RESUME_GAP_MS, SessionRecorder } from './recorder';
+import { restartsTakeOnResume } from './machine';
+import { TrackingFailureTracker, type FrameVerdict } from './trackingFailure';
 
 const GOOD_STATS = (t: number): FrameStats => ({ t, meanLuma: 120, lumaStd: 40, personLuma: 115, backgroundLuma: 120, backgroundMotion: 1 });
 
-function feed(pipeline: LivePipeline, frames: PoseFrame[], expectStill: (f: PoseFrame) => boolean, onFrame?: (f: PoseFrame, r: ReturnType<LivePipeline['push']>) => void) {
+function feed(
+  pipeline: LivePipeline,
+  frames: PoseFrame[],
+  expectStill: (f: PoseFrame) => boolean,
+  onFrame?: (f: PoseFrame, r: ReturnType<LivePipeline['push']>) => void,
+  stats: (t: number) => FrameStats = GOOD_STATS,
+) {
   let lastStats = -Infinity;
   for (const f of frames) {
     if (f.t - lastStats >= 250) {
-      pipeline.pushStats(GOOD_STATS(f.t));
+      pipeline.pushStats(stats(f.t));
       lastStats = f.t;
     }
     const r = pipeline.push(f, expectStill(f));
@@ -73,6 +81,99 @@ describe('live pipeline on synthetic frames', () => {
     final.frames.forEach((f, i) => expect(f.landmarks).toBe(session.frames[startIndex + i]!.landmarks));
   });
 
+  it('keeps the gate closed while the camera moves a lot, and opens once it is steady', () => {
+    const pipeline = new LivePipeline({ type: 'squat', view: 'frontal' }, session.video);
+    const standing = session.frames.filter((f) => f.t < leadEnd);
+    let opened = false;
+    // a hand-held phone: the background changes strongly between samples
+    feed(pipeline, standing, () => true, (_f, r) => (opened ||= r.gateOpen), (t) => ({ ...GOOD_STATS(t), backgroundMotion: 30 }));
+    expect(opened).toBe(false);
+    expect(pipeline.latestQuality?.primaryIssue?.id).toBe('camera_motion');
+    expect(setupCueFor(pipeline.latestQuality?.primaryIssue, 'frontal')).toBe('steady_camera');
+    // resting it on a shelf: the gate opens as usual
+    const steady = standing.map((f) => ({ ...f, t: f.t + leadEnd }));
+    feed(pipeline, steady, () => true, (_f, r) => (opened ||= r.gateOpen));
+    expect(opened).toBe(true);
+  });
+
+  it('keeps the gate closed while the leg landmarks jump about', () => {
+    const pipeline = new LivePipeline({ type: 'squat', view: 'frontal' }, session.video);
+    let seed = 5;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296 - 0.5) * 2;
+    const jittery = session.frames
+      .filter((f) => f.t < leadEnd)
+      .map((f) => ({
+        ...f,
+        landmarks: f.landmarks!.map((l, j) => (j >= 25 && j <= 28 ? { ...l, x: l.x + (rand() * 60) / session.video.width, y: l.y + (rand() * 60) / session.video.height } : l)),
+      }));
+    let opened = false;
+    feed(pipeline, jittery, () => true, (_f, r) => (opened ||= r.gateOpen));
+    expect(opened).toBe(false);
+    expect(pipeline.latestQuality?.checks.find((c) => c.id === 'stability')?.status).toBe('fail');
+  });
+
+  /** What the controller does while recording: gate first, then every frame through the failure tracker. */
+  function recordLikeController(type: 'squat' | 'jump_landing', frames: PoseFrame[], video = session.video, leadMs = leadEnd) {
+    const pipeline = new LivePipeline({ type, view: 'frontal' }, video);
+    const recorder = new SessionRecorder({ clientSessionId: 't', type, protocolVersion: PROTOCOL_VERSION, view: 'frontal', startedAt: '2026-12-15T10:00:00.000Z', video, painReported: false });
+    const tracker = new TrackingFailureTracker();
+    const verdicts: FrameVerdict[] = [];
+    let recording = false;
+    let lostAt: number | null = null;
+    feed(pipeline, frames, (f) => f.t < leadMs, (f, r) => {
+      if (lostAt !== null) return;
+      if (!recording && r.gateOpen && f.t >= leadMs - 300) {
+        recording = true;
+        recorder.beginSegment(f.t, video);
+        return;
+      }
+      if (!recording) return;
+      const v = tracker.update(r.tracking, f.t);
+      verdicts.push(v);
+      if (r.lost || v === 'lost') {
+        lostAt = f.t;
+        return;
+      }
+      recorder.push(f, r.smoothed, v === 'count');
+    });
+    return { recorder, verdicts, lostAt, recording };
+  }
+
+  it('a one-frame knee spike while recording is not counted and does not pause', () => {
+    const clean = recordLikeController('squat', session.frames);
+    expect(clean.recording).toBe(true);
+    expect(clean.lostAt).toBeNull();
+    const spikeAt = session.frames.findIndex((f) => f.t > leadEnd + 2500);
+    const spiked = session.frames.map((f, i) =>
+      i === spikeAt ? { ...f, landmarks: f.landmarks!.map((l, j) => (j === 25 ? { ...l, x: l.x + 0.12, y: l.y - 0.08 } : l)) } : f,
+    );
+    const r = recordLikeController('squat', spiked);
+    expect(r.lostAt).toBeNull();
+    expect(r.verdicts).toContain('skip');
+    expect(r.recorder.completedReps).toBe(clean.recorder.completedReps);
+    // the raw frame is still recorded for the offline analysis (it removes glitches itself)
+    expect(r.recorder.frameCount).toBe(clean.recorder.frameCount);
+  });
+
+  it('a visibility collapse while recording is a tracking loss', () => {
+    const collapseAt = session.frames.findIndex((f) => f.t > leadEnd + 2500);
+    const collapsed = session.frames.map((f, i) =>
+      i >= collapseAt && i < collapseAt + 3 ? { ...f, landmarks: f.landmarks!.map((l, j) => (j >= 23 ? { ...l, visibility: 0.1 } : l)) } : f,
+    );
+    const r = recordLikeController('squat', collapsed);
+    expect(r.lostAt).not.toBeNull();
+    expect(r.verdicts.at(-1)).toBe('lost');
+  });
+
+  it('fast, coherent landing movement counts normally (it is movement, not a failure)', () => {
+    const jumps = synthesizeSession({ type: 'jump_landing', reps: 3, seed: 4, leadInSec: 3, leadOutSec: 1.5 });
+    const r = recordLikeController('jump_landing', jumps.frames, jumps.video);
+    expect(r.recording).toBe(true);
+    expect(r.lostAt).toBeNull();
+    expect(r.verdicts.filter((v) => v !== 'count')).toEqual([]);
+    expect(r.recorder.completedReps).toBeGreaterThanOrEqual(2);
+  });
+
   it('reports a lost person and asks them to step into frame', () => {
     const pipeline = new LivePipeline({ type: 'squat', view: 'frontal' }, session.video);
     const empty: PoseFrame[] = Array.from({ length: 40 }, (_, i) => ({ t: i * 33, landmarks: null, world: null }));
@@ -115,6 +216,25 @@ describe('session recorder', () => {
     const f0 = { ...session.frames[0]!, t: 5_000_000 };
     resumed.push(f0, p2.push(f0, false).smoothed);
     expect(resumed.lastT).toBeCloseTo(cp.frames[cp.frames.length - 1]!.t + RESUME_GAP_MS, 6);
+  });
+
+  it('a resumed run is recorded as a new continuous take, never stitched to the earlier run', () => {
+    expect(restartsTakeOnResume('running')).toBe(true);
+    expect(restartsTakeOnResume('squat')).toBe(false);
+    const run = synthesizeSession({ type: 'running', reps: 20, seed: 9, leadInSec: 0.5 });
+    const p = new LivePipeline({ type: 'running', view: 'sagittal' }, run.video);
+    const recorder = new SessionRecorder({ ...recorderFor(run).init, type: 'running', view: 'sagittal' });
+    recorder.beginSegment(run.frames[0]!.t, run.video);
+    for (const f of run.frames.slice(0, 200)) recorder.push(f, p.push(f, false).smoothed);
+    recorder.endSegment(true);
+    expect(recorder.frameCount).toBeGreaterThan(0);
+    // what the controller does before the next running segment
+    recorder.restartTake();
+    expect(recorder.completedReps).toBe(0);
+    recorder.beginSegment(9_000_000, run.video);
+    const f0 = { ...run.frames[0]!, t: 9_000_000 };
+    recorder.push(f0, new LivePipeline({ type: 'running', view: 'sagittal' }, run.video).push(f0, false).smoothed);
+    expect(recorder.finalSession('x').frames.map((f) => f.t)).toEqual([0]);
   });
 
   it('with no completed rep, a checkpoint holds no frames', () => {

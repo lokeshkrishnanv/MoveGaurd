@@ -133,6 +133,11 @@ describe('protocols and cues', () => {
     expect(getProtocol('running')).toMatchObject({ requiredReps: 16, maxDurationSec: 60 });
     expect(getProtocol('running').cameraSetup.view).toBe('sagittal');
     expect(getProtocol('squat').cameraSetup.secondViewNote).toMatch(/side/);
+    // single view per protocol: the notes name what is not measured and never promise another recording
+    for (const p of listProtocols()) {
+      expect(p.cameraSetup.secondViewNote, p.type).toMatch(/not measured/);
+      expect(p.cameraSetup.secondViewNote, p.type).not.toMatch(/second recording|add a/i);
+    }
     for (const p of listProtocols()) {
       expect(p.safety.length).toBeGreaterThanOrEqual(3);
       for (const id of p.liveCues) expect(getCue(id), `${p.type}: ${id}`).toBeDefined();

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { Exercise, Landmark, RigPose } from '../types';
 import { defaultRigCamera, poseFromRig, projectToImage, rigGlobalPose, sampleDemo } from '../rig/index';
 import { angleBetween3, sub3 } from '../pose/geometry';
-import { exerciseDemoCamera, exerciseDemoFrame, getExercise, listExercises } from './index';
+import { exerciseDemoCamera, exerciseDemoFloorY, exerciseDemoFrame, getExercise, listExercises } from './index';
 
 const N = 160; // samples per loop
 const CONTACT = 0.004; // a foot point within 4 mm of the floor is in contact
@@ -305,5 +305,41 @@ describe('exercise demos (synthetic rig)', () => {
         throw new Error(`${ex.id}: ${(err as Error).message}`);
       }
     }
+  });
+});
+
+describe('demo floor line', () => {
+  const FEET = [29, 30, 31, 32];
+  /** Lowest point of the feet in the image (largest y) over the clip, normalised. */
+  const lowestFoot = (ex: Exercise, from = 0, to = 1): number => {
+    let y = -Infinity;
+    for (let i = 0; i <= 80; i++) {
+      const t = ex.demo.durationSec * (from + ((to - from) * i) / 80);
+      const lm = exerciseDemoFrame(ex.demo, t).landmarks!;
+      for (const j of FEET) y = Math.max(y, lm[j]!.y);
+    }
+    return y;
+  };
+
+  it('sits where the feet meet the floor for every demo standing on the floor', () => {
+    for (const ex of listExercises()) {
+      const floor = exerciseDemoFloorY(ex.demo);
+      expect(floor, ex.id).toBeGreaterThan(0.5);
+      expect(floor, ex.id).toBeLessThan(1);
+      // feet never go below the floor line
+      expect(lowestFoot(ex), ex.id).toBeLessThanOrEqual(floor);
+    }
+    for (const id of ['bodyweight_box_squat', 'calf_raise', 'single_leg_balance']) {
+      const ex = getExercise(id)!;
+      expect(exerciseDemoFloorY(ex.demo) - lowestFoot(ex), id).toBeLessThan(0.012);
+    }
+  });
+
+  it('shows the box height under a drop landing: the feet start above the floor line and land on it', () => {
+    const ex = getExercise('drop_landing_stick')!;
+    const floor = exerciseDemoFloorY(ex.demo);
+    const start = exerciseDemoFrame(ex.demo, 0).landmarks!;
+    expect(floor - Math.max(...FEET.map((j) => start[j]!.y))).toBeGreaterThan(0.05);
+    expect(floor - lowestFoot(ex)).toBeLessThan(0.012);
   });
 });

@@ -1,6 +1,6 @@
 import type { AssessmentRecord } from '@moveguard/core';
 import { ConfidenceMeter, Disclosure, RiskBadge, ScoreDial, riskSourceLabel } from '@moveguard/ui';
-import { confidenceFactors, confidenceSummary, formatDate } from './resultsModel';
+import { confidenceFactors, confidenceSummary, formatDate, reviewedByText } from './resultsModel';
 
 /** Overall score with its source and limitations, tracking confidence, and a clinician review when present. */
 export function ScoreOverview({ record }: { record: AssessmentRecord }) {
@@ -58,11 +58,9 @@ export function ScoreOverview({ record }: { record: AssessmentRecord }) {
       {record.review && (
         <div className="res-overview__review" role="group" aria-labelledby="res-review-title">
           <h3 id="res-review-title" className="mg-title">
-            Reviewed by your physiotherapist
+            {reviewedByText(record.review.reviewerLabel)}
           </h3>
-          <p className="mg-body-s mg-muted">
-            {record.review.reviewerLabel} · {formatDate(record.review.createdAt)}
-          </p>
+          <p className="mg-body-s mg-muted">Reviewed {formatDate(record.review.createdAt)}</p>
           {record.review.decision === 'agree' ? (
             <p>They agreed with this result.</p>
           ) : (

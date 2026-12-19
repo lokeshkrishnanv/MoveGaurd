@@ -7,6 +7,8 @@ import { PageMessage } from '../../components/PageMessage';
 import { useRepository, userMessage } from '../../services/data';
 import { AiCoachPanel } from './results/AiCoachPanel';
 import { BaselineSection } from './results/BaselineSection';
+import { purgeCaptureSession } from './results/captureCleanup';
+import { buildSummaryText } from './results/summaryText';
 import { Measurements } from './results/Measurements';
 import { PatternList } from './results/PatternList';
 import { ReplaySection } from './results/ReplaySection';
@@ -53,17 +55,26 @@ export default function ResultsPage() {
       </div>
     );
   }
-  return <Results record={state.record} baselines={state.baselines} routine={state.routine} onBaselinesChange={setBaselines} />;
+  return (
+    <Results
+      record={state.record}
+      baselines={state.baselines}
+      baselineRecord={state.baselineRecord}
+      routine={state.routine}
+      onBaselinesChange={setBaselines}
+    />
+  );
 }
 
 interface ResultsProps {
   record: AssessmentRecord;
   baselines: Parameters<typeof BaselineSection>[0]['baselines'];
+  baselineRecord: AssessmentRecord | null;
   routine: RoutinePlan | null;
   onBaselinesChange: Parameters<typeof BaselineSection>[0]['onBaselinesChange'];
 }
 
-function Results({ record, baselines, routine, onBaselinesChange }: ResultsProps) {
+function Results({ record, baselines, baselineRecord, routine, onBaselinesChange }: ResultsProps) {
   const repository = useRepository();
   const navigate = useNavigate();
   const toast = useToast();
@@ -73,10 +84,22 @@ function Results({ record, baselines, routine, onBaselinesChange }: ResultsProps
   const name = ASSESSMENT_NAMES[record.type];
   const routineIds = routine ? routine.items.map((i) => i.exerciseId) : [];
 
+  /** Plain text of the results (score, patterns, next steps; no names or IDs) for a message or notes. */
+  async function copySummary() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('unavailable');
+      await navigator.clipboard.writeText(buildSummaryText(record));
+      toast.show({ title: 'Summary copied', tone: 'success' });
+    } catch {
+      toast.show({ title: 'This browser did not allow copying. You can print the results instead.', tone: 'caution' });
+    }
+  }
+
   async function remove() {
     setDeleteError(null);
     try {
       await repository.deleteAssessment(record.id);
+      await purgeCaptureSession(record);
       setDeleting(false);
       toast.show({ title: 'Assessment deleted', tone: 'success' });
       navigate('/dashboard', { replace: true });
@@ -111,6 +134,9 @@ function Results({ record, baselines, routine, onBaselinesChange }: ResultsProps
           <Button variant="ghost" onClick={() => window.print()}>
             Print
           </Button>
+          <Button variant="ghost" onClick={() => void copySummary()}>
+            Copy summary
+          </Button>
           <Button variant="ghost" onClick={() => setDeleting(true)}>
             Delete
           </Button>
@@ -135,7 +161,7 @@ function Results({ record, baselines, routine, onBaselinesChange }: ResultsProps
           <PatternList record={record} />
           <ReplaySection record={record} />
           <Measurements record={record} />
-          <BaselineSection record={record} baselines={baselines} onBaselinesChange={onBaselinesChange} />
+          <BaselineSection record={record} baselines={baselines} baselineRecord={baselineRecord} onBaselinesChange={onBaselinesChange} />
           <ResultSection id="res-next" title="Suggested next steps" intro="Based only on the patterns measured in this assessment.">
             <ol className="res-list res-list--numbered res-next">
               {record.explanation.nextSteps.map((s) => (

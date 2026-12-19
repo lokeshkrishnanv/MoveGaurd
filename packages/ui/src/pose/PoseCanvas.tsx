@@ -49,6 +49,11 @@ export interface PoseCanvasProps {
   theme?: Partial<PoseThemeColors>;
   /** Registration marks at the corners of the camera frame (useful without a video behind the skeleton) */
   showFrame?: boolean;
+  /**
+   * Drawn under the skeleton, in canvas pixels, with the same fit as the pose (e.g. a floor line in a demonstration).
+   * Source pixel (x, y) maps to (fit.offsetX + x · fit.scale, fit.offsetY + y · fit.scale).
+   */
+  underlay?: (ctx: CanvasRenderingContext2D, fit: FitTransform, colors: PoseThemeColors) => void;
   /** 'aspect' (default): takes the video's aspect ratio. 'fill': covers a positioned parent, e.g. over a <video>. */
   layout?: 'aspect' | 'fill';
   /** Accessible name of the canvas image */
@@ -97,6 +102,11 @@ export function PoseCanvas(props: PoseCanvasProps) {
     const source = { width: p.video.width, height: p.video.height };
     const fit = p.fit ?? 'contain';
     if (p.showFrame) drawFrameMarks(ctx, computeFit(source, rect, fit), colors.muted);
+    if (p.underlay) {
+      ctx.save();
+      p.underlay(ctx, computeFit(source, rect, fit), colors);
+      ctx.restore();
+    }
     const data: LiveFrame =
       frame ?? (p.landmarks !== undefined ? { landmarks: p.landmarks, annotations: p.annotations } : liveRef.current ?? { landmarks: null });
     drawPose(ctx, data.landmarks, {

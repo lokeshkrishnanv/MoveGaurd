@@ -19,7 +19,10 @@ describe('AI coach helpers', () => {
   });
 
   it('describes model labels in plain words, including unknown ones', () => {
-    expect(qualityLabelText('uncertain')).toMatch(/not confident/);
+    // "uncertain" means the input was not recognised as a deep squat; the model gives no confidence
+    expect(qualityLabelText('uncertain')).toBe('Not recognised as a deep squat, so no form label is given.');
+    expect(qualityLabelText('uncertain')).not.toMatch(/confident/);
+    expect(qualityLabelText('likely_correct')).toBe('Resembles the correctly performed deep squats the model learned from.');
     expect(qualityLabelText('needs_more_depth')).toBe('Model result: needs more depth.');
   });
 

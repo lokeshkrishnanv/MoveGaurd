@@ -61,6 +61,8 @@ const PROTOCOLS: Readonly<Record<AssessmentType, AssessmentProtocol>> = {
         WHOLE_BODY,
         'Face the camera directly.',
       ],
+      secondViewNote:
+        'Knee alignment and left-right differences on landing are best seen from the front, which is how this assessment is recorded. Forward trunk lean needs a side view, so it is not measured.',
     },
     movementInstructions: [
       'Stand on a stable box 20 to 30 cm high, facing the camera.',
@@ -105,7 +107,7 @@ const PROTOCOLS: Readonly<Record<AssessmentType, AssessmentProtocol>> = {
         'Face the camera directly.',
       ],
       secondViewNote:
-        'Forward trunk lean and depth are best seen from the side. You can add a second recording with the camera side-on to measure them.',
+        'Forward trunk lean can only be measured from the side. This version records the squat from the front only, so forward lean is marked not measured.',
     },
     movementInstructions: [
       'Stand facing the camera with your feet about shoulder-width apart.',
@@ -148,6 +150,8 @@ const PROTOCOLS: Readonly<Record<AssessmentType, AssessmentProtocol>> = {
         WHOLE_BODY,
         'Face the camera directly.',
       ],
+      secondViewNote:
+        'Hip drop and knee alignment are best seen from the front, which is how this assessment is recorded. Forward trunk lean needs a side view, so it is not measured.',
     },
     movementInstructions: [
       'Stand facing the camera next to a wall or sturdy chair you can touch for balance.',
@@ -191,7 +195,7 @@ const PROTOCOLS: Readonly<Record<AssessmentType, AssessmentProtocol>> = {
         'Turn side-on to the camera.',
       ],
       secondViewNote:
-        'Pelvic drop needs a view from behind or in front. Add a second recording with the camera facing you if you want it measured.',
+        'Pelvic drop and knee alignment need a view from in front or behind. This version records running from the side only, so they are not measured.',
     },
     movementInstructions: [
       'Warm up first, then run at a comfortable, steady pace.',

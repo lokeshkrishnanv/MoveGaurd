@@ -169,6 +169,8 @@ export function playerReducer(state: PlayerState, action: PlayerAction, plan: Ro
       if (state.paused || !state.timer || state.timer.runningSince === null) return state;
       if (timerRemainingMs(state.timer, action.now) > 0) return state;
       if (state.phase === 'hold') return completeCurrent({ ...state, timer: null }, plan, action.now);
+      // Rest between sets of the same exercise ends on screen only: no catalogued cue says "start the next set"
+      // (moving to the next exercise is announced by next_exercise).
       if (state.phase === 'rest') return { ...state, phase: 'work', timer: null };
       return state;
     }

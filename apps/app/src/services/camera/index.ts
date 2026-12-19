@@ -5,5 +5,7 @@ export type { BrowserFamily, CameraErrorCopy } from './errors';
 export { buildVideoConstraints, defaultFacing, isProbablyMobile, facingFromTrack } from './constraints';
 export { watchPageLifecycle, watchLowBattery } from './lifecycle';
 export type { PageLifecycleHandlers } from './lifecycle';
+export { ScreenWakeLock } from './wakeLock';
+export type { WakeLockApi, WakeLockSentinelLike, WakeLockStatus } from './wakeLock';
 export { FrameStatsSampler, computeFrameStats, personBoxFromLandmarks, sampleSize, toGray, STATS_INTERVAL_MS } from './frameStats';
 export type { NormBox, PixelData } from './frameStats';

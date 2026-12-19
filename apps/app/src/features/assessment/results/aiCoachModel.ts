@@ -1,5 +1,6 @@
 /** Pure helpers for the AI coach panel (no JSX). */
 import type { AssessmentRecord, AssessmentType } from '@moveguard/core';
+import { QUALITY_LABEL_TEXT } from '../../../services/ai/adaption';
 import { AiError, type QualityModelResult } from '../../../services/ai/types';
 
 /** Questions the user can ask in one conversation. */
@@ -34,14 +35,14 @@ export function aiErrorMessage(err: unknown): string {
   return 'The coach could not answer right now. Please try again.';
 }
 
-const QUALITY_LABELS: Readonly<Record<string, string>> = {
-  likely_correct: 'Your squat form looks consistent with the examples of good form the model learned from.',
-  likely_incorrect: 'Your squat form looks closer to the examples the model learned as needing work.',
-  uncertain: 'The model was not confident either way for this recording.',
-};
-
+/**
+ * Text for an experimental-model label, from the single label map in services/ai/adaption.ts. "uncertain" means the
+ * model did not recognise the recording as a deep squat (the model returns no confidence), so it is never worded as
+ * "not confident". Kept as an export: AiCoachPanel renders it.
+ */
 export function qualityLabelText(label: string): string {
-  return QUALITY_LABELS[label] ?? `Model result: ${label.replace(/_/g, ' ')}.`;
+  const text = QUALITY_LABEL_TEXT[label];
+  return text ? `${text}.` : `Model result: ${label.replace(/_/g, ' ')}.`;
 }
 
 type QualityClassifier = (record: AssessmentRecord) => Promise<QualityModelResult | null> | QualityModelResult | null;

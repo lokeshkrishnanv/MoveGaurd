@@ -102,6 +102,8 @@ export const COPY = {
     notChecked: 'Not checked while moving',
     fail: 'Movement detected',
     fix: 'Hold still for a moment.',
+    severe: 'Too much movement to start',
+    severeFix: 'Stand still in the starting position for a moment. If you already are, add more light so tracking can settle.',
   },
   camera_motion: {
     pending: 'Checking that the camera is steady',
@@ -109,5 +111,7 @@ export const COPY = {
     pass: 'Camera is steady',
     fail: 'The camera seems to be moving',
     fix: 'Rest the camera on a stable surface.',
+    severe: 'The camera is moving too much to start',
+    severeFix: 'Rest the camera on a stable surface. Recording starts once the picture is steady.',
   },
 } as const;

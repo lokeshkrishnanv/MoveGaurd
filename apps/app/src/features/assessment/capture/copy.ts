@@ -1,5 +1,6 @@
 /** User-facing copy for the capture screen (plain, specific, honest; pure helpers are unit-tested). */
 import type { InterruptionReason, QualityCheckId, QualityStatus } from '@moveguard/core';
+import type { SessionBlockReason } from './machine';
 
 export const PRIVACY_LINE = 'MoveGuard uses your camera to track 33 body landmarks on this device. Video is not recorded or uploaded.';
 
@@ -53,6 +54,42 @@ export function interruptionCopy(reason: InterruptionReason | null, reps: number
       return { title: 'Assessment paused', body: saved };
   }
 }
+
+/** Why a session cannot be continued (unusable ?resume= link, or a stale or second tab). */
+export const BLOCKED_COPY: Record<SessionBlockReason, { title: string; body: string }> = {
+  missing: { title: 'This session is not on this device', body: 'It may have been discarded or recorded in another browser. Start a fresh assessment instead.' },
+  wrong_type: { title: 'This session belongs to another assessment', body: 'Open it from the list of unfinished sessions, or start a fresh assessment.' },
+  expired: {
+    title: 'This session has expired',
+    body: 'Sessions older than 72 hours cannot be continued, because your movement may have changed since then. Start a fresh assessment.',
+  },
+  version_mismatch: {
+    title: 'This session needs a fresh start',
+    body: 'The assessment protocol was updated since this session was recorded, so the reps cannot be combined. Start a fresh assessment.',
+  },
+  abandoned: { title: 'This session was discarded', body: 'Start a fresh assessment instead.' },
+  failed: {
+    title: 'This recording could not be analysed',
+    body: 'Nothing more can be recorded into it. You can try the analysis again from your unfinished sessions, or start a fresh assessment.',
+  },
+  finished: {
+    title: 'This assessment is already finished',
+    body: 'It was finished in another tab or window, so nothing more is recorded here. Your saved reps are kept.',
+  },
+  other_tab: {
+    title: 'This session continued in another tab',
+    body: 'Another tab or window took over this session, so this page stopped to keep the recording intact. Continue in the other tab, or start a fresh assessment.',
+  },
+  other_account: {
+    title: 'This session belongs to another account',
+    body: 'The signed-in account changed, so this recording stopped. Sign in with the account that started it, or start a fresh assessment.',
+  },
+  unavailable: { title: 'Saved sessions could not be read', body: 'Your browser blocked access to stored data. Start a fresh assessment instead.' },
+};
+
+/** Running is one continuous take: what resuming means (shown before and after a resume). */
+export const RUN_RESTART_NOTE = 'When you resume, the run starts again from the beginning, because running is recorded in one continuous take.';
+export const RUN_RESTARTED = 'The run started again from the beginning, because running is recorded in one continuous take.';
 
 export function formatClock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

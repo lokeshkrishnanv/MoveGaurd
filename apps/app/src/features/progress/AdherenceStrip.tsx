@@ -9,7 +9,10 @@ const STATUS_LABEL: Record<AdherenceSummary['byDay'][number]['status'], string> 
 
 const utcDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-/** "Mon 14 Dec" for a "YYYY-MM-DD" UTC day key (adherence days are UTC calendar days). */
+/**
+ * "Mon 14 Dec" for a "YYYY-MM-DD" calendar-day key. Keys are already the person's calendar days (device time zone
+ * on this device), so the date is formatted as written and never shifted into another zone.
+ */
 export function formatUtcDay(key: string): string {
   const d = new Date(`${key}T00:00:00Z`);
   return Number.isFinite(d.getTime()) ? utcDay.format(d) : key;

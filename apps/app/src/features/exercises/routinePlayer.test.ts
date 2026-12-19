@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { RoutinePlan } from '@moveguard/core';
+import { getCue, type RoutinePlan } from '@moveguard/core';
 import {
   ROUTINE_PROGRESS_KEY,
   buildRoutineLog,
@@ -151,5 +151,15 @@ describe('routine player reducer', () => {
   it('only announces rest durations the cue catalog has', () => {
     expect(restCue(45)).toBe('rest_45s');
     expect(restCue(25)).toBe('set_complete');
+  });
+
+  it('only announces catalogued cues (every announcement has recorded audio or a device voice)', () => {
+    let s = createPlayerState(plan, LOG_ID, T0);
+    const said = [s.announce!.cueId];
+    for (const a of [{ type: 'completeSet' }, { type: 'skipRest' }, { type: 'completeSet' }, { type: 'startHold' }, { type: 'tick' }] as const) {
+      s = run(s, { ...a, now: T0 + 60_000 });
+      if (s.announce && !said.includes(s.announce.cueId)) said.push(s.announce.cueId);
+    }
+    for (const id of said) expect(getCue(id), id).toBeDefined();
   });
 });

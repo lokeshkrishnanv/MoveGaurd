@@ -2,22 +2,24 @@ import { useState } from 'react';
 import type { AssessmentRecord, Baseline } from '@moveguard/core';
 import { BaselineCompare, Button, ConfirmDialog, useToast } from '@moveguard/ui';
 import { useRepository, userMessage } from '../../../services/data';
-import { ASSESSMENT_NAMES, buildBaselineView, formatDate, scoreDeltaText } from './resultsModel';
+import { ASSESSMENT_NAMES, baselineGapText, buildBaselineView, formatDate, scoreDeltaText } from './resultsModel';
 import { ResultSection } from './ResultSection';
 
 export interface BaselineSectionProps {
   record: AssessmentRecord;
   baselines: Baseline[];
+  /** the current baseline assessment, when the record has no stored comparison */
+  baselineRecord?: AssessmentRecord | null;
   onBaselinesChange: (baselines: Baseline[]) => void;
 }
 
 /** Comparison with the user's own baseline, or the action to make this assessment the baseline. */
-export function BaselineSection({ record, baselines, onBaselinesChange }: BaselineSectionProps) {
+export function BaselineSection({ record, baselines, baselineRecord = null, onBaselinesChange }: BaselineSectionProps) {
   const repository = useRepository();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const view = buildBaselineView(record, baselines);
+  const view = buildBaselineView(record, baselines, baselineRecord);
   if (view.kind === 'unavailable') return null;
   const name = ASSESSMENT_NAMES[record.type].toLowerCase();
 
@@ -60,7 +62,7 @@ export function BaselineSection({ record, baselines, onBaselinesChange }: Baseli
       {view.kind === 'can_set' && (
         <p className="mg-body-l">
           {view.hasOther
-            ? `This assessment could not be compared with your current ${name} baseline.`
+            ? baselineGapText(view.reason, name)
             : `You have not set a ${name} baseline yet. Setting one lets you see how your movement changes over time.`}
         </p>
       )}

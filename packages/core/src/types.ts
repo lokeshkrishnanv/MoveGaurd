@@ -107,6 +107,15 @@ export interface SessionCheckpoint {
   /** Set once processing produced a stored assessment (prevents duplicate submissions) */
   assessmentId?: string;
   error?: string;
+  /**
+   * Account that recorded the session (cloud mode). Sessions of other accounts are never listed, resumed or
+   * submitted, and are deleted at sign-out or when another account signs in. Unset in device-only mode.
+   */
+  ownerUid?: string;
+  /** Capture page that currently writes this session; another page (a stale or second tab) may not overwrite it. */
+  writerId?: string;
+  /** Failed analysis attempts (the session becomes `failed` after repeated or deterministic failures). */
+  attempts?: number;
 }
 
 // ───────────────────────────── Quality gate ─────────────────────────────
@@ -373,6 +382,17 @@ export interface MetricThreshold {
   mdc: number;
 }
 
+/**
+ * Comparison-only entry (thresholds.json `comparisons`): a measurement that is compared with the baseline (movement
+ * range) but never scored, so it does not change the risk score or the at-least-3-metrics retake rule.
+ */
+export interface MetricComparison {
+  metricId: MetricId;
+  types: AssessmentType[];
+  polarity: 'higher_is_worse' | 'lower_is_worse';
+  mdc: number;
+}
+
 // ───────────────────────────── Records ─────────────────────────────
 
 export type KeyFrameKind =
@@ -486,7 +506,7 @@ export interface AssessmentProtocol {
     distanceMeters: [number, number];
     heightLabel: string;
     instructions: string[];
-    /** Explains when a second camera view is needed for parts of the analysis */
+    /** Which patterns this single camera view can and cannot measure (no second recording exists in this version) */
     secondViewNote?: string;
   };
   movementInstructions: string[];

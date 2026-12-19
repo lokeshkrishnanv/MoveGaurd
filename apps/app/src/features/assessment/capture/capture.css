@@ -172,6 +172,35 @@
   stroke-dasharray: none;
   opacity: 1;
 }
+/* How to stand: a faint dashed figure inside the zone (decorative; the label below says it in words). */
+.cap-pose__figure {
+  fill: none;
+  stroke: var(--mg-lab-text);
+  stroke-width: 2;
+  stroke-dasharray: 5 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.45;
+}
+.cap-pose-label {
+  position: absolute;
+  left: 50%;
+  bottom: var(--mg-space-3);
+  transform: translateX(-50%);
+  max-width: calc(100% - 2 * var(--mg-space-3));
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border: 1px solid var(--mg-lab-line);
+  border-radius: var(--mg-radius-pill);
+  background: color-mix(in srgb, var(--mg-lab) 82%, transparent);
+  font-size: var(--mg-type-label);
+  text-align: center;
+  pointer-events: none;
+}
+.cap-pose-label--ok { border-color: var(--mg-teal); }
 
 .cap__rec {
   position: absolute;
@@ -251,6 +280,12 @@
   color: var(--mg-lab-muted);
   font-family: var(--mg-font-mono);
 }
+.cap-panel__hint {
+  margin: 0;
+  font-size: var(--mg-type-body-s);
+  line-height: 1.45;
+  color: var(--mg-lab-muted);
+}
 .cap-issue {
   display: grid;
   gap: var(--mg-space-2);
@@ -266,6 +301,14 @@
   font-size: var(--mg-type-body-l);
   color: var(--mg-lab-text);
 }
+.cap-issue__tip {
+  margin: 0;
+  padding: var(--mg-space-2) var(--mg-space-3);
+  border-left: 3px solid var(--mg-golden);
+  font-size: var(--mg-type-body-s);
+  color: var(--mg-lab-text);
+}
+.cap-issue__tip-label { font-weight: 650; }
 .cap-reps {
   display: grid;
   gap: var(--mg-space-2);
@@ -327,6 +370,8 @@
 .cap-chip--low { border-color: var(--mg-orange); }
 .cap-chip--medium { border-color: var(--mg-golden); }
 .cap-chip--high { border-color: var(--mg-teal); }
+/* A failed tracking frame: dashed outline plus text (not colour alone). */
+.cap-chip--unsure { border-color: var(--mg-orange); border-style: dashed; }
 
 .cap-checks {
   list-style: none;
@@ -360,6 +405,10 @@
 .cap-mark--fail { stroke: var(--mg-orange); }
 .cap-mark--pending { stroke: var(--mg-lab-muted); }
 .cap-check--fail .cap-check__status { color: var(--mg-lab-text); }
+.cap-check__fix {
+  grid-column: 2;
+  color: var(--mg-lab-text);
+}
 
 .cap-panel__camera { max-width: 320px; }
 /* Short visible label for the flip button on phones (the full label is for wider screens and screen readers). */
@@ -393,6 +442,49 @@
   width: 44px;
   height: 44px;
 }
+/* Compact mic: "Listening…" and microphone problems appear in a bubble under the button (not only announced). */
+.cap__bar .vc--compact,
+.cap__bar .vc--compact .vc__row { position: relative; }
+.cap__bar .vc__bubble {
+  position: absolute;
+  top: calc(100% + var(--mg-space-2));
+  right: 0;
+  z-index: var(--mg-z-raised);
+  display: grid;
+  gap: var(--mg-space-2);
+  justify-items: start;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 2 * var(--mg-space-4)));
+  padding: var(--mg-space-3);
+  border: 1px solid var(--mg-lab-line);
+  border-left: 4px solid var(--mg-lab-muted);
+  border-radius: var(--mg-radius-3);
+  background: var(--mg-lab);
+  color: var(--mg-lab-text);
+  box-shadow: var(--mg-shadow-float);
+}
+.cap__bar .vc__bubble[data-tone='problem'] { border-left-color: var(--mg-orange); }
+.cap__bar .vc__bubble-text {
+  margin: 0;
+  font-size: var(--mg-type-label);
+  line-height: 1.4;
+  text-align: left;
+}
+.cap__bar .vc__bubble-close {
+  min-height: 32px;
+  padding: 0 var(--mg-space-3);
+  border: 1px solid var(--mg-lab-line);
+  border-radius: var(--mg-radius-pill);
+  background: transparent;
+  color: var(--mg-lab-text);
+  font: inherit;
+  font-size: var(--mg-type-label);
+  font-weight: 650;
+  cursor: pointer;
+}
+.cap__bar .vc__bubble-close:focus-visible { outline: 2px solid var(--mg-focus); outline-offset: 2px; }
+/* Blocked or missing microphone: struck-through icon plus a dashed outline (not colour alone). */
+.cap__bar .vc--mic-problem .vc__button { border-style: dashed; }
 
 /* Tablet and phone: picture on top, guidance below (scrolls inside the panel). */
 @media (max-width: 899px) {

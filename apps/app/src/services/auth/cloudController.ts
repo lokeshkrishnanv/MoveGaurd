@@ -6,6 +6,7 @@
 import type { MeResponse } from '@moveguard/core';
 import type { User } from 'firebase/auth';
 import type { Repository } from '../data/types';
+import { bindDeviceSessionsToAccount, clearDeviceSessionsOnSignOut } from '../session/accountScope';
 import { acceptanceNow, readAccountConsent, recordAccountConsent } from './consent';
 import { PROFILE_LOAD_ERROR, createSnapshotStore, withProfile, type AuthController } from './controller';
 import { firebaseErrorCode, toAuthError } from './errors';
@@ -64,6 +65,7 @@ export function createCloudAuthController(deps: CloudAuthDeps): AuthController {
     if (!user) {
       currentUid = null;
       generation++;
+      void bindDeviceSessionsToAccount(null); // on-device recordings are hidden while nobody is signed in
       deps.repository.clearCache?.();
       store.set({ status: 'signed_out', user: null, me: null, meError: null, consent: null });
       return;
@@ -75,6 +77,7 @@ export function createCloudAuthController(deps: CloudAuthDeps): AuthController {
       return;
     }
     currentUid = user.uid;
+    void bindDeviceSessionsToAccount(user.uid); // only this account's recordings; other accounts' are deleted
     const gen = ++generation;
     store.set({ status: 'loading', user: toAppUser(user, claims, null), me: null, meError: null, consent: readAccountConsent(user.uid) });
     claims = await readClaims(k, user);
@@ -168,6 +171,7 @@ export function createCloudAuthController(deps: CloudAuthDeps): AuthController {
         throw toAuthError(err);
       }
       await handleUser(k, null);
+      await clearDeviceSessionsOnSignOut(); // shared browsers: remove recordings and queued submissions
     },
 
     async sendPasswordReset(email) {

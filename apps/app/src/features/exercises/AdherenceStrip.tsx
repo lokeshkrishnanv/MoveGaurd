@@ -1,9 +1,11 @@
 /** Routine adherence for recent days. Status is shown by shape and text, never colour alone. */
 import type { AdherenceSummary } from '@moveguard/core';
 import { CheckIcon } from '@moveguard/ui';
+import { currentStreak } from '../dashboard/records';
 
 const STATUS_TEXT = { completed: 'routine completed', partial: 'partly done', none: 'no routine' } as const;
 
+/** Labels for a "YYYY-MM-DD" calendar-day key (already the person's day): formatted as that date, never shifted. */
 function dayParts(date: string): { short: string; full: string } {
   const d = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return { short: date, full: date };
@@ -15,7 +17,8 @@ function dayParts(date: string): { short: string; full: string } {
 
 export function AdherenceStrip({ summary, title = 'Last 7 days' }: { summary: AdherenceSummary; title?: string }) {
   const days = summary.byDay.slice(-7);
-  const streak = summary.streakDays;
+  // Same rule as the dashboard and Progress: a streak through yesterday still counts before today's session.
+  const streak = currentStreak(summary);
   return (
     <div className="ex-adherence">
       <p className="mg-label">{title}</p>

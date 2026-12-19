@@ -24,8 +24,8 @@ export {
   plannerCandidates,
 } from './planner';
 export type { RoutineInputErrorCode } from './planner';
-export { MAX_ADHERENCE_DAYS, computeAdherence } from './adherence';
-export { exerciseDemoCamera, exerciseDemoFrame } from './demo';
+export { MAX_ADHERENCE_DAYS, calendarDayIndexer, computeAdherence } from './adherence';
+export { exerciseDemoCamera, exerciseDemoFloorY, exerciseDemoFrame } from './demo';
 
 /** All library exercises in library order (immutable objects). */
 export function listExercises(): Exercise[] {

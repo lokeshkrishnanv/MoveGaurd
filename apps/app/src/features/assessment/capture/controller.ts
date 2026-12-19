@@ -5,6 +5,7 @@
 import {
   getProtocol,
   PROTOCOL_VERSION,
+  QUALITY_GATE_TIMING,
   type AssessmentProtocol,
   type AssessmentType,
   type InterruptionReason,
@@ -22,19 +23,38 @@ import { CameraError, mapCameraError } from '../../../services/camera/errors';
 import { FrameStatsSampler, personBoxFromLandmarks } from '../../../services/camera/frameStats';
 import { watchLowBattery, watchPageLifecycle } from '../../../services/camera/lifecycle';
 import type { CameraDevice, CameraFacing, CameraInfo, CameraInterruptionReason } from '../../../services/camera/types';
+import { ScreenWakeLock, type WakeLockStatus } from '../../../services/camera/wakeLock';
 import { newId } from '../../../services/data/ids';
 import { preferredModel, storeModelPreference, type PoseModelVariant } from '../../../services/pose/device';
 import { PoseEngine, type RawPoseResult } from '../../../services/pose/engine';
 import { PoseLoadError, toPoseLoadError } from '../../../services/pose/errors';
 import type { ModelProgress } from '../../../services/pose/model';
+import type { AudioCoach } from '../../../services/audio/types';
 import { getSessionStore, type SessionStore } from '../../../services/session';
+import { SessionConflictError } from '../../../services/session/idbStore';
+import { currentSessionOwner } from '../../../services/session/owner';
+import { isExpired } from '../../../services/session/rules';
 import { CaptureVoice, type SpokenCue } from './audio';
-import { formCueFor, repCues, setupCueFor, SetupCueThrottle } from './cues';
-import { captureReducer, hasUnsavedRecording, initialCaptureState, isLivePhase, type CaptureEvent, type CaptureState, type FinishReason } from './machine';
+import { ENCOURAGEMENT_CUES, RepCueSelector, repCues, setupCueFor, SetupCueThrottle } from './cues';
+import {
+  captureReducer,
+  hasUnsavedRecording,
+  initialCaptureState,
+  isLivePhase,
+  restartsTakeOnResume,
+  wantsScreenAwake,
+  type CaptureEvent,
+  type CaptureState,
+  type FinishReason,
+  type SessionBlockReason,
+} from './machine';
 import { LivePipeline } from './pipeline';
 import { SessionRecorder } from './recorder';
+import { CheckpointPolicy } from './checkpointPolicy';
+import { blockReasonForConflict, staleSessionReason } from './sessionGuard';
+import { TrackingFailureTracker } from './trackingFailure';
 
-export const COUNTDOWN_MS = 3000;
+export const COUNTDOWN_MS = QUALITY_GATE_TIMING.countdownMs;
 export const CHECKPOINT_INTERVAL_MS = 2000;
 /** Keep recording briefly after the last rep so the offline analysis sees its full ending. */
 export const FINISH_TAIL_MS = 1500;
@@ -51,6 +71,10 @@ export interface CaptureOptions {
   /** resume this stored session (already validated as resumable by the page) */
   resume?: SessionCheckpoint;
   store?: SessionStore;
+  /** injectable for tests; defaults to the browser's Screen Wake Lock */
+  wakeLock?: ScreenWakeLock;
+  /** injectable for tests; defaults to the app-wide audio coach (null: no audio) */
+  coach?: AudioCoach | null;
   onDone(clientSessionId: string): void;
 }
 
@@ -58,6 +82,8 @@ export interface TrackingChip {
   status: LiveTrackingState['status'];
   confidence: number;
   lowerLimbConfidence: number;
+  /** a tracking failure (a landmark jumping, visibility collapsing) was seen in the last moment while recording */
+  unsure: boolean;
 }
 
 export interface CaptureSnapshot {
@@ -85,7 +111,11 @@ export interface CaptureSnapshot {
   lowFps: { fps: number } | null;
   /** the camera's picture shape differs from earlier segments: resuming would mix incompatible frames */
   geometryMismatch: boolean;
+  /** running: a resumed run started again from the beginning (one continuous take) */
+  runRestarted: boolean;
   audio: { available: boolean; muted: boolean; needsUnlock: boolean; error: string | null };
+  /** Screen Wake Lock state ('unavailable': the screen may auto-lock during the assessment) */
+  screenAwake: WakeLockStatus;
   saveWarning: string | null;
   /** detections per second and median inference time (diagnostics, low-power hints) */
   perf: { fps: number; latencyMs: number; delegate: string | null; frames: number };
@@ -101,8 +131,12 @@ export class CaptureController {
   private readonly camera = new CameraController();
   private readonly engine = new PoseEngine();
   private readonly sampler = new FrameStatsSampler();
+  private readonly wakeLock: ScreenWakeLock;
   private readonly voice: CaptureVoice;
   private readonly setupCues = new SetupCueThrottle();
+  private readonly failures = new TrackingFailureTracker();
+  private readonly checkpoints: CheckpointPolicy;
+  private readonly repCoach: RepCueSelector;
   private pipeline: LivePipeline | null = null;
   private recorder: SessionRecorder;
   private video: HTMLVideoElement | null = null;
@@ -131,6 +165,7 @@ export class CaptureController {
   private lowFpsSince: number | null = null;
   private lowFps: { fps: number } | null = null;
   private geometryMismatch = false;
+  private runRestarted = false;
   private startedAt: string | null = null;
   private writeChain: Promise<void> = Promise.resolve();
   private lastWrittenKey = '';
@@ -140,8 +175,15 @@ export class CaptureController {
   private emitTimer: ReturnType<typeof setTimeout> | null = null;
   private saveWarning: string | null = null;
   private muted = false;
-  /** the user left or discarded: no further checkpoints on teardown */
+  /** the user left or discarded, or the session was blocked: no further checkpoints on teardown */
   private released = false;
+  /** identifies this page's writes: a stale or second tab cannot overwrite a session another page took over */
+  private readonly writerId = newId();
+  /** resumed from storage and not written yet: the writer that stored it (null: none) */
+  private takeOverFrom: string | null | undefined;
+  private hasWritten = false;
+  /** account that owns the session (cloud mode), fixed when the page opens */
+  private readonly ownerUid: string | undefined;
 
   constructor(private readonly options: CaptureOptions) {
     this.protocol = getProtocol(options.type);
@@ -149,8 +191,13 @@ export class CaptureController {
     const resume = options.resume;
     this.clientSessionId = resume?.clientSessionId ?? newId();
     this.startedAt = resume?.startedAt ?? null;
+    this.takeOverFrom = resume ? (resume.writerId ?? null) : undefined;
+    this.ownerUid = resume ? resume.ownerUid : currentSessionOwner();
     this.state = initialCaptureState(!!resume);
-    this.voice = new CaptureVoice(this.protocol.liveCues);
+    this.wakeLock = options.wakeLock ?? new ScreenWakeLock();
+    this.checkpoints = new CheckpointPolicy(options.type);
+    this.repCoach = new RepCueSelector(options.type, this.protocol.liveCues);
+    this.voice = new CaptureVoice(this.protocol.liveCues, options.coach);
     this.recorder = new SessionRecorder(
       {
         clientSessionId: this.clientSessionId,
@@ -222,12 +269,14 @@ export class CaptureController {
       lowBattery: this.lowBattery,
       lowFps: this.lowFps,
       geometryMismatch: this.geometryMismatch,
+      runRestarted: this.runRestarted,
       audio: {
         available: this.voice.available,
         muted: audioState?.settings.muted ?? this.muted,
         needsUnlock: audioState?.needsUnlock ?? false,
         error: audioState?.error ?? null,
       },
+      screenAwake: this.wakeLock.status,
       saveWarning: this.saveWarning,
       perf: (() => {
         const st = this.engine.stats();
@@ -262,13 +311,25 @@ export class CaptureController {
       this.camera.onInterruption((reason: CameraInterruptionReason) => this.interrupt(reason)),
       watchPageLifecycle({
         onHidden: () => this.interrupt('visibility_hidden'),
-        onVisible: () => this.emit(true),
+        onVisible: () => {
+          // The browser drops the wake lock while the page is hidden; ask again if the phase still wants it.
+          this.wakeLock.handleVisible();
+          void this.verifyStoredSession();
+          this.emit(true);
+        },
         onFreeze: () => this.interrupt('page_hidden'),
         onPageHide: () => this.interrupt('page_hidden'),
-        onPageShow: () => this.emit(true),
+        onPageShow: () => {
+          // Back/forward cache: the session may have been finished, discarded or resumed elsewhere meanwhile.
+          this.wakeLock.handleVisible();
+          void this.verifyStoredSession();
+          this.emit(true);
+        },
       }),
       this.voice.subscribe(() => this.emit()),
+      this.wakeLock.subscribe(() => this.emit()),
     );
+    this.wakeLock.setWanted(wantsScreenAwake(this.state));
     const onBeforeUnload = (e: BeforeUnloadEvent): void => {
       if (hasUnsavedRecording(this.state)) {
         e.preventDefault();
@@ -298,6 +359,7 @@ export class CaptureController {
     this.mounted = false;
     this.epoch++;
     for (const c of this.cleanups.splice(0)) c();
+    this.wakeLock.setWanted(false);
     this.stopTimers();
     this.engine.close();
     this.camera.stop();
@@ -311,7 +373,14 @@ export class CaptureController {
 
   startCamera(): void {
     this.voice.unlock();
-    this.dispatch({ type: 'START_CAMERA' });
+    if (!this.state.hasRecording) {
+      this.dispatch({ type: 'START_CAMERA' });
+      return;
+    }
+    // Resuming a stored session: it may have been finished, discarded or resumed elsewhere since this page opened.
+    void this.verifyStoredSession().then((ok) => {
+      if (ok) this.dispatch({ type: 'START_CAMERA' });
+    });
   }
 
   retry(): void {
@@ -319,23 +388,39 @@ export class CaptureController {
   }
 
   pause(): void {
+    this.voice.unlock();
     this.dispatch({ type: 'PAUSE' });
   }
 
   resume(): void {
     this.voice.unlock();
-    this.dispatch({ type: 'RESUME' });
+    void this.verifyStoredSession().then((ok) => {
+      if (ok) this.dispatch({ type: 'RESUME' });
+    });
   }
 
   confirmResume(): void {
-    this.dispatch({ type: 'CONFIRM_RESUME' });
+    this.voice.unlock();
+    void this.verifyStoredSession().then((ok) => {
+      if (ok) this.dispatch({ type: 'CONFIRM_RESUME' });
+    });
   }
 
   finishNow(): void {
     this.dispatch({ type: 'FINISH', reason: 'user' });
   }
 
+  /**
+   * Turn voice coaching back on after the browser paused audio or the output changed (Bluetooth headphones
+   * disconnected, an alarm or call took the audio). Must run inside the tap that asked for it.
+   */
+  unlockAudio(): void {
+    this.voice.unlock();
+    this.emit(true);
+  }
+
   repeatCue(): void {
+    this.voice.unlock();
     const issue = this.quality?.primaryIssue;
     const cue = isLivePhase(this.state.phase) && this.state.phase !== 'recording' ? setupCueFor(issue, this.protocol.cameraSetup.view) : null;
     if (cue) this.voice.say(cue, { interrupt: true });
@@ -345,6 +430,7 @@ export class CaptureController {
 
   toggleMute(): void {
     this.muted = !(this.voice.state()?.settings.muted ?? this.muted);
+    if (!this.muted) this.voice.unlock();
     this.voice.setMuted(this.muted);
     if (this.muted) this.voice.stop();
     this.emit(true);
@@ -403,6 +489,7 @@ export class CaptureController {
     const next = captureReducer(prev, event);
     if (next === prev) return;
     this.state = next;
+    if (this.mounted) this.wakeLock.setWanted(wantsScreenAwake(next));
     if (next.phase !== prev.phase) this.onPhaseChange(prev, next, event);
     this.emit(true);
   }
@@ -480,6 +567,15 @@ export class CaptureController {
         this.camera.stop();
         this.engine.close();
         this.options.onDone(this.clientSessionId);
+        break;
+      case 'blocked':
+        this.released = true;
+        this.stopCheckpointTimer();
+        this.tailUntilPt = null;
+        this.camera.stop();
+        if (this.video) this.video.srcObject = null;
+        this.overlay?.draw(null);
+        this.voice.stop();
         break;
       case 'denied':
       case 'no_camera':
@@ -590,6 +686,13 @@ export class CaptureController {
       this.recorder.init.startedAt = this.startedAt;
     }
     pipeline.freezeTorsoLength(this.lastTorsoLength);
+    this.failures.reset();
+    if (restartsTakeOnResume(this.protocol.type) && (this.recorder.frameCount > 0 || this.recorder.completedReps > 0)) {
+      // Never stitch two runs into one take: the run starts again (the pain answer and session are kept).
+      this.recorder.restartTake();
+      this.recordingMs = 0;
+      this.runRestarted = true;
+    }
     this.recorder.beginSegment(pt, pipeline.geometry);
     this.lastRecordingPt = null;
     if (resumed && this.recorder.completedReps > 0) this.voice.say('assessment_resumed', { interrupt: true });
@@ -626,7 +729,12 @@ export class CaptureController {
     const res = pipeline.push(raw, expectStill);
     this.quality = res.quality;
     this.passingForMs = res.passingForMs;
-    this.tracking = { status: res.tracking.status, confidence: res.tracking.confidence, lowerLimbConfidence: res.tracking.lowerLimbConfidence };
+    this.tracking = {
+      status: res.tracking.status,
+      confidence: res.tracking.confidence,
+      lowerLimbConfidence: res.tracking.lowerLimbConfidence,
+      unsure: phase === 'recording' && this.failures.unsure(pt),
+    };
     if (res.tracking.torsoLengthPx) this.lastTorsoLength = res.tracking.torsoLengthPx;
     this.overlay?.draw(res.smoothed.landmarks);
 
@@ -659,24 +767,26 @@ export class CaptureController {
   };
 
   private onRecordingFrame(raw: PoseFrame, res: ReturnType<LivePipeline['push']>): void {
-    if (res.lost) {
+    // A glitch never counts a rep; a visibility collapse or a failure lasting > 300 ms is a tracking loss (§12).
+    const verdict = this.failures.update(res.tracking, raw.t);
+    if (res.lost || verdict === 'lost') {
       // Never pretend tracking continued: pause, drop the in-progress rep, keep completed reps.
       this.dispatch({ type: 'TRACKING_LOST' });
       return;
     }
     if (this.lastRecordingPt !== null) this.recordingMs += Math.min(200, Math.max(0, raw.t - this.lastRecordingPt));
     this.lastRecordingPt = raw.t;
-    const { events, newReps } = this.recorder.push(raw, res.smoothed);
+    const { events, newReps } = this.recorder.push(raw, res.smoothed, verdict === 'count');
     const n = this.recorder.completedReps;
     const required = this.protocol.requiredReps;
     const running = this.protocol.type === 'running';
     if (newReps.length) {
-      this.checkpoint('recording');
+      if (this.checkpoints.due(performance.now())) this.checkpoint('recording');
       if (!running) {
         const repEvent = events.find((e) => e.kind === 'rep_completed');
-        const form = repEvent ? formCueFor(repEvent, this.protocol.type, this.protocol.liveCues) : null;
-        for (const cue of repCues(n, required, this.protocol.type, form, this.protocol.liveCues)) {
-          this.voice.say(cue, { dropIfBusy: cue.startsWith('rep_') || cue === 'last_rep' });
+        const coaching = repEvent ? this.repCoach.next(repEvent) : null;
+        for (const cue of repCues(n, required, this.protocol.type, coaching, this.protocol.liveCues)) {
+          this.voice.say(cue, { dropIfBusy: cue.startsWith('rep_') || cue === 'last_rep' || ENCOURAGEMENT_CUES.has(cue) });
         }
         if (n >= required && this.tailUntilPt === null) this.tailUntilPt = raw.t + FINISH_TAIL_MS;
       }
@@ -702,29 +812,103 @@ export class CaptureController {
     if (this.recorder.recording) this.recorder.endSegment(false);
     this.tailUntilPt = null;
     this.engine.stopLoop();
+    if (this.sessionExpired()) {
+      void this.block('expired');
+      return;
+    }
     if (reason !== 'user' || this.recorder.completedReps > 0) this.voice.say('assessment_complete');
     const now = new Date().toISOString();
     const session = this.recorder.finalSession(now);
-    const cp: SessionCheckpoint = {
-      clientSessionId: this.clientSessionId,
-      type: this.protocol.type,
-      protocolVersion: PROTOCOL_VERSION,
-      status: 'processing',
-      startedAt: this.startedAt ?? session.startedAt,
-      updatedAt: now,
-      completedRepCount: this.recorder.completedReps,
-      session,
-    };
+    const cp = this.buildCheckpoint('processing', now, this.recorder.completedReps, session);
     try {
       await this.writeChain.catch(() => undefined);
-      const write = this.store.save(cp);
+      const write = this.store.save(cp, this.saveOptions());
       this.writeChain = write.catch(() => undefined);
       await write;
+      this.noteWritten();
       if (epoch !== this.epoch) return;
       this.dispatch({ type: 'SAVED' });
     } catch (err) {
       if (epoch !== this.epoch) return;
+      if (err instanceof SessionConflictError) {
+        this.dispatch({ type: 'BLOCKED', reason: blockReasonForConflict(err) });
+        return;
+      }
       this.dispatch({ type: 'SAVE_FAILED', detail: err instanceof Error ? err.message : 'The browser could not store the session' });
+    }
+  }
+
+  private buildCheckpoint(status: SessionStatus, now: string, reps: number, session: SessionCheckpoint['session']): SessionCheckpoint {
+    const cp: SessionCheckpoint = {
+      clientSessionId: this.clientSessionId,
+      type: this.protocol.type,
+      protocolVersion: PROTOCOL_VERSION,
+      status,
+      startedAt: this.startedAt ?? session.startedAt,
+      updatedAt: now,
+      completedRepCount: reps,
+      session,
+      writerId: this.writerId,
+    };
+    if (this.ownerUid) cp.ownerUid = this.ownerUid;
+    return cp;
+  }
+
+  /** The first write of a resumed page takes the session over, if nobody else did meanwhile. */
+  private saveOptions(): { takeOverFrom: string | null } | undefined {
+    return this.takeOverFrom !== undefined ? { takeOverFrom: this.takeOverFrom } : undefined;
+  }
+
+  private noteWritten(): void {
+    this.hasWritten = true;
+    this.takeOverFrom = undefined;
+  }
+
+  /** Sessions older than 72 hours are never continued or submitted (the movement may have changed since). */
+  private sessionExpired(now: number = Date.now()): boolean {
+    return !!this.startedAt && isExpired({ startedAt: this.startedAt }, now);
+  }
+
+  /**
+   * Re-read the stored session and stop with an explanation when it can no longer be continued from this page:
+   * finished, analysed, discarded or expired elsewhere, or taken over by another tab. Resolves to true when the
+   * page may go on. An unreadable store does not block (writes are still checked by the store).
+   */
+  private async verifyStoredSession(): Promise<boolean> {
+    if (this.state.phase === 'blocked') return false;
+    if (!this.state.hasRecording) return true;
+    if (this.sessionExpired()) {
+      await this.block('expired');
+      return false;
+    }
+    let stored: SessionCheckpoint | undefined;
+    try {
+      stored = await this.store.get(this.clientSessionId);
+    } catch {
+      return true;
+    }
+    if (!this.mounted) return false;
+    const reason = staleSessionReason(stored, { writerId: this.writerId, takeOverFrom: this.takeOverFrom, hasWritten: this.hasWritten });
+    if (reason) {
+      await this.block(reason, stored);
+      return false;
+    }
+    return true;
+  }
+
+  /** Stop for good with an explanation. An expired session is retired (abandoned, frames dropped). */
+  private async block(reason: SessionBlockReason, stored?: SessionCheckpoint): Promise<void> {
+    if (this.recorder.recording) this.recorder.endSegment(true);
+    this.released = true;
+    this.dispatch({ type: 'BLOCKED', reason });
+    if (reason !== 'expired') return;
+    try {
+      const cp = stored ?? (await this.store.get(this.clientSessionId));
+      if (cp && cp.status !== 'abandoned' && cp.status !== 'completed' && cp.status !== 'processing' && cp.status !== 'failed') {
+        await this.store.markStatus(this.clientSessionId, 'abandoned', { error: 'expired', session: { ...cp.session, frames: [] } });
+      }
+    } catch {
+      /* already gone */
     }
   }
 
@@ -735,33 +919,37 @@ export class CaptureController {
   private checkpoint(status: SessionStatus, reason?: InterruptionReason, force = false): Promise<void> {
     if (!this.state.hasRecording && status !== 'recording') return Promise.resolve();
     if (this.released && !force) return this.writeChain;
+    if (this.state.phase === 'blocked') return this.writeChain;
+    if (this.sessionExpired()) {
+      void this.block('expired');
+      return this.writeChain;
+    }
     const reps = this.recorder.completedReps;
     const key = `${status}|${reason ?? ''}|${reps}`;
     if (!force && key === this.lastWrittenKey) return this.writeChain;
     this.lastWrittenKey = key;
+    this.checkpoints.written(performance.now());
     const now = new Date().toISOString();
     const session = this.recorder.checkpointSession();
-    const cp: SessionCheckpoint = {
-      clientSessionId: this.clientSessionId,
-      type: this.protocol.type,
-      protocolVersion: PROTOCOL_VERSION,
-      status,
-      startedAt: this.startedAt ?? session.startedAt,
-      updatedAt: now,
-      completedRepCount: reps,
-      session,
-    };
+    const cp = this.buildCheckpoint(status, now, reps, session);
     if (reason) cp.interruption = { reason, at: now };
     this.writeChain = this.writeChain
-      .then(() => this.store.save(cp))
+      // options are read when the write runs: only the first write of a resumed page takes the session over
+      .then(() => this.store.save(cp, this.saveOptions()))
       .then(
         () => {
+          this.noteWritten();
           if (this.saveWarning) {
             this.saveWarning = null;
             this.emit();
           }
         },
-        () => {
+        (err: unknown) => {
+          if (err instanceof SessionConflictError) {
+            // Never overwrite a session finished, discarded or taken over elsewhere: stop and explain.
+            if (this.state.phase !== 'blocked' && this.state.phase !== 'done') void this.block(blockReasonForConflict(err));
+            return;
+          }
           this.lastWrittenKey = '';
           this.saveWarning = 'Progress could not be saved on this device. Keep this page open until the assessment finishes.';
           this.emit();
@@ -772,7 +960,9 @@ export class CaptureController {
 
   private startCheckpointTimer(): void {
     this.stopCheckpointTimer();
-    this.checkpointTimer = setInterval(() => void this.checkpoint('recording'), CHECKPOINT_INTERVAL_MS);
+    this.checkpointTimer = setInterval(() => {
+      if (this.checkpoints.due(performance.now())) void this.checkpoint('recording');
+    }, CHECKPOINT_INTERVAL_MS);
   }
 
   private stopCheckpointTimer(): void {

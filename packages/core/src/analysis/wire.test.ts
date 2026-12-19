@@ -6,6 +6,7 @@ import { extractFeatures } from './features';
 import { fromSubmission, toSubmission } from './submission';
 import { REPLAY_MAX_FRAMES, buildReplay } from './replay';
 import { compareToBaseline } from './baseline';
+import { findComparison, findThreshold } from '../risk/thresholds';
 import { createLiveRepCounter } from './live';
 
 describe('toSubmission / fromSubmission', () => {
@@ -83,11 +84,30 @@ describe('compareToBaseline', () => {
     const cmp = compareToBaseline(fs({ kneeL: 8, depth: 0.2 }), 30, { assessmentId: 'b1', date: '2026-12-01', features: fs({ kneeL: 14, depth: 0.21 }), score: 45 });
     expect(cmp.items.find((i) => i.metricId === 'knee_in_angle_peak')).toMatchObject({ side: 'left', delta: -6, direction: 'improved' });
     expect(cmp.items.find((i) => i.metricId === 'squat_depth')!.direction).toBe('stable');
-    expect(cmp.items.find((i) => i.metricId === 'knee_flexion_peak')).toBeUndefined();
+    // movement range is compared (comparison-only entry), never scored
+    expect(cmp.items.find((i) => i.metricId === 'knee_flexion_peak')).toMatchObject({ side: 'left', delta: 0, direction: 'stable' });
     expect(cmp.scoreDelta).toBe(-15);
     const worse = compareToBaseline(fs({ kneeL: 14, depth: 0.1 }), undefined, { assessmentId: 'b1', date: 'x', features: fs({ kneeL: 8, depth: 0.2 }) });
-    expect(worse.items.map((i) => i.direction)).toEqual(['worsened', 'worsened']);
+    expect(worse.items.map((i) => [i.metricId, i.direction])).toEqual([
+      ['knee_in_angle_peak', 'worsened'],
+      ['squat_depth', 'worsened'],
+      ['knee_flexion_peak', 'stable'],
+    ]);
     expect(worse.scoreDelta).toBeUndefined();
+  });
+
+  it('compares movement range with comparison-only entries, by their polarity and mdc', () => {
+    const flex = (v: number, type: FeatureSet['assessmentType'] = 'squat'): FeatureSet =>
+      ({ ...fs({}, type), metrics: [{ id: 'knee_flexion_peak', side: 'left', value: v, unit: 'deg' }] }) as FeatureSet;
+    const less = compareToBaseline(flex(80), undefined, { assessmentId: 'b', date: 'x', features: flex(95) });
+    expect(less.items[0]).toMatchObject({ metricId: 'knee_flexion_peak', direction: 'worsened', delta: -15 });
+    const within = compareToBaseline(flex(92), undefined, { assessmentId: 'b', date: 'x', features: flex(95) });
+    expect(within.items[0]!.direction).toBe('stable'); // |−3| < mdc 5
+    // single-leg squat depth and running knee flexion at strike are compared too
+    expect(findComparison('squat_depth', 'single_leg_squat')).toMatchObject({ polarity: 'lower_is_worse', mdc: 0.03 });
+    expect(findComparison('knee_flexion_at_strike', 'running')).toMatchObject({ polarity: 'lower_is_worse', mdc: 5 });
+    // comparison-only entries never become scoring thresholds
+    expect(findThreshold('knee_flexion_peak', 'squat')).toBeUndefined();
   });
 
   it('compares nothing across assessment types', () => {

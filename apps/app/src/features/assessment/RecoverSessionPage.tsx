@@ -23,11 +23,16 @@ export default function RecoverSessionPage() {
     setLoad({ status: 'loading' });
     try {
       const store = getSessionStore();
-      const items = (await store.listUnfinished()).map((cp) => toRecoveryItem(cp));
+      const sessions = await store.listRecoverable();
+      const items = sessions.map((cp) => toRecoveryItem(cp));
       setLoad({ status: 'ready', items });
-      // Expired sessions are explained once here, then retired so they stop appearing as unfinished.
-      const expired = items.filter((i) => i.state === 'expired').map((i) => i.id);
-      for (const id of expired) void store.markStatus(id, 'abandoned', { error: 'expired' }).catch(() => undefined);
+      // Expired sessions are explained once here, then retired (without their frames) so they stop appearing.
+      for (const cp of sessions) {
+        if (items.find((i) => i.id === cp.clientSessionId)?.state !== 'expired') continue;
+        void store
+          .markStatus(cp.clientSessionId, 'abandoned', { error: 'expired', session: { ...cp.session, frames: [] } })
+          .catch(() => undefined);
+      }
     } catch {
       setLoad({ status: 'error' });
     }
@@ -103,9 +108,9 @@ export default function RecoverSessionPage() {
                 {item.explanation && <p className="recover__explain">{item.explanation}</p>}
               </div>
               <div className="recover__actions">
-                {item.resumeTo && <ButtonLink to={item.resumeTo}>Resume</ButtonLink>}
-                {item.processingTo && <ButtonLink to={item.processingTo}>Continue to results</ButtonLink>}
-                {item.state === 'resumable' ? (
+                {item.resumeTo && <ButtonLink to={item.resumeTo}>{item.resumeLabel}</ButtonLink>}
+                {item.processingTo && <ButtonLink to={item.processingTo}>{item.processingLabel}</ButtonLink>}
+                {item.state === 'resumable' || item.state === 'failed' ? (
                   <>
                     <Button variant="secondary" onClick={() => setPending({ item, mode: 'fresh' })}>
                       Start fresh

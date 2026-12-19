@@ -163,6 +163,29 @@ export default function ProcessingPage() {
           </p>
         </PageMessage>
       );
+    case 'failed':
+      return (
+        <PageMessage
+          eyebrow="Processing"
+          title="This recording could not be analysed"
+          actions={
+            <>
+              <ButtonLink to={`/assess/${outcome.type}`}>Record a fresh assessment</ButtonLink>
+              <Button variant="secondary" onClick={retry}>
+                Try the analysis again
+              </Button>
+              <ButtonLink to="/dashboard" variant="ghost">
+                Go to your dashboard
+              </ButtonLink>
+            </>
+          }
+        >
+          <p role="status">{outcome.message}</p>
+          <p className="mg-body-s mg-muted">
+            It is listed under unfinished sessions, where you can try again later or discard it.
+          </p>
+        </PageMessage>
+      );
     case 'error':
       return (
         <section className="proc" aria-labelledby="proc-error-title">

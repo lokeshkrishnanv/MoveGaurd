@@ -1,11 +1,13 @@
 /** Development default thresholds (data/thresholds.json, ANALYSIS_SPEC §9). Not clinically validated. */
-import type { AssessmentType, MetricId, MetricThreshold } from '../types';
+import type { AssessmentType, MetricComparison, MetricId, MetricThreshold } from '../types';
 import thresholdData from '../../data/thresholds.json';
 
 interface ThresholdFile {
   version: string;
   status: string;
   thresholds: MetricThreshold[];
+  /** compared with the baseline only, never scored (ANALYSIS_SPEC §8) */
+  comparisons?: MetricComparison[];
 }
 
 const DATA = thresholdData as ThresholdFile;
@@ -25,6 +27,12 @@ export function thresholdsForType(type: AssessmentType): MetricThreshold[] {
 /** The threshold entry for a metric and type, if any. */
 export function findThreshold(metricId: MetricId, type: AssessmentType): MetricThreshold | undefined {
   const t = DATA.thresholds.find((x) => x.metricId === metricId && x.types.includes(type));
+  return t ? { ...t, types: [...t.types] } : undefined;
+}
+
+/** The comparison-only entry for a metric and type (baseline comparison of movement range), if any. */
+export function findComparison(metricId: MetricId, type: AssessmentType): MetricComparison | undefined {
+  const t = (DATA.comparisons ?? []).find((x) => x.metricId === metricId && x.types.includes(type));
   return t ? { ...t, types: [...t.types] } : undefined;
 }
 

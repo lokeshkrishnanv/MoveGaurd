@@ -466,6 +466,42 @@
   gap: var(--mg-space-2);
 }
 
+/* Spoken cues on/off and volume, without leaving the routine. */
+.ex-sound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-3) var(--mg-space-5);
+  padding-top: var(--mg-space-3);
+  border-top: 1px solid var(--mg-line);
+}
+
+.ex-sound__volume {
+  display: flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.ex-sound__volume input[type='range'] {
+  flex: 1;
+  min-width: 96px;
+  min-height: 44px;
+  accent-color: var(--mg-action-bg);
+}
+
+.ex-sound__volume input[type='range']:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.ex-sound__volume output {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .ex-player__info {
   display: grid;
   gap: var(--mg-space-6);

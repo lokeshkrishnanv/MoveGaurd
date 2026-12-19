@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { synthesizeSession, type AssessmentRecord, type SessionCheckpoint, type SessionStatus } from '@moveguard/core';
 import { ApiError, OfflineError, type Repository } from '../data/types';
+import { resetSessionScopeForTests, setSessionScope } from '../session/owner';
 import type { SessionStore } from '../session/types';
 import { createOutbox, onBackOnline, OUTBOX_KEY, type OutboxStorage } from './outbox';
 import { flushOutbox, processRecordedSession, stageText } from './processing';
@@ -17,12 +18,14 @@ function fakeStore(initial: SessionCheckpoint[]): SessionStore & { map: Map<stri
     save: async (c) => void map.set(c.clientSessionId, c),
     get: async (id) => map.get(id),
     listUnfinished: async () => [...map.values()].filter((c) => c.status !== 'completed'),
+    listRecoverable: async () => [...map.values()].filter((c) => c.status !== 'completed'),
     markStatus: async (id: string, status: SessionStatus, patch?: Partial<SessionCheckpoint>) => {
       const c = map.get(id);
       if (c) map.set(id, { ...c, ...patch, status });
     },
     remove: async (id) => void map.delete(id),
     expire: async () => 0,
+    purge: async () => 0,
   };
 }
 
@@ -59,6 +62,24 @@ describe('outbox storage', () => {
     outbox.remove('s1');
     expect(outbox.has('s1')).toBe(false);
     expect(storage.data.has(OUTBOX_KEY)).toBe(false);
+  });
+
+  afterEach(() => resetSessionScopeForTests());
+
+  it('cloud mode: entries belong to the account that queued them', () => {
+    const outbox = createOutbox(memoryStorage());
+    setSessionScope({ kind: 'account', uid: 'A' });
+    expect(outbox.enqueue('s1')).toMatchObject({ ownerUid: 'A' });
+    setSessionScope({ kind: 'account', uid: 'B' });
+    expect(outbox.list()).toEqual([]);
+    expect(outbox.has('s1')).toBe(false);
+    outbox.remove('s1'); // B cannot remove A's entry
+    setSessionScope({ kind: 'signed_out' });
+    expect(outbox.list()).toEqual([]);
+    setSessionScope({ kind: 'account', uid: 'A' });
+    expect(outbox.has('s1')).toBe(true);
+    expect(outbox.purge((e) => e.ownerUid !== 'B')).toBe(1);
+    expect(outbox.list()).toEqual([]);
   });
 
   it('ignores corrupted storage', () => {
@@ -116,6 +137,41 @@ describe('processing with the outbox', () => {
     expect(result).toEqual({ kind: 'error', message: 'Server problem.' });
     expect(outbox.has('s3')).toBe(false);
     expect(store.map.get('s3')!.status).toBe('processing');
+  });
+
+  it('marks a recording that cannot be analysed as failed (no endless retries)', async () => {
+    const broken = checkpoint('s5');
+    // a malformed stored recording: the analysis throws the same way on every attempt
+    broken.session = { ...broken.session, reps: null as unknown as typeof broken.session.reps };
+    const store = fakeStore([broken]);
+    const create = vi.fn<Repository['createAssessment']>();
+    const deps = { store, repository: fakeRepository('local', create), outbox: createOutbox(memoryStorage()), yieldToUi: noYield };
+    const result = await processRecordedSession('s5', deps);
+    expect(result).toMatchObject({ kind: 'failed', type: 'squat' });
+    expect(store.map.get('s5')).toMatchObject({ status: 'failed', error: 'analysis_failed', attempts: 1 });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('marks a recording the repository refuses as failed at once', async () => {
+    const store = fakeStore([checkpoint('s6')]);
+    const repository = fakeRepository('local', vi.fn<Repository['createAssessment']>().mockRejectedValue(new ApiError(422, 'validation_error', 'The recording has no frames.')));
+    const result = await processRecordedSession('s6', { store, repository, outbox: createOutbox(memoryStorage()), yieldToUi: noYield });
+    expect(result.kind).toBe('failed');
+    expect(store.map.get('s6')).toMatchObject({ status: 'failed', error: 'invalid_recording' });
+  });
+
+  it('marks a session failed after repeated storage errors, and a later retry can still succeed', async () => {
+    const store = fakeStore([checkpoint('s7')]);
+    const create = vi.fn<Repository['createAssessment']>().mockRejectedValue(new ApiError(500, 'internal', 'Server problem.'));
+    const deps = { store, repository: fakeRepository('local', create), outbox: createOutbox(memoryStorage()), yieldToUi: noYield };
+    expect((await processRecordedSession('s7', deps)).kind).toBe('error');
+    expect((await processRecordedSession('s7', deps)).kind).toBe('error');
+    expect(store.map.get('s7')).toMatchObject({ status: 'processing', attempts: 2 });
+    expect(await processRecordedSession('s7', deps)).toMatchObject({ kind: 'failed', message: 'Server problem.' });
+    expect(store.map.get('s7')).toMatchObject({ status: 'failed', error: 'storage_failed', attempts: 3 });
+    create.mockResolvedValueOnce(stored('a7'));
+    expect(await processRecordedSession('s7', deps)).toEqual({ kind: 'done', assessmentId: 'a7' });
+    expect(store.map.get('s7')).toMatchObject({ status: 'completed', assessmentId: 'a7' });
   });
 
   it('explains missing and unfinished sessions', async () => {

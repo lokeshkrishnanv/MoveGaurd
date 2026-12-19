@@ -160,11 +160,25 @@ describe('evaluateQuality', () => {
     expect(none.allRequiredPass).toBe(false);
   });
 
-  it('camera_motion warns (does not block) with a moving background', () => {
-    const r = evaluateQuality(buildInput({ stats: goodStats().map((s) => ({ ...s, backgroundMotion: 25 })) }));
-    expect(check(r, 'camera_motion').status).toBe('warn');
-    expect(check(r, 'camera_motion').fix).toBe('Rest the camera on a stable surface.');
-    expect(r.allRequiredPass).toBe(true);
+  it('camera_motion warns for a moving background and blocks only when the camera moves a lot', () => {
+    const moving = (v: number, n = 5) => evaluateQuality(buildInput({ stats: goodStats(n).map((s) => ({ ...s, backgroundMotion: v })) }));
+    const mild = moving(15);
+    expect(check(mild, 'camera_motion').status).toBe('warn');
+    expect(check(mild, 'camera_motion').fix).toBe('Rest the camera on a stable surface.');
+    expect(mild.allRequiredPass).toBe(true);
+    // boundaries: 11.9 passes, 12 warns, 23.9 warns, 24 blocks
+    expect(check(moving(11.9), 'camera_motion').status).toBe('pass');
+    expect(check(moving(12), 'camera_motion').status).toBe('warn');
+    expect(check(moving(23.9), 'camera_motion').status).toBe('warn');
+    const severe = moving(24);
+    expect(check(severe, 'camera_motion')).toMatchObject({ status: 'fail', message: 'The camera is moving too much to start' });
+    expect(severe.allRequiredPass).toBe(false);
+    expect(severe.primaryIssue?.id).toBe('camera_motion');
+    // a single noisy sample (someone walking past, a flicker) never blocks: at least 3 samples are needed
+    expect(check(moving(40, 2), 'camera_motion').status).toBe('warn');
+    // the median ignores one bad sample among steady ones
+    const blip = evaluateQuality(buildInput({ stats: goodStats().map((s, i) => ({ ...s, backgroundMotion: i === 2 ? 60 : 3 })) }));
+    expect(check(blip, 'camera_motion').status).toBe('pass');
   });
 
   it('occlusion fails when the legs have low visibility', () => {
@@ -181,11 +195,37 @@ describe('evaluateQuality', () => {
   it('stability is only checked when the user should stand still', () => {
     const moving = (t: number) => sampleClip('squat', 0.2 + t);
     const still = evaluateQuality(buildInput({ pose: moving, expectStill: true }));
-    // movement during setup is advice only, so it never delays the start
+    // ordinary movement during setup (a practice squat) is advice only, so it never delays the start
     expect(check(still, 'stability').status).toBe('warn');
     expect(check(still, 'stability').fix).toBe('Hold still for a moment.');
+    expect(still.allRequiredPass).toBe(true);
     const notExpected = evaluateQuality(buildInput({ pose: moving, expectStill: false }));
     expect(check(notExpected, 'stability')).toMatchObject({ status: 'pass', message: 'Not checked while moving' });
+  });
+
+  it('stability blocks the start for large movement or jittery landmarks, never for a still person', () => {
+    // deterministic ±px jitter on every landmark, in raw pixels of the 1280×720 rig camera
+    let seed = 11;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296 - 0.5) * 2;
+    const jitter = (px: number) => (f: PoseFrame) => {
+      for (const l of f.landmarks!) {
+        l.x += (rand() * px) / 1280;
+        l.y += (rand() * px) / 720;
+      }
+      return f;
+    };
+    expect(check(evaluateQuality(buildInput({})), 'stability').status).toBe('pass');
+    expect(check(evaluateQuality(buildInput({ edit: jitter(4) })), 'stability').status).toBe('pass'); // normal detector noise
+    expect(check(evaluateQuality(buildInput({ edit: jitter(10) })), 'stability').status).toBe('warn');
+    const jittery = evaluateQuality(buildInput({ edit: jitter(24) }));
+    expect(check(jittery, 'stability')).toMatchObject({ status: 'fail', message: 'Too much movement to start' });
+    expect(check(jittery, 'stability').fix).toMatch(/add more light/);
+    expect(jittery.allRequiredPass).toBe(false);
+    const jumping = evaluateQuality(buildInput({ pose: (t) => sampleClip('jump_landing', 0.2 + t) }));
+    expect(check(jumping, 'stability').status).toBe('fail');
+    // side-on (running): the person may already be running during setup, so stillness is not checked
+    const runningSetup = evaluateQuality(buildInput({ view: 'sagittal', edit: jitter(24) }));
+    expect(check(runningSetup, 'stability')).toMatchObject({ status: 'pass', message: 'Not checked while moving' });
   });
 
   it('picks the primary issue by priority', () => {

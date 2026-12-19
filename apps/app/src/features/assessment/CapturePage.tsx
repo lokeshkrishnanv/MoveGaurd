@@ -10,31 +10,17 @@ import { LoadingScreen } from '@moveguard/ui';
 import { ButtonLink } from '../../components/ButtonLink';
 import { PageMessage } from '../../components/PageMessage';
 import { getSessionStore } from '../../services/session';
-import { recoveryState, type RecoveryState } from '../../services/session/rules';
+import { recoveryState } from '../../services/session/rules';
 import { CaptureScreen } from './capture/CaptureScreen';
+import { BLOCKED_COPY } from './capture/copy';
+import type { SessionBlockReason } from './capture/machine';
 
 type ResumeCheck =
   | { status: 'none' }
   | { status: 'loading' }
   | { status: 'ok'; checkpoint: SessionCheckpoint }
   | { status: 'redirect'; to: string }
-  | { status: 'blocked'; reason: RecoveryState | 'missing' | 'wrong_type' | 'unavailable' };
-
-const BLOCKED_COPY: Record<string, { title: string; body: string }> = {
-  missing: { title: 'This session is not on this device', body: 'It may have been discarded or recorded in another browser. Start a fresh assessment instead.' },
-  wrong_type: { title: 'This session belongs to another assessment', body: 'Open it from the list of unfinished sessions, or start a fresh assessment.' },
-  expired: {
-    title: 'This session has expired',
-    body: 'Sessions older than 72 hours cannot be continued, because your movement may have changed since then. Start a fresh assessment.',
-  },
-  version_mismatch: {
-    title: 'This session needs a fresh start',
-    body: 'The assessment protocol was updated since this session was recorded, so the reps cannot be combined. Start a fresh assessment.',
-  },
-  abandoned: { title: 'This session was discarded', body: 'Start a fresh assessment instead.' },
-  failed: { title: 'This session could not be completed', body: 'Start a fresh assessment instead.' },
-  unavailable: { title: 'Saved sessions could not be read', body: 'Your browser blocked access to stored data. Start a fresh assessment instead.' },
-};
+  | { status: 'blocked'; reason: SessionBlockReason };
 
 function isAssessmentType(v: string | undefined): v is AssessmentType {
   return !!v && (ASSESSMENT_TYPES as readonly string[]).includes(v);
@@ -93,7 +79,7 @@ export default function CapturePage() {
   if (check.status === 'loading') return <LoadingScreen status="Opening your saved session" />;
   if (check.status === 'redirect') return <Navigate to={check.to} replace />;
   if (check.status === 'blocked') {
-    const copy = BLOCKED_COPY[check.reason] ?? BLOCKED_COPY.missing!;
+    const copy = BLOCKED_COPY[check.reason] ?? BLOCKED_COPY.missing;
     return (
       <div className="cap-page">
         <PageMessage

@@ -1,6 +1,6 @@
 /** Baseline comparison against the user's own chosen assessment (ANALYSIS_SPEC §8). Never a population norm. */
 import type { BaselineComparison, BaselineComparisonItem, BaselineDirection, FeatureSet } from '../types';
-import { findThreshold } from '../risk/thresholds';
+import { findComparison, findThreshold } from '../risk/thresholds';
 
 export interface BaselineInput {
   assessmentId: string;
@@ -12,7 +12,8 @@ export interface BaselineInput {
 /**
  * For metrics present (non-null, same id and side) in both assessments of the same type and view:
  * delta = current − baseline; |delta| < mdc → stable, otherwise improved/worsened by the threshold polarity.
- * Metrics without a threshold entry for the type have no polarity and are not compared.
+ * Polarity and mdc come from the scoring threshold, or else from the comparison-only list (movement range such as
+ * knee flexion, never scored). Metrics with neither have no polarity and are not compared.
  */
 export function compareToBaseline(current: FeatureSet, currentScore: number | undefined, baseline: BaselineInput): BaselineComparison {
   const out: BaselineComparison = { baselineAssessmentId: baseline.assessmentId, baselineDate: baseline.date, items: [] };
@@ -22,7 +23,7 @@ export function compareToBaseline(current: FeatureSet, currentScore: number | un
     if (m.value === null || !Number.isFinite(m.value)) continue;
     const prev = b.metrics.find((x) => x.id === m.id && x.side === m.side);
     if (!prev || prev.value === null || !Number.isFinite(prev.value)) continue;
-    const th = findThreshold(m.id, current.assessmentType);
+    const th = findThreshold(m.id, current.assessmentType) ?? findComparison(m.id, current.assessmentType);
     if (!th) continue;
     const delta = m.value - prev.value;
     let direction: BaselineDirection;

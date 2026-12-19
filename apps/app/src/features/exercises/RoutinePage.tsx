@@ -1,4 +1,4 @@
-/** /routine: the current routine (from the planner or a physiotherapist), or the empty / withheld states. */
+/** /routine: the current routine (from the planner or assigned by a clinician), or the empty / withheld states. */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PLANNER_WITHHELD_REASON, type AdherenceSummary, type Exercise, type RoutinePlan } from '@moveguard/core';
@@ -10,7 +10,9 @@ import { useRepository } from '../../services/data';
 import type { Repository } from '../../services/data/types';
 import { userMessage } from '../../services/data/userMessage';
 import { AdherenceStrip } from './AdherenceStrip';
-import { dosageText, formatDate, minutesText, reasonLabel, restText, sideLabel, tagLabel } from './labels';
+import { assignedByText, dosageText, formatDate, minutesText, noteFromText, reasonLabel, restText, sideLabel, tagLabel } from './labels';
+import { loadAdherence } from './localAdherence';
+import { routineAvailability } from './routineAvailability';
 import { clearProgress, hasProgressFor } from './routinePlayer';
 import { useAsync } from './useAsync';
 import './exercises.css';
@@ -26,21 +28,8 @@ interface RoutineView {
 }
 
 async function loadRoutineView(repo: Repository): Promise<RoutineView> {
-  const [routine, list, latest, adherence] = await Promise.all([
-    repo.getCurrentRoutine(),
-    repo.listExercises(),
-    repo.listAssessments({ limit: 1 }),
-    repo.getAdherence(7).catch(() => null),
-  ]);
-  let withheld = false;
-  let lastUnscored = false;
-  const last = latest.items[0];
-  // Only an assessment newer than the routine (and not its source) can explain why no new routine exists.
-  if (last && (!routine || (routine.sourceAssessmentId !== last.id && routine.createdAt < last.createdAt))) {
-    const record = await repo.getAssessment(last.id);
-    withheld = record.painReported;
-    lastUnscored = !withheld && (record.status !== 'completed' || record.risk.status !== 'scored');
-  }
+  const [routine, list, adherence] = await Promise.all([repo.getCurrentRoutine(), repo.listExercises(), loadAdherence(repo, 7).catch(() => null)]);
+  const { withheld, lastUnscored } = await routineAvailability(repo, routine);
   return { routine, exercises: new Map(list.map((e) => [e.id, e])), withheld, lastUnscored, adherence };
 }
 
@@ -146,7 +135,7 @@ function PlannedRoutine({ routine, exercises, adherence }: { routine: RoutinePla
             <dt>Source</dt>
             <dd>
               {assigned ? (
-                (routine.assignedByLabel ?? 'Assigned by your physiotherapist')
+                assignedByText(routine.assignedByLabel)
               ) : routine.sourceAssessmentId ? (
                 <Link to={`/results/${routine.sourceAssessmentId}`}>Your assessment, {formatDate(routine.createdAt)}</Link>
               ) : (
@@ -157,7 +146,7 @@ function PlannedRoutine({ routine, exercises, adherence }: { routine: RoutinePla
         </dl>
         {routine.note && (
           <blockquote className="ex-note">
-            <p className="mg-label">Note from your physiotherapist</p>
+            <p className="mg-label">{noteFromText(routine.assignedByLabel)}</p>
             <p>{routine.note}</p>
           </blockquote>
         )}

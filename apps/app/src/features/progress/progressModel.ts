@@ -97,11 +97,13 @@ const REASON_TEXT: Record<MetricReason, string> = {
 
 const usable = (r: AssessmentRecord) => r.status === 'completed' && r.risk.status !== 'retake_required';
 
-/** Measurements available for a type (drift metrics are left to the result page), only those measured at least once. */
+/**
+ * Measurements available for a type, only those measured at least once. Form drift over the set (fatigue-related
+ * form breakdown) is included, so it can be followed across assessments too.
+ */
 export function metricOptions(type: AssessmentType, records: readonly AssessmentRecord[]): MetricOption[] {
   const ofType = records.filter((r) => r.type === type && usable(r));
   return (METRIC_LAYOUT[type] ?? [])
-    .filter(([id]) => !id.startsWith('form_drift'))
     .filter(([id]) => ofType.some((r) => r.features.metrics.some((m) => m.id === id && typeof m.value === 'number' && Number.isFinite(m.value))))
     .map(([id, unit, sided]) => ({ id, unit, sided, label: metricLabel(id) }));
 }

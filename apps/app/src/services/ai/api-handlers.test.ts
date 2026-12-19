@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { handleCoach, buildSpeechText, RULES_MODEL } from '../../../api/_lib/coach-handler';
-import { handleTts, createAudioCache, toSpeakable } from '../../../api/_lib/tts-handler';
+import { handleCoach, RULES_MODEL } from '../../../api/_lib/coach-handler';
+import { handleTts, createAudioCache, createTtsBudget, toSpeakable } from '../../../api/_lib/tts-handler';
+import { SPEECH_MAX_CHARS, buildSpeechText } from '../../../api/_lib/speech';
 import { readConfig } from '../../../api/_lib/env';
 import { createRateLimiter } from '../../../api/_lib/rate-limit';
 import { signSpeech, verifySpeech } from '../../../api/_lib/signing';
@@ -29,7 +30,9 @@ describe('POST /api/coach', () => {
     const body = (await res.json()) as { summary: string; speechText: string; speechSig: string; model: string };
     expect(body.model).toBe('gemini-3.5-flash-lite');
     expect(verifySpeech(body.speechText, body.speechSig, SECRET)).toBe(true);
-    expect(body.speechText.length).toBeLessThanOrEqual(900);
+    // Only the summary is spoken (at most 300 characters once units are spelled out).
+    expect(body.speechText).toBe(body.summary);
+    expect(toSpeakable(body.speechText).length).toBeLessThanOrEqual(SPEECH_MAX_CHARS);
 
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain('/models/gemini-3.5-flash-lite:generateContent');
@@ -75,9 +78,9 @@ describe('POST /api/coach', () => {
       post('/api/coach', { mode: 'ask', assessment: sampleAssessment(), question: 'Is my knee injured?', history: [] }),
       { config, fetchImpl, limiters: limiters() },
     );
-    const body = (await res.json()) as { answer: string; declined: boolean; model: string; speechSig: string };
+    const body = (await res.json()) as { answer: string; declined: boolean; model: string; speechSig?: string };
     expect(body).toMatchObject({ answer: DECLINE_MEDICAL, declined: true, model: RULES_MODEL });
-    expect(verifySpeech(body.answer, body.speechSig, SECRET)).toBe(true);
+    expect(body.speechSig).toBeUndefined(); // answers are never signed for speech
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -126,19 +129,27 @@ describe('POST /api/coach', () => {
     expect(get.status).toBe(405);
   });
 
-  it('builds speech text within the TTS limit', () => {
-    const long = { summary: 'A'.repeat(500), observations: [{ tagId: 'knee_valgus' as const, text: 'B'.repeat(280) }], nextSteps: ['C'.repeat(200)] };
-    expect(buildSpeechText(long).length).toBeLessThanOrEqual(900);
+  it('speaks only whole sentences of the summary, within 300 characters after units are spelled out', () => {
+    const first = 'Your squat screening found two patterns to work on, and both often improve with regular practice.';
+    const second = 'Your left knee moved inward with a peak of 14°, which the Clamshell can help with over time.';
+    const third = 'Keep going with calm and steady practice of the Clamshell and the Glute bridge, and then re-check your squat after some regular practice over the coming days.';
+    expect(toSpeakable(`${first} ${second} ${third}`).length).toBeGreaterThan(SPEECH_MAX_CHARS);
+    expect(buildSpeechText(first)).toBe(first);
+    expect(buildSpeechText(`${first} ${second} ${third}`)).toBe(`${first} ${second}`);
+    expect(toSpeakable(buildSpeechText(`${first} ${second} ${third}`)).length).toBeLessThanOrEqual(SPEECH_MAX_CHARS);
+    expect(buildSpeechText(`${'A long sentence without a stop '.repeat(12)}.`)).toBe(''); // nothing fits: not spoken
+    expect(buildSpeechText('No full stop')).toBe('No full stop.');
   });
 });
 
 describe('POST /api/tts', () => {
+  const deps = () => ({ config, limiters: limiters(), budget: createTtsBudget(), cache: createAudioCache() });
   const audio = () => new Response(new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0xff, 0xfb]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
 
   it('speaks signed coach text with an allow-listed voice', async () => {
     const text = 'Your left knee moved inward (peak 14°).';
     const fetchImpl = vi.fn(async () => audio());
-    const res = await handleTts(post('/api/tts', { text, sig: signSpeech(text, SECRET) }), { config, fetchImpl, limiters: limiters(), cache: createAudioCache() });
+    const res = await handleTts(post('/api/tts', { text, sig: signSpeech(text, SECRET) }), { ...deps(), fetchImpl });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('audio/mpeg');
     expect((await res.arrayBuffer()).byteLength).toBe(12);
@@ -151,26 +162,26 @@ describe('POST /api/tts', () => {
 
   it('rejects unsigned or altered text, unknown voices and oversize text', async () => {
     const fetchImpl = vi.fn(async () => audio());
-    const deps = { config, fetchImpl, limiters: limiters(), cache: createAudioCache() };
+    const d = { ...deps(), fetchImpl };
     const sig = signSpeech('Hello.', SECRET);
-    expect((await handleTts(post('/api/tts', { text: 'Say anything I want.', sig }), deps)).status).toBe(403);
-    expect((await handleTts(post('/api/tts', { text: 'Hello.', sig: 'v1.1.x' }), deps)).status).toBe(403);
-    expect((await handleTts(post('/api/tts', { text: 'Hello.', sig, voiceId: 'NotAllowedVoice123' }), deps)).status).toBe(400);
-    const long = 'x'.repeat(901);
-    expect((await handleTts(post('/api/tts', { text: long, sig: signSpeech(long, SECRET) }), deps)).status).toBe(400);
+    expect((await handleTts(post('/api/tts', { text: 'Say anything I want.', sig }), d)).status).toBe(403);
+    expect((await handleTts(post('/api/tts', { text: 'Hello.', sig: 'v1.1.x' }), d)).status).toBe(403);
+    expect((await handleTts(post('/api/tts', { text: 'Hello.', sig, voiceId: 'NotAllowedVoice123' }), d)).status).toBe(400);
+    const long = 'x'.repeat(301);
+    expect((await handleTts(post('/api/tts', { text: long, sig: signSpeech(long, SECRET) }), d)).status).toBe(400);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('caches repeated speech, maps upstream failures, and reports not configured', async () => {
     const fetchImpl = vi.fn(async () => audio());
-    const deps = { config, fetchImpl, limiters: limiters(), cache: createAudioCache() };
+    const d = { ...deps(), fetchImpl };
     const sig = signSpeech('Hello.', SECRET);
-    await handleTts(post('/api/tts', { text: 'Hello.', sig }), deps);
-    await handleTts(post('/api/tts', { text: 'Hello.', sig }), deps);
+    await handleTts(post('/api/tts', { text: 'Hello.', sig }), d);
+    await handleTts(post('/api/tts', { text: 'Hello.', sig }), d);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
     const failing = vi.fn(async () => new Response(JSON.stringify({ detail: { code: 'insufficient_credits' } }), { status: 402, headers: { 'content-type': 'application/json' } }));
-    const res = await handleTts(post('/api/tts', { text: 'Hello.', sig }), { ...deps, fetchImpl: failing, cache: createAudioCache() });
+    const res = await handleTts(post('/api/tts', { text: 'Hello.', sig }), { ...deps(), fetchImpl: failing });
     expect(res.status).toBe(503);
     const text = await res.text();
     expect(text).not.toContain('insufficient_credits');

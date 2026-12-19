@@ -11,7 +11,9 @@
  * Configuration (environment only, never logged or returned):
  *   ADAPTION_INFERENCE_URL  base URL of the endpoint serving the trained adapter, e.g. https://host/v1
  *   ADAPTION_MODEL_ID       model id at that endpoint (e.g. the LoRA name given to vLLM --lora-modules)
- *   ADAPTION_API_KEY        bearer token (ADAPTION_INFERENCE_KEY, if set, is used instead for a self-hosted server)
+ *   ADAPTION_INFERENCE_KEY  bearer token for that endpoint only. The Adaption platform key (ADAPTION_API_KEY) controls
+ *                           the whole Adaption account and is never sent here: Adaption does not host inference for
+ *                           trained checkpoints, so the endpoint is always another server.
  * Missing configuration -> 503 not_configured, so the UI hides the feature.
  *
  * Self-contained on purpose (no imports): it deploys beside a prebuilt static site.
@@ -229,11 +231,14 @@ export interface InferenceConfig {
   apiKey: string;
 }
 
-/** Reads configuration; an http:// URL is only accepted for localhost (development). */
+/**
+ * Reads configuration; an http:// URL is only accepted for localhost (development). The bearer token is
+ * ADAPTION_INFERENCE_KEY only, never the Adaption platform key.
+ */
 export function readInferenceConfig(env: Record<string, string | undefined>): InferenceConfig | null {
   const url = (env.ADAPTION_INFERENCE_URL ?? '').trim().replace(/\/+$/, '');
   const modelId = (env.ADAPTION_MODEL_ID ?? '').trim();
-  const apiKey = (env.ADAPTION_INFERENCE_KEY ?? '').trim() || (env.ADAPTION_API_KEY ?? '').trim();
+  const apiKey = (env.ADAPTION_INFERENCE_KEY ?? '').trim();
   if (!url || !modelId || !apiKey || modelId.length > 128) return null;
   try {
     const u = new URL(url);
@@ -323,18 +328,21 @@ export async function handleQualityModel(request: Request, deps: QualityModelDep
   const config = readInferenceConfig(deps.env);
   if (!config) return fail(503, 'not_configured', 'The experimental quality model is not configured on this deployment.');
 
+  // The client's own limit applies to every request; the shared window only to valid requests that will call the
+  // model, so one client cannot use it up with requests that are refused anyway.
   const perClient = deps.perClient ?? defaultPerClient;
   const global = deps.global ?? defaultGlobal;
-  for (const decision of [perClient(clientKey(request)), global('all')]) {
-    if (!decision.ok) {
-      return fail(429, 'rate_limited', 'Too many requests. Please wait a moment and try again.', { 'Retry-After': String(decision.retryAfterSec) });
-    }
-  }
+  const tooMany = (retryAfterSec: number): Response =>
+    fail(429, 'rate_limited', 'Too many requests. Please wait a moment and try again.', { 'Retry-After': String(retryAfterSec) });
+  const own = perClient(clientKey(request));
+  if (!own.ok) return tooMany(own.retryAfterSec);
 
   const body = await readBody(request);
   if (!body.ok) return body.response;
   const input = validateInput(body.value);
   if (!input.ok) return fail(400, 'bad_request', input.message);
+  const shared = global('all');
+  if (!shared.ok) return tooMany(shared.retryAfterSec);
 
   const instruction = renderInstruction(input.value.features, input.profile);
   const controller = new AbortController();

@@ -174,6 +174,36 @@ describe('AI client', () => {
     expect(sent.history).toHaveLength(6);
   });
 
+  it('accepts explanations without speech and answers without a speech signature', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json({ summary: 'S', observations: [], nextSteps: ['N'], model: 'gemini-3.5-flash-lite' }))
+      .mockResolvedValueOnce(json({ answer: 'A', model: 'm', declined: false }));
+    const svc = createAiService({ fetchImpl });
+    expect(await svc.explain(record())).toMatchObject({ summary: 'S', speechText: '', speechSig: '' });
+    expect(await svc.ask(record(), 'Why?', [])).toEqual({ answer: 'A', model: 'm', declined: false });
+  });
+
+  it('keeps spoken audio for the session: replays and double presses send one request, failures are retried', async () => {
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([0x49, 0x44, 0x33, 4]), { headers: { 'content-type': 'audio/mpeg' } }));
+    const svc = createAiService({ fetchImpl });
+    const [a, b] = await Promise.all([svc.speak('Hello.', 'v2.1.x'), svc.speak('Hello.', 'v2.1.x')]);
+    expect(a).toBe(b);
+    expect(await svc.speak('Hello.', 'v2.1.x')).toBe(a);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await svc.speak('Hello.', 'v2.1.x', 'voice2'); // another voice is other audio
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    const flaky = vi
+      .fn()
+      .mockResolvedValueOnce(json({ error: { code: 'rate_limited', message: 'busy' } }, 429))
+      .mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'audio/mpeg' } }));
+    const svc2 = createAiService({ fetchImpl: flaky });
+    await expect(svc2.speak('Hi.', 's')).rejects.toMatchObject({ kind: 'rate_limited' });
+    expect((await svc2.speak('Hi.', 's')).size).toBe(3);
+    expect(flaky).toHaveBeenCalledTimes(2);
+  });
+
   it('returns ElevenLabs audio as a Blob and rejects non-audio responses', async () => {
     const audio = createAiService({ fetchImpl: vi.fn(async () => new Response(new Uint8Array([0x49, 0x44, 0x33, 4]), { headers: { 'content-type': 'audio/mpeg' } })) });
     const blob = await audio.speak('Hello.', 'v1.1.x', 'voice1');

@@ -11,7 +11,7 @@ describe('speech signatures (HMAC-SHA256)', () => {
   it('verifies the exact signed text only', () => {
     const now = 1_800_000_000_000;
     const sig = signSpeech('Keep your knees aligned.', SECRET, now);
-    expect(sig).toMatch(/^v1\.\d+\.[A-Za-z0-9_-]{43}$/);
+    expect(sig).toMatch(/^v2\.\d{10}\.[A-Za-z0-9_-]{43}$/);
     expect(verifySpeech('Keep your knees aligned.', sig, SECRET, now)).toBe(true);
     expect(verifySpeech('Keep your knees aligned!', sig, SECRET, now)).toBe(false);
     expect(verifySpeech('Keep your knees aligned.', sig, 'x'.repeat(32), now)).toBe(false);
@@ -47,15 +47,16 @@ describe('sliding-window rate limiter', () => {
     expect(rl.check('a', t + 60_001).allowed).toBe(true);
   });
 
-  it('bounds memory and applies the global cap first', () => {
+  it('bounds memory, and charges the shared cap only for requests the client limit admitted', () => {
     const rl = createRateLimiter({ limit: 1, windowMs: 1_000, maxKeys: 10 });
     for (let i = 0; i < 50; i += 1) rl.check(`ip${i}`, i);
     expect(rl.size()).toBeLessThanOrEqual(10);
-    const perIp = createRateLimiter({ limit: 10, windowMs: 60_000 });
+    const perIp = createRateLimiter({ limit: 1, windowMs: 60_000 });
     const global = createRateLimiter({ limit: 2, windowMs: 60_000 });
     expect(checkLimits(perIp, global, 'x', 1).allowed).toBe(true);
-    expect(checkLimits(perIp, global, 'y', 2).allowed).toBe(true);
-    expect(checkLimits(perIp, global, 'z', 3).allowed).toBe(false);
+    for (let i = 0; i < 20; i += 1) expect(checkLimits(perIp, global, 'x', 2 + i).allowed).toBe(false); // x is over its own limit
+    expect(checkLimits(perIp, global, 'y', 30).allowed).toBe(true); // ... and did not use up the shared cap
+    expect(checkLimits(perIp, global, 'z', 31).allowed).toBe(false); // the shared cap still applies
   });
 });
 
@@ -85,12 +86,15 @@ describe('configuration and status', () => {
     for (const secret of Object.values(env)) if (secret.includes('secret') || secret === SECRET) expect(text).not.toContain(secret);
   });
 
-  it('reports Adaption only when its function is fully configured (URL + model id + key, https)', () => {
-    const base = { ADAPTION_API_KEY: 'k', ADAPTION_MODEL_ID: 'moveguard-squat', ADAPTION_INFERENCE_URL: 'https://inference.example/v1' };
+  it('reports Adaption only when its function is fully configured (URL + model id + inference key, https)', () => {
+    const base = { ADAPTION_INFERENCE_KEY: 'k', ADAPTION_MODEL_ID: 'moveguard-squat', ADAPTION_INFERENCE_URL: 'https://inference.example/v1' };
     expect(readConfig(base).adaption).toEqual({ available: true, modelLabel: 'Experimental model trained with Adaption' });
     expect(readConfig({ ...base, ADAPTION_MODEL_ID: '' }).adaption.available).toBe(false);
     expect(readConfig({ ...base, ADAPTION_INFERENCE_URL: 'http://inference.example/v1' }).adaption.available).toBe(false);
-    expect(readConfig({ ADAPTION_API_KEY: 'k' }).adaption).toEqual({ available: false, modelLabel: null });
+    expect(readConfig({ ADAPTION_INFERENCE_KEY: 'k' }).adaption).toEqual({ available: false, modelLabel: null });
+    // The Adaption platform key is not an inference token.
+    const { ADAPTION_INFERENCE_KEY: _unused, ...withoutInferenceKey } = base;
+    expect(readConfig({ ...withoutInferenceKey, ADAPTION_API_KEY: 'platform' }).adaption.available).toBe(false);
   });
 
   it('ignores unsafe model ids and reports nothing when unconfigured', () => {

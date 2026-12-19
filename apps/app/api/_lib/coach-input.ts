@@ -28,6 +28,7 @@ export const COACH_LIMITS = {
   questionChars: 400,
   historyTurns: 6,
   historyTextChars: 900,
+  sigChars: 200,
   tags: 12,
   metrics: 60,
   routineExercises: 30,
@@ -55,6 +56,8 @@ export interface CoachAssessmentWire {
 export interface ChatTurn {
   role: 'user' | 'coach';
   text: string;
+  /** coach turns: the coachSig /api/coach returned with this answer (checked by trustedHistory in history.ts) */
+  sig?: string;
 }
 
 export type CoachRequest =
@@ -68,10 +71,20 @@ const LIBRARY_IDS = new Set(EXERCISES.map((e) => e.id));
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fail = (message: string): { ok: false; message: string } => ({ ok: false, message });
 
-/** Removes control characters (keeps newlines/tabs as spaces) and collapses whitespace. */
+/**
+ * Turns control characters and line separators into spaces, removes invisible format characters (soft hyphens,
+ * zero-width characters, word joiners, direction marks and other default-ignorable code points, which could hide a
+ * word from the keyword checks) and collapses whitespace.
+ */
 export function cleanText(s: string): string {
-  // eslint-disable-next-line no-control-regex
-  return s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (
+    s
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
+      .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function parseAssessment(a: unknown): Parsed<CoachAssessmentWire> {
@@ -166,7 +179,10 @@ export function parseCoachRequest(body: unknown): Parsed<CoachRequest> {
     if (!isObj(t) || (t.role !== 'user' && t.role !== 'coach') || typeof t.text !== 'string') return fail(`history[${i}] is invalid.`);
     const text = cleanText(t.text);
     if (text.length === 0 || text.length > COACH_LIMITS.historyTextChars) return fail(`history[${i}].text has an invalid length.`);
-    history.push({ role: t.role, text });
+    if (t.sig !== undefined && t.sig !== null && (typeof t.sig !== 'string' || t.sig.length > COACH_LIMITS.sigChars)) {
+      return fail(`history[${i}].sig is invalid.`);
+    }
+    history.push(t.role === 'coach' && typeof t.sig === 'string' ? { role: 'coach', text, sig: t.sig } : { role: t.role, text });
   }
   return { ok: true, value: { mode: 'ask', assessment: assessment.value, question, history } };
 }

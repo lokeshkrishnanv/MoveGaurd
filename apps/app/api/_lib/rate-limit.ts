@@ -52,9 +52,13 @@ export function createRateLimiter(opts: { limit: number; windowMs: number; maxKe
   };
 }
 
-/** Checks a per-client limiter and a per-instance global limiter; the stricter decision wins. */
+/**
+ * Checks the per-client limiter first and charges the shared per-instance limiter only for requests the client's own
+ * limit admitted, so one client cannot use up the shared window with requests that are refused anyway. Handlers go
+ * further and charge the shared window only right before they call the provider.
+ */
 export function checkLimits(perClient: RateLimiter, global: RateLimiter, clientKey: string, now: number = Date.now()): RateDecision {
-  const g = global.check('*', now);
-  if (!g.allowed) return g;
-  return perClient.check(clientKey, now);
+  const own = perClient.check(clientKey, now);
+  if (!own.allowed) return own;
+  return global.check('*', now);
 }

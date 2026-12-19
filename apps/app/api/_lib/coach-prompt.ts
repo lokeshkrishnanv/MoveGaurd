@@ -6,7 +6,7 @@ import { ERROR_TAGS, EXERCISES } from './ai-data.generated.js';
 import { ASSESSMENT_LABELS, METRIC_LABELS, formatMetricValue } from './catalog.js';
 import type { ChatTurn, CoachAssessmentWire } from './coach-input.js';
 import type { Problem } from './grounding.js';
-import { OUTPUT_LIMITS } from './grounding.js';
+import { DECLINE_MEDICAL, DECLINE_UNRELATED, OUTPUT_LIMITS } from './grounding.js';
 
 export interface GeminiContent {
   role: 'user' | 'model';
@@ -58,8 +58,8 @@ export function buildFacts(a: CoachAssessmentWire): Record<string, unknown> {
 const COMMON_RULES = `You are the MoveGuard movement coach. MoveGuard is a camera-based movement screening and exercise app. You talk to a member of the public about ONE screening result, using ONLY the FACTS block in the user message.
 
 Rules (all mandatory):
-1. Grounding: use only the facts given (assessment, camera view, movement patterns with their sides, measurements, routine and exercise library). Never add measurements, percentages, counts, durations, distances, sets, reps, timelines or other numbers. Write a number only if it appears in the facts, copied exactly as written there with its unit; otherwise describe in words. Write counts in words (for example "two patterns").
-2. Not medical: this is a screening explanation, not a medical assessment. Never diagnose, never name injuries or medical conditions, never estimate a chance or probability of injury, never promise results. Never use these words: diagnose, diagnosis, injury risk of, tear, rupture, disease, guarantee, cure, treat, treatment, prescription.
+1. Grounding: use only the facts given (assessment, camera view, movement patterns with their sides, measurements, routine and exercise library). Never add measurements, percentages, counts, durations, distances, sets, reps, timelines, schedules (such as daily or twice a week) or other numbers. Write a number only if it appears in the facts, copied exactly as written there with its unit; otherwise describe in words. Write counts in words (for example "two patterns").
+2. Not medical: this is a screening explanation, not a medical assessment. Never diagnose, never name injuries or medical conditions, never talk about injury or its risk, never estimate a chance or probability of injury, never promise results, and never suggest treatments (such as ice, heat, braces, taping, massage, medication, supplements, injections or surgery). Never use these words: diagnose, diagnosis, injury, tear, rupture, disease, guarantee, cure, treat, treatment, prescription.
 3. Exercises: mention exercises only by their exact names from exerciseLibrary (prefer the userRoutine ones). Never suggest any other exercise, sport, equipment or programme.
 4. Pain: if painReported is true, say first that they should see a qualified healthcare professional before continuing, and present any exercise only as something to try once that professional agrees it is suitable.
 5. Tone: calm, warm, encouraging and plain (aim for a reading age of about 12). Short sentences. Speak to the person as "you". Explain any technical word. No alarm, no blame, no exaggeration. "Left" and "right" mean the person's own left and right.
@@ -91,7 +91,10 @@ const CORRECTIONS: Readonly<Record<Problem, string>> = {
   side_mismatch: 'Copy each side exactly as given for that movement pattern.',
   ungrounded_number: 'Your previous reply contained a number that is not in the facts. Only copy numbers exactly as written in the facts, or describe in words.',
   banned_language: 'Your previous reply used medical or diagnostic wording. Use plain, non-medical language and avoid the listed words.',
-  foreign_exercise: 'Your previous reply named an exercise that is not in the exercise library. Only use exact library names.',
+  foreign_exercise:
+    'Your previous reply named an exercise, sport or piece of equipment that is not in the exercise library. Only use exact library names.',
+  dosage:
+    'Your previous reply gave an amount or a schedule (sets, repetitions, durations, days or weeks, or how often to train, such as daily or twice a week). Do not give amounts or schedules, in words or digits; suggest a re-check after some practice instead.',
   link: 'Do not include links or web addresses.',
 };
 
@@ -109,7 +112,17 @@ export function explainRequest(a: CoachAssessmentWire, problems?: readonly Probl
   return { systemInstruction: EXPLAIN_SYSTEM, contents: [{ role: 'user', parts: [{ text }] }] };
 }
 
-/** Facts go in the system instruction; turns strictly alternate user/model and end with the new question. */
+/** How an earlier coach answer is replayed: the JSON the model would have produced for it. */
+function earlierAnswer(text: string): string {
+  if (text === DECLINE_MEDICAL) return JSON.stringify({ declined: true, declineReason: 'medical', answer: '' });
+  if (text === DECLINE_UNRELATED) return JSON.stringify({ declined: true, declineReason: 'unrelated', answer: '' });
+  return JSON.stringify({ declined: false, declineReason: 'none', answer: text });
+}
+
+/**
+ * Facts go in the system instruction; turns strictly alternate user/model and end with the new question. `history`
+ * must already be filtered by trustedHistory() (history.ts): only server-signed answers become "model" turns.
+ */
 export function askRequest(a: CoachAssessmentWire, question: string, history: readonly ChatTurn[], problems?: readonly Problem[]): PromptRequest {
   const contents: GeminiContent[] = [];
   const push = (role: GeminiContent['role'], text: string): void => {
@@ -120,7 +133,7 @@ export function askRequest(a: CoachAssessmentWire, question: string, history: re
   for (const turn of history) {
     if (turn.role === 'coach' && contents.length === 0) continue; // must start with the person
     if (turn.role === 'user') push('user', `QUESTION: ${turn.text}`);
-    else push('model', JSON.stringify({ declined: false, declineReason: 'none', answer: turn.text }));
+    else push('model', earlierAnswer(turn.text));
   }
   const correction = problems?.length ? `\n\n${correctionText(problems)}` : '';
   push('user', `QUESTION: ${question}${correction}`);

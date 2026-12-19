@@ -9,6 +9,8 @@ import { AiError, type AiErrorKind, type AiService, type AiStatus, type CoachAns
 export const AI_TIMEOUTS = { statusMs: 6_000, coachMs: 32_000, ttsMs: 25_000 } as const;
 /** How long an "unreachable" status is remembered before the next getStatus() tries again. */
 const UNREACHABLE_TTL_MS = 30_000;
+/** Spoken coach text kept in memory per page session, so replaying it needs no request (and no ElevenLabs credits). */
+const AUDIO_CACHE_ENTRIES = 8;
 
 export const UNREACHABLE_STATUS: AiStatus = {
   gemini: { available: false, model: null },
@@ -53,16 +55,11 @@ export function normalizeStatus(body: unknown): AiStatus {
 }
 
 function parseExplanation(body: unknown): CoachExplanation {
-  if (
-    !isObj(body) ||
-    typeof body.summary !== 'string' ||
-    !Array.isArray(body.observations) ||
-    !Array.isArray(body.nextSteps) ||
-    typeof body.speechText !== 'string' ||
-    typeof body.speechSig !== 'string'
-  ) {
+  if (!isObj(body) || typeof body.summary !== 'string' || !Array.isArray(body.observations) || !Array.isArray(body.nextSteps)) {
     throw new AiError('invalid_output', 'The AI coach returned an unexpected answer.');
   }
+  // Speech is optional: the server leaves it out when the summary is too long to speak.
+  const speakable = typeof body.speechText === 'string' && typeof body.speechSig === 'string' && body.speechText !== '' && body.speechSig !== '';
   const observations: CoachExplanation['observations'] = [];
   // A pattern found on both sides often comes back with the same sentence twice; show each sentence once.
   const seen = new Set<string>();
@@ -79,17 +76,30 @@ function parseExplanation(body: unknown): CoachExplanation {
     observations,
     nextSteps: body.nextSteps.filter((s): s is string => typeof s === 'string'),
     model: str(body.model, 80) ?? 'gemini',
-    speechText: body.speechText,
-    speechSig: body.speechSig,
+    speechText: speakable ? (body.speechText as string) : '',
+    speechSig: speakable ? (body.speechSig as string) : '',
   };
 }
 
 function parseAnswer(body: unknown): CoachAnswer {
-  if (!isObj(body) || typeof body.answer !== 'string' || typeof body.speechSig !== 'string' || typeof body.declined !== 'boolean') {
+  if (!isObj(body) || typeof body.answer !== 'string' || typeof body.declined !== 'boolean') {
     throw new AiError('invalid_output', 'The AI coach returned an unexpected answer.');
   }
-  return { answer: body.answer, model: str(body.model, 80) ?? 'gemini', speechSig: body.speechSig, declined: body.declined };
+  const speechSig = str(body.speechSig);
+  const coachSig = str(body.coachSig);
+  return {
+    answer: body.answer,
+    model: str(body.model, 80) ?? 'gemini',
+    ...(speechSig ? { speechSig } : {}),
+    ...(coachSig ? { coachSig } : {}),
+    declined: body.declined,
+  };
 }
+
+/** Key for a signed answer: the question and the answer, with whitespace collapsed the same way on both sides. */
+const turnKey = (question: string, answer: string): string => `${question.replace(/\s+/g, ' ').trim()}\u0000${answer.replace(/\s+/g, ' ').trim()}`;
+/** Signed answers remembered per page session (a conversation has at most a few). */
+const COACH_SIG_ENTRIES = 24;
 
 /** Maps an error response (JSON envelope {error:{code,message}} or anything else) to an AiError. */
 export async function errorFromResponse(res: Response): Promise<AiError> {
@@ -117,6 +127,8 @@ export function createAiService(options: AiServiceOptions = {}): AiService {
   const now = options.now ?? Date.now;
   let status: { value: Promise<AiStatus>; expires: number } | null = null;
   const explanations = new Map<string, Promise<CoachExplanation>>();
+  const audio = new Map<string, Promise<Blob>>();
+  const coachSigs = new Map<string, string>();
 
   async function call(path: string, init: RequestInit, timeoutMs: number): Promise<Response> {
     const controller = new AbortController();
@@ -145,6 +157,25 @@ export function createAiService(options: AiServiceOptions = {}): AiService {
     } catch {
       throw new AiError('invalid_output', 'The AI coach returned an unexpected answer.');
     }
+  }
+
+  async function fetchSpeech(text: string, sig: string, voiceId?: string): Promise<Blob> {
+    const res = await call(
+      '/api/tts',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+        body: JSON.stringify({ text, sig, ...(voiceId ? { voiceId } : {}) }),
+      },
+      AI_TIMEOUTS.ttsMs,
+    );
+    if (!res.ok) throw await errorFromResponse(res);
+    if (!(res.headers.get('content-type') ?? '').startsWith('audio/')) {
+      throw new AiError('unavailable', 'Speech is available on the hosted app.');
+    }
+    const blob = await res.blob();
+    if (blob.size === 0) throw new AiError('unavailable', 'Speech is unavailable right now.');
+    return blob.type.startsWith('audio/') ? blob : new Blob([blob], { type: 'audio/mpeg' });
   }
 
   async function fetchStatus(): Promise<AiStatus> {
@@ -188,31 +219,41 @@ export function createAiService(options: AiServiceOptions = {}): AiService {
       if (q.length > COACH_CLIENT_LIMITS.questionChars) {
         throw new AiError('too_large', `Questions can be up to ${COACH_CLIENT_LIMITS.questionChars} characters.`);
       }
-      const turns = history
+      const recent = history
         .filter((t) => (t.role === 'user' || t.role === 'coach') && typeof t.text === 'string' && t.text.trim())
-        .slice(-COACH_CLIENT_LIMITS.historyTurns)
-        .map((t) => ({ role: t.role, text: t.text.trim().slice(0, COACH_CLIENT_LIMITS.historyTextChars) }));
-      const body = await postJson('/api/coach', { mode: 'ask', assessment: toCoachInput(record), question: q, history: turns });
-      return parseAnswer(body);
+        .slice(-COACH_CLIENT_LIMITS.historyTurns);
+      const turns = recent.map((t, i) => {
+        const text = t.text.trim().slice(0, COACH_CLIENT_LIMITS.historyTextChars);
+        if (t.role === 'user') return { role: t.role, text };
+        // The server uses an earlier answer only with its signature; without one it is left out.
+        const asked = recent[i - 1];
+        const sig = t.sig || (asked?.role === 'user' ? coachSigs.get(turnKey(asked.text, t.text)) : undefined);
+        return sig ? { role: t.role, text, sig } : { role: t.role, text };
+      });
+      const answer = parseAnswer(await postJson('/api/coach', { mode: 'ask', assessment: toCoachInput(record), question: q, history: turns }));
+      if (answer.coachSig) {
+        coachSigs.set(turnKey(q, answer.answer), answer.coachSig);
+        while (coachSigs.size > COACH_SIG_ENTRIES) coachSigs.delete(coachSigs.keys().next().value as string);
+      }
+      return answer;
     },
 
-    async speak(text: string, sig: string, voiceId?: string): Promise<Blob> {
-      const res = await call(
-        '/api/tts',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-          body: JSON.stringify({ text, sig, ...(voiceId ? { voiceId } : {}) }),
-        },
-        AI_TIMEOUTS.ttsMs,
-      );
-      if (!res.ok) throw await errorFromResponse(res);
-      if (!(res.headers.get('content-type') ?? '').startsWith('audio/')) {
-        throw new AiError('unavailable', 'Speech is available on the hosted app.');
+    speak(text: string, sig: string, voiceId?: string): Promise<Blob> {
+      // Replays and double presses reuse the same audio; failures are not kept.
+      const key = `${voiceId ?? ''}\n${text}`;
+      const cached = audio.get(key);
+      if (cached) {
+        audio.delete(key);
+        audio.set(key, cached);
+        return cached;
       }
-      const blob = await res.blob();
-      if (blob.size === 0) throw new AiError('unavailable', 'Speech is unavailable right now.');
-      return blob.type.startsWith('audio/') ? blob : new Blob([blob], { type: 'audio/mpeg' });
+      const pending = fetchSpeech(text, sig, voiceId);
+      audio.set(key, pending);
+      while (audio.size > AUDIO_CACHE_ENTRIES) audio.delete(audio.keys().next().value as string);
+      pending.catch(() => {
+        if (audio.get(key) === pending) audio.delete(key);
+      });
+      return pending;
     },
   };
 }

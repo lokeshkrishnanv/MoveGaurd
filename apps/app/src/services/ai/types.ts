@@ -36,7 +36,10 @@ export interface CoachExplanation {
   nextSteps: string[];
   /** model that produced the text, e.g. "gemini-3.5-flash-lite" */
   model: string;
-  /** HMAC signature over the spoken text, required by /api/tts (prevents arbitrary text-to-speech abuse) */
+  /**
+   * The text /api/tts may speak (the start of the summary, at most 300 characters) and its short-lived HMAC signature,
+   * required by /api/tts (prevents arbitrary text-to-speech abuse). Both are '' when the summary cannot be spoken.
+   */
   speechText: string;
   speechSig: string;
 }
@@ -44,7 +47,10 @@ export interface CoachExplanation {
 export interface CoachAnswer {
   answer: string;
   model: string;
-  speechSig: string;
+  /** Answers to questions are not spoken; only servers older than this contract sent a speech signature. */
+  speechSig?: string;
+  /** Server signature over this question and answer; the client sends it back with the answer in later history. */
+  coachSig?: string;
   /** true when the coach declined (out of scope, medical question, etc.) */
   declined: boolean;
 }
@@ -70,7 +76,11 @@ export interface AiService {
   getStatus(): Promise<AiStatus>;
   /** builds CoachAssessmentInput from the record (exported helper below) and asks Gemini for a grounded explanation */
   explain(record: AssessmentRecord, routineExerciseIds?: string[]): Promise<CoachExplanation>;
-  ask(record: AssessmentRecord, question: string, history: { role: 'user' | 'coach'; text: string }[]): Promise<CoachAnswer>;
+  /**
+   * Coach turns of `history` are passed to the model only with the server's coachSig for that answer and the question
+   * before it. The client remembers the signatures of the answers it received, so callers can pass role and text only.
+   */
+  ask(record: AssessmentRecord, question: string, history: { role: 'user' | 'coach'; text: string; sig?: string }[]): Promise<CoachAnswer>;
   /** ElevenLabs speech for coach text previously returned with its signature */
   speak(text: string, sig: string, voiceId?: string): Promise<Blob>;
 }

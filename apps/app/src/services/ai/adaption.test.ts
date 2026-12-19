@@ -21,7 +21,7 @@ const fixtures = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../../../ml/adaption/reports/render_fixtures.json', import.meta.url)), 'utf8'),
 ) as Fixture[];
 
-const ENV = { ADAPTION_INFERENCE_URL: 'https://inference.example/v1', ADAPTION_MODEL_ID: 'moveguard-quality', ADAPTION_API_KEY: 'test-adaption-key' };
+const ENV = { ADAPTION_INFERENCE_URL: 'https://inference.example/v1', ADAPTION_MODEL_ID: 'moveguard-quality', ADAPTION_INFERENCE_KEY: 'test-inference-key' };
 const validBody = { view: 'frontal', features: { duration_s: 2.1, knee_flex_range_l: 95, knee_flex_range_r: 101, pelvis_drop_ll: 0.42, knee_asym_pct: 6, knee_ankle_sep_ratio: 0.93 } };
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
@@ -86,10 +86,10 @@ describe('POST /api/quality-model', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const body = (await res.json()) as Record<string, string>;
     expect(body).toEqual({ label: 'likely_incorrect', modelLabel: MODEL_LABEL, caveat: expect.stringContaining('not a diagnosis') });
-    expect(JSON.stringify(body)).not.toContain('test-adaption-key');
+    expect(JSON.stringify(body)).not.toContain('test-inference-key');
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://inference.example/v1/chat/completions');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-adaption-key');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-inference-key');
     const sent = JSON.parse(String(init.body)) as { model: string; temperature: number; messages: { content: string }[] };
     expect(sent.model).toBe('moveguard-quality');
     expect(sent.temperature).toBe(0);
@@ -128,6 +128,21 @@ describe('POST /api/quality-model', () => {
     expect(readInferenceConfig({ ...ENV, ADAPTION_INFERENCE_URL: 'http://evil.example/v1' })).toBeNull();
     expect(readInferenceConfig({ ...ENV, ADAPTION_INFERENCE_URL: 'http://localhost:8000/v1/' })?.url).toBe('http://localhost:8000/v1');
     expect(readInferenceConfig({ ...ENV, ADAPTION_INFERENCE_KEY: 'own-server-key' })?.apiKey).toBe('own-server-key');
+  });
+
+  it('never sends the Adaption platform key to the inference endpoint (adaption-platform-key-overexposed)', async () => {
+    const platformOnly = { ADAPTION_INFERENCE_URL: 'https://gpu-rental-host.example/v1', ADAPTION_MODEL_ID: 'moveguard', ADAPTION_API_KEY: 'FAKE-ADAPTION-PLATFORM-KEY' };
+    expect(readInferenceConfig(platformOnly)).toBeNull();
+    const fetchImpl = vi.fn(async () => completion('{"exercise": "m01 deep squat", "form": "correct"}'));
+    const res = await handleQualityModel(post(validBody), { env: platformOnly, fetchImpl, ...freshLimits() });
+    expect(res.status).toBe(503);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    // With both set, only the inference key is sent.
+    const both = await handleQualityModel(post(validBody), { env: { ...platformOnly, ADAPTION_INFERENCE_KEY: 'inference-only' }, fetchImpl, ...freshLimits() });
+    expect(both.status).toBe(200);
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer inference-only');
+    expect(JSON.stringify(init)).not.toContain('FAKE-ADAPTION-PLATFORM-KEY');
   });
 });
 

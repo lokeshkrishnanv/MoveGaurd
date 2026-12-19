@@ -4,7 +4,8 @@
  */
 import type { GeminiContent } from './coach-prompt.js';
 
-export type GeminiFailure = 'timeout' | 'network' | 'rate_limited' | 'http' | 'blocked' | 'truncated' | 'bad_json' | 'empty';
+/** `over_budget`: MoveGuard's own daily call budget refused the call before it was sent. */
+export type GeminiFailure = 'timeout' | 'network' | 'rate_limited' | 'http' | 'blocked' | 'truncated' | 'bad_json' | 'empty' | 'over_budget';
 export type GeminiResult =
   | { ok: true; data: unknown; modelVersion: string | null }
   | { ok: false; reason: GeminiFailure; status?: number };
@@ -18,6 +19,8 @@ export interface GeminiRequest {
   timeoutMs: number;
   maxOutputTokens?: number;
   fetchImpl?: typeof fetch;
+  /** Called before every generateContent request, fallbacks included; returning false stops before it is sent. */
+  beforeRequest?: () => boolean | Promise<boolean>;
 }
 
 const BASE = 'https://generativelanguage.googleapis.com';
@@ -73,18 +76,28 @@ export function parseGenerateResponse(body: unknown): GeminiResult {
   }
 }
 
+/** The request variant that last worked for each model, so a compatibility fallback is not repeated on every call. */
+const workingVariant = new Map<string, Variant>();
+
+/** Forgets the remembered variants (tests). */
+export function resetGeminiVariants(): void {
+  workingVariant.clear();
+}
+
 /**
  * Calls generateContent. Compatibility fallbacks (each at most once, only on the matching error):
  * 404 → retry on the v1 API; 400 mentioning thinking → retry without thinkingConfig; 400 mentioning the schema →
- * retry without responseSchema (the server-side validator still enforces the shape).
+ * retry without responseSchema (the server-side validator still enforces the shape). The variant that worked is
+ * remembered for the model, so later calls start from it.
  */
 export async function generateJson(req: GeminiRequest): Promise<GeminiResult> {
   const doFetch = req.fetchImpl ?? fetch;
   const deadline = Date.now() + req.timeoutMs;
-  const variant: Variant = { version: 'v1beta', thinking: true, schema: true };
+  const variant: Variant = { ...(workingVariant.get(req.model) ?? { version: 'v1beta', thinking: true, schema: true }) };
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const remaining = deadline - Date.now();
     if (remaining <= 250) return { ok: false, reason: 'timeout' };
+    if (req.beforeRequest && !(await req.beforeRequest())) return { ok: false, reason: 'over_budget' };
     let res: Response;
     try {
       res = await doFetch(`${BASE}/${variant.version}/models/${encodeURIComponent(req.model)}:generateContent`, {
@@ -98,6 +111,7 @@ export async function generateJson(req: GeminiRequest): Promise<GeminiResult> {
       return { ok: false, reason: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network' };
     }
     if (res.ok) {
+      workingVariant.set(req.model, { ...variant });
       try {
         return parseGenerateResponse(await res.json());
       } catch {

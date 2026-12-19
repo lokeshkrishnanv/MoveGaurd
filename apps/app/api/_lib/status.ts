@@ -9,8 +9,9 @@ export interface AiStatusBody {
 }
 
 export function buildStatus(config: AiConfig, cuePackAvailable: boolean = CUE_PACK.available): AiStatusBody {
-  const coach = Boolean(config.gemini && config.signingSecret);
-  const speech = Boolean(config.elevenlabs && config.signingSecret);
+  // A daily cap of 0 switches the feature off, so the app hides it instead of offering a button that always fails.
+  const coach = Boolean(config.gemini && config.signingSecret && config.gemini.dailyRequestCap > 0);
+  const speech = Boolean(config.elevenlabs && config.signingSecret && config.elevenlabs.dailyCharCap > 0);
   return {
     gemini: { available: coach, model: coach ? (config.gemini?.model ?? null) : null },
     elevenlabs: {

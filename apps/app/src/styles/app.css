@@ -96,6 +96,24 @@
   gap: 4px;
 }
 
+/* Touch screens: an invisible hit area at least 44 px tall around each link (the Settings policy links); the list
+   does not move. Mouse and trackpad layouts are unchanged. */
+@media (pointer: coarse) {
+  .app-linklist a {
+    position: relative;
+  }
+
+  .app-linklist a::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
 .app-chiplist {
   list-style: none;
   margin: var(--mg-space-2) 0 0;

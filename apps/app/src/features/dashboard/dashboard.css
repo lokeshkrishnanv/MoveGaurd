@@ -187,6 +187,23 @@ a.rec-dash__activity-title:hover {
   text-decoration-color: currentColor;
 }
 
+/* Touch screens: an invisible hit area at least 44 px tall around the title link; the row does not move. */
+@media (pointer: coarse) {
+  a.rec-dash__activity-title {
+    position: relative;
+  }
+
+  a.rec-dash__activity-title::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
 .rec-dash__activity-time {
   align-self: end;
   white-space: nowrap;

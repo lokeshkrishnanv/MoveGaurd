@@ -152,3 +152,20 @@
 .rec-progress__history-title:hover {
   text-decoration-color: currentColor;
 }
+
+/* Touch screens: an invisible hit area at least 44 px tall around the title link; the row does not move. */
+@media (pointer: coarse) {
+  .rec-progress__history-title {
+    position: relative;
+  }
+
+  .rec-progress__history-title::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}

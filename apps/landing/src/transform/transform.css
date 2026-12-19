@@ -154,6 +154,9 @@
   list-style: none;
   opacity: 0;
 }
+/* Steps stay 12 px and fully opaque at every width: a step still to come is muted text (5.5:1 on the page in the light
+   theme, 7:1 in the dark), a step reached turns the tech colour and heavier (the mono font keeps its widths, so the row
+   does not move), and the current one is underlined. */
 .tf-pipeline__step {
   display: inline-flex;
   align-items: center;
@@ -161,10 +164,7 @@
   font-size: var(--mg-type-eyebrow);
   letter-spacing: 0.04em;
   color: var(--mg-text-muted);
-  opacity: 0.45;
-  transition:
-    opacity var(--mg-dur-base) var(--mg-ease-standard),
-    color var(--mg-dur-base) var(--mg-ease-standard);
+  transition: color var(--mg-dur-base) var(--mg-ease-standard);
 }
 .tf-pipeline__step + .tf-pipeline__step::before {
   content: '';
@@ -177,7 +177,9 @@
 }
 .tf-pipeline__step[data-active] {
   color: var(--tf-tech);
-  opacity: 1;
+}
+.tf__visual > .tf-pipeline > .tf-pipeline__step[data-active] {
+  font-weight: 600;
 }
 .tf-pipeline__step[data-current] {
   text-decoration: underline;
@@ -388,7 +390,6 @@
     padding-right: 9.5rem;
   }
   .tf-pipeline__step {
-    font-size: 0.625rem;
     letter-spacing: 0.02em;
   }
   .tf-pipeline__step + .tf-pipeline__step::before {
@@ -459,7 +460,6 @@
     gap: var(--mg-space-1);
   }
   .tf-pipeline__step {
-    font-size: 0.625rem;
     letter-spacing: 0.02em;
   }
   .tf-pipeline__step + .tf-pipeline__step::before {

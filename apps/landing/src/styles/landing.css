@@ -245,6 +245,12 @@ section[tabindex='-1']:focus,
 .lp-menu[hidden] {
   display: none;
 }
+/* The open menu covers the page below the bar, the cookie banner included (it floats at --mg-z-overlay), so the banner
+   never hides the menu's search, theme and "Get started" controls on a first visit. The banner is back as soon as the
+   menu closes; dialogs, toasts and the skip link stay above the menu. */
+.lp-header[data-menu='open'] {
+  z-index: calc(var(--mg-z-overlay) + 1);
+}
 .lp-menu__list {
   list-style: none;
   margin: 0 0 var(--mg-space-6);

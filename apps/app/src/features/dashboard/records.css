@@ -40,6 +40,25 @@
   text-underline-offset: 3px;
 }
 
+/* Touch screens: a text link used as an action ("View this result", "All progress", a back link) gets an invisible
+   hit area at least 44 px tall; the text and the layout do not move. A link inside running text keeps the height of
+   its line, so it never covers the lines above and below. Mouse and trackpad layouts are unchanged. */
+@media (pointer: coarse) {
+  .rec-link:not(p .rec-link) {
+    position: relative;
+  }
+
+  .rec-link:not(p .rec-link)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
 .rec-loading {
   display: grid;
   gap: var(--mg-space-4);

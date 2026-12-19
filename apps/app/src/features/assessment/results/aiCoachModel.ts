@@ -1,6 +1,6 @@
 /** Pure helpers for the AI coach panel (no JSX). */
 import type { AssessmentRecord, AssessmentType } from '@moveguard/core';
-import { QUALITY_LABEL_TEXT } from '../../../services/ai/adaption';
+import { QUALITY_LABEL_TEXT, classifySquatQuality } from '../../../services/ai/adaption';
 import { AiError, type QualityModelResult } from '../../../services/ai/types';
 
 /** Questions the user can ask in one conversation. */
@@ -47,16 +47,11 @@ export function qualityLabelText(label: string): string {
 
 type QualityClassifier = (record: AssessmentRecord) => Promise<QualityModelResult | null> | QualityModelResult | null;
 
-/** The Adaption helper may not exist yet in this build; a glob import resolves to nothing instead of failing. */
-const adaptionModules = import.meta.glob<{ classifySquatQuality?: QualityClassifier }>('../../../services/ai/adaption.ts');
-
-export async function loadQualityClassifier(): Promise<QualityClassifier | null> {
-  const loader = Object.values(adaptionModules)[0];
-  if (!loader) return null;
-  try {
-    const mod = await loader();
-    return typeof mod.classifySquatQuality === 'function' ? mod.classifySquatQuality : null;
-  } catch {
-    return null;
-  }
+/**
+ * The Adaption classifier. It comes from the same small module as the label map above, which the panel needs as soon
+ * as it renders, so it is imported directly: a lazy import of that module could not split it into another chunk.
+ * Async, and allowed to resolve to null, so callers do not depend on how the helper is loaded.
+ */
+export function loadQualityClassifier(): Promise<QualityClassifier | null> {
+  return Promise.resolve(classifySquatQuality);
 }

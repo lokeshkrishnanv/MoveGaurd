@@ -1,32 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@moveguard/ui';
 import { ButtonLink } from '../../components/ButtonLink';
 import { PageMessage } from '../../components/PageMessage';
 import { isVerifiedClinician, useAuth } from '../../services/auth';
 import { useRepository } from '../../services/data';
-import { CLAIM_FAILURE_TEXT, classifyClaimError, takeShareTokenFromUrl, type ClaimFailure } from './claimToken';
+import { CLAIM_FAILURE_TEXT, classifyClaimError, linkCodeEnding, takeShareToken, type ClaimFailure } from './claimToken';
 
-type ClaimState = { kind: 'claiming' } | { kind: 'failed'; failure: ClaimFailure };
+type ClaimState = { kind: 'confirm' } | { kind: 'claiming' } | { kind: 'failed'; failure: ClaimFailure };
 
 const RETRIABLE: ReadonlySet<ClaimFailure> = new Set(['offline', 'unknown', 'rate_limited']);
 
 /**
- * Opens a shared Risk Passport link. Signed-out visitors are sent to sign in by the route guard and come back
- * here with the link intact. The token is removed from the URL on first render and held only in state.
+ * Opens a shared Risk Passport link. Signed-out visitors are sent to sign in by the route guard and come back here;
+ * the token waits in memory meanwhile (claimToken.ts). Claiming is permanent (one clinician per link), so it happens
+ * only after the clinician has seen which account it goes to and pressed "Open the passport", never on page load.
  */
 export default function ClaimSharedPage() {
   const auth = useAuth();
   const repo = useRepository();
   const navigate = useNavigate();
-  // Read once: the initializer takes the token and clears it from the address bar.
-  const [token] = useState(() => takeShareTokenFromUrl());
+  // Taken once from memory (or the address bar), then held only in this page's state.
+  const [token] = useState(() => takeShareToken());
   const verified = isVerifiedClinician({ mode: auth.mode, me: auth.me, user: auth.user });
-  const [state, setState] = useState<ClaimState>({ kind: 'claiming' });
-  const started = useRef(false);
+  const [state, setState] = useState<ClaimState>({ kind: 'confirm' });
 
-  const claim = useCallback(async () => {
-    if (!token) return;
+  const claim = async () => {
+    if (!token || state.kind === 'claiming') return;
     setState({ kind: 'claiming' });
     try {
       const { grantId } = await repo.claimShared(token);
@@ -34,13 +34,7 @@ export default function ClaimSharedPage() {
     } catch (err) {
       setState({ kind: 'failed', failure: classifyClaimError(err) });
     }
-  }, [navigate, repo, token]);
-
-  useEffect(() => {
-    if (!token || !verified || started.current) return;
-    started.current = true;
-    void claim();
-  }, [token, verified, claim]);
+  };
 
   if (!token) {
     return (
@@ -57,6 +51,45 @@ export default function ClaimSharedPage() {
           Shared passports can only be opened by clinicians whose credentials MoveGuard has checked manually. Your account is not verified
           as a clinician, so no data from this link is shown.
         </p>
+      </PageMessage>
+    );
+  }
+
+  if (state.kind === 'confirm') {
+    return (
+      <PageMessage
+        eyebrow="Shared passport"
+        title="Open this shared Risk Passport?"
+        actions={
+          <>
+            <Button onClick={() => void claim()}>Open the passport</Button>
+            <ButtonLink to="/clinician" variant="secondary">
+              Decline
+            </ButtonLink>
+          </>
+        }
+      >
+        <p>
+          Someone shared their MoveGuard Risk Passport with you. Opening it adds it to your shared athletes. A link can be
+          opened by one clinician only, so nobody else can use it afterwards.
+        </p>
+        <p>
+          Open it only if you were expecting it from someone you know. If you decline, nothing is shared with you and the
+          link stays unused.
+        </p>
+        <dl className="app-facts">
+          <div>
+            <dt>Opens in your account</dt>
+            <dd>{auth.user?.email ?? auth.me?.email ?? 'Your MoveGuard account'}</dd>
+          </div>
+          <div>
+            <dt>Link ends with</dt>
+            <dd>
+              <code className="mg-data">{linkCodeEnding(token)}</code>
+              <span className="app-facts__more">Check that it matches the end of the link you received.</span>
+            </dd>
+          </div>
+        </dl>
       </PageMessage>
     );
   }

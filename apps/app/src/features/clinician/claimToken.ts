@@ -1,6 +1,8 @@
 /**
- * Shared-passport link handling (`/shared#<token>`). The token is read from the URL fragment, removed from the
- * address bar straight away and kept only in memory. It is never written to storage or logged.
+ * Shared-passport link handling (`/shared#<token>`). At start-up, before the router or any route guard reads the URL,
+ * main.tsx moves the token from the fragment into memory (captureShareLink) and removes it from the address bar, so a
+ * redirect to sign-in or onboarding never copies it into history.state or back into the URL. The claim page takes it
+ * from memory once. It is never written to storage or logged, and an unused token is forgotten after 30 minutes.
  */
 import { ApiError, OfflineError } from '../../services/data/types';
 
@@ -37,6 +39,41 @@ export function takeShareTokenFromUrl(win: UrlWindow = window): string | null {
     }
   }
   return token;
+}
+
+/** How long a token captured at start-up waits in memory for the claim page (sign-in, onboarding). */
+export const PENDING_TOKEN_TTL_MS = 30 * 60_000;
+
+let pending: { token: string; at: number } | null = null;
+
+const isSharedPath = (pathname: string): boolean => /^\/shared\/?$/.test(pathname);
+
+/**
+ * Start-up (main.tsx), before the router reads the URL: on /shared, moves a share token from the fragment into memory
+ * and clears the fragment. Returns true when a token was captured.
+ */
+export function captureShareLink(win: UrlWindow = window, now: number = Date.now()): boolean {
+  if (!isSharedPath(win.location.pathname) || !win.location.hash) return false;
+  const token = takeShareTokenFromUrl(win);
+  if (token) pending = { token, at: now };
+  return token !== null;
+}
+
+/**
+ * The share token for the claim page, once: from the address bar when /shared#<token> was opened inside the app,
+ * otherwise the one captured at start-up (if it is not too old). Either way it is then only held by the caller.
+ */
+export function takeShareToken(win: UrlWindow = window, now: number = Date.now()): string | null {
+  const fromUrl = takeShareTokenFromUrl(win);
+  const held = pending;
+  pending = null;
+  if (fromUrl) return fromUrl;
+  return held && now - held.at <= PENDING_TOKEN_TTL_MS ? held.token : null;
+}
+
+/** Last characters of a link's token, shown before claiming so the clinician can compare it with the link they got. */
+export function linkCodeEnding(token: string): string {
+  return token.slice(-6);
 }
 
 export type ClaimFailure = 'gone' | 'forbidden' | 'invalid' | 'rate_limited' | 'offline' | 'unknown';

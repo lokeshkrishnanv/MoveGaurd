@@ -3,15 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fbf8f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)" />
+    <!-- After the theme-color metas: it points them at the stored or requested theme before first paint. -->
     <script src="/theme-init.js"></script>
     <title>MoveGuard</title>
     <meta name="description" content="MoveGuard movement screening app: guided camera assessments, plain-language results, corrective routines and progress tracking." />
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#fbf8f2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MoveGuard" />
     <meta property="og:title" content="MoveGuard app" />
     <meta property="og:description" content="Guided movement screening with on-device camera analysis." />
+    <!-- mg:app-meta -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MoveGuard app" />
+    <meta name="twitter:description" content="Guided movement screening with on-device camera analysis." />
   </head>
   <body>
     <div id="root"></div>

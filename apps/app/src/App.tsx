@@ -4,16 +4,17 @@
  */
 import { lazy } from 'react';
 import { Route, Routes } from 'react-router';
-import { Button, ErrorBoundary, ErrorState, ToastProvider } from '@moveguard/ui';
+import { Button, CopyButton, ErrorBoundary, ErrorState, ToastProvider, type ErrorBoundaryFallbackProps } from '@moveguard/ui';
 import AppShell from './components/layout/AppShell';
 import AuthLayout from './components/layout/AuthLayout';
 import CaptureLayout from './components/layout/CaptureLayout';
 import FocusLayout from './components/layout/FocusLayout';
 import MinimalLayout from './components/layout/MinimalLayout';
+import { errorDetailsText } from './components/layout/RouteBoundary';
 import { Guard, type Decide } from './components/routing/Guard';
 import { APP_MODE } from './config';
 import SetupRequiredPage from './features/system/SetupRequiredPage';
-import { AuthProvider, decideAuthRoute, decideClinician, decideOnboarding, decideProtected, decideRoot } from './services/auth';
+import { AuthProvider, decideAuthRoute, decideClinician, decideConsent, decideOnboarding, decideProtected, decideRoot } from './services/auth';
 import { RepositoryProvider } from './services/data';
 
 const WelcomeLocalPage = lazy(() => import('./features/auth/WelcomeLocalPage'));
@@ -21,6 +22,7 @@ const SignInPage = lazy(() => import('./features/auth/SignInPage'));
 const SignUpPage = lazy(() => import('./features/auth/SignUpPage'));
 const ResetPasswordPage = lazy(() => import('./features/auth/ResetPasswordPage'));
 const OnboardingPage = lazy(() => import('./features/onboarding/OnboardingPage'));
+const ConsentPage = lazy(() => import('./features/auth/ConsentPage'));
 const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'));
 const SelectAssessmentPage = lazy(() => import('./features/assessment/SelectAssessmentPage'));
 const RecoverSessionPage = lazy(() => import('./features/assessment/RecoverSessionPage'));
@@ -68,6 +70,13 @@ export function AppRoutes() {
       <Route element={<Guard decide={decideOnboarding} />}>
         <Route element={<FocusLayout />}>
           <Route path="onboarding" element={<OnboardingPage />} />
+        </Route>
+      </Route>
+
+      {/* Updated Terms or Privacy Policy: asked again once, before the onboarded pages (Settings stays open). */}
+      <Route element={<Guard decide={decideConsent} />}>
+        <Route element={<FocusLayout />}>
+          <Route path="consent" element={<ConsentPage />} />
         </Route>
       </Route>
 
@@ -119,26 +128,34 @@ function reload() {
   window.location.reload();
 }
 
+/** Last-resort fallback outside the route boundaries. "Copy error details" copies the error message only. */
+export function AppErrorFallback({ error, reset }: ErrorBoundaryFallbackProps) {
+  const details = errorDetailsText(error);
+  return (
+    <main id="main" className="app-fatal">
+      <ErrorState
+        title="MoveGuard stopped working"
+        body={<p>Your saved data is safe. Reload the app to continue.</p>}
+        onRetry={reload}
+        retryLabel="Reload the app"
+        secondaryAction={
+          <>
+            <Button variant="secondary" onClick={reset}>
+              Try again without reloading
+            </Button>
+            <CopyButton text={details} label="Copy error details" size="md" />
+          </>
+        }
+        details={details}
+      />
+    </main>
+  );
+}
+
 export default function App() {
   if (APP_MODE === 'unconfigured') return <SetupRequiredPage />;
   return (
-    <ErrorBoundary
-      fallback={({ reset }) => (
-        <main id="main" className="app-fatal">
-          <ErrorState
-            title="MoveGuard stopped working"
-            body={<p>Your saved data is safe. Reload the app to continue.</p>}
-            onRetry={reload}
-            retryLabel="Reload the app"
-            secondaryAction={
-              <Button variant="secondary" onClick={reset}>
-                Try again without reloading
-              </Button>
-            }
-          />
-        </main>
-      )}
-    >
+    <ErrorBoundary fallback={(props) => <AppErrorFallback {...props} />}>
       <RepositoryProvider>
         <AuthProvider>
           <ToastProvider>

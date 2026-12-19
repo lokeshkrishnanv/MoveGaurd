@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Banner, Button, Checkbox, TextField } from '@moveguard/ui';
-import { PRIVACY_URL, TERMS_URL } from '../../config';
+import { LandingLink } from '../../components/LandingLink';
 import { useAuth } from '../../services/auth';
 import { userMessage } from '../../services/data/userMessage';
 import { emailError, newPasswordError, passwordStrength, STRENGTH_HINT } from './authForms';
@@ -74,13 +74,13 @@ export default function SignUpPage() {
           label={
             <>
               I accept the{' '}
-              <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+              <LandingLink path="/terms" newTab>
                 Terms
-              </a>{' '}
+              </LandingLink>{' '}
               and the{' '}
-              <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+              <LandingLink path="/privacy" newTab>
                 Privacy Policy
-              </a>
+              </LandingLink>
               , and understand that MoveGuard screens movement and does not diagnose injuries.
             </>
           }

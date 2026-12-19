@@ -189,7 +189,7 @@ export function recentActivity(
 export function routineSummary(routine: RoutinePlan | null, summaries: readonly AssessmentSummary[]): RoutineSummary {
   if (routine) {
     const sourceLabel =
-      routine.source === 'clinician' ? (routine.assignedByLabel ?? 'Assigned by your physiotherapist') : 'Planned from your assessment results';
+      routine.source === 'clinician' ? (routine.assignedByLabel ?? 'Assigned by your clinician') : 'Planned from your assessment results';
     return {
       kind: 'plan',
       itemCount: routine.items.length,

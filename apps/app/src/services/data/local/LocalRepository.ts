@@ -1,6 +1,7 @@
 /**
  * Device-only repository (local mode): IndexedDB via idb, processing with @moveguard/core on this device.
- * Nothing leaves the browser. Sharing, clinician access and server voices throw NotSupportedError.
+ * Stored data never leaves the browser (the optional AI coach, services/ai, sends only what the person asks it to).
+ * Sharing, clinician access and server voices throw NotSupportedError.
  */
 import {
   computeAdherence,
@@ -28,6 +29,7 @@ import {
   type UserProfile,
 } from '@moveguard/core';
 import { APP_VERSION } from '../../../config';
+import { getSessionStore, type SessionStore } from '../../session';
 import { clearDeviceData } from '../deviceData';
 import { newId } from '../ids';
 import { validateProfile } from '../profile';
@@ -94,9 +96,22 @@ function assertSession(session: RecordedSession): void {
   if (!Array.isArray(session.frames)) throw invalid('The recording has no frames.', 'frames');
 }
 
+/** The device's IANA time zone, so adherence days follow the person's own calendar, as on the routine pages. */
+function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface LocalRepositoryOptions {
   now?: () => Date;
   newId?: () => string;
+  /** The on-device capture store (default: the app's); deleting an assessment also removes its capture session. */
+  sessions?: () => Pick<SessionStore, 'remove'>;
+  /** IANA time zone for adherence calendar days (default: the device's). */
+  timeZone?: () => string | undefined;
 }
 
 export class LocalRepository implements Repository {
@@ -106,10 +121,14 @@ export class LocalRepository implements Repository {
   private wiped = false;
   private readonly now: () => Date;
   private readonly makeId: () => string;
+  private readonly sessions: () => Pick<SessionStore, 'remove'>;
+  private readonly timeZone: () => string | undefined;
 
   constructor(options: LocalRepositoryOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.makeId = options.newId ?? newId;
+    this.sessions = options.sessions ?? getSessionStore;
+    this.timeZone = options.timeZone ?? deviceTimeZone;
   }
 
   // ───────────────────────────── connection ─────────────────────────────
@@ -198,7 +217,10 @@ export class LocalRepository implements Repository {
     if (issues.length) {
       throw new ApiError(422, 'validation_error', issues[0].issue, undefined, undefined, issues);
     }
-    const stored = structuredClone(profile);
+    // Campaign parameters are kept for the browser session only unless saved to a cloud profile (Privacy Policy), so
+    // a device profile never stores them; this also removes values saved by earlier versions.
+    const { attribution: _sessionOnly, ...kept } = profile;
+    const stored = structuredClone(kept);
     const db = await this.db();
     await db.put('profile', stored, PROFILE_KEY);
     return stored;
@@ -323,6 +345,13 @@ export class LocalRepository implements Repository {
     const writes: Promise<unknown>[] = [tx.objectStore('assessments').delete(id)];
     for (const b of baselines) if (b.assessmentId === id) writes.push(tx.objectStore('baselines').delete(b.type));
     await Promise.all([...writes, tx.done]);
+    // The capture store (moveguard-sessions) keeps a record of the recording it came from; it goes too, so nothing of
+    // this assessment, its replay included, stays on the device. Best effort: the assessment itself is already gone.
+    try {
+      await this.sessions().remove(record.clientSessionId);
+    } catch {
+      // The capture store is unavailable; "Delete all my data" still removes it.
+    }
   }
 
   // ───────────────────────────── baselines ─────────────────────────────
@@ -364,12 +393,15 @@ export class LocalRepository implements Repository {
     if (record.painReported || record.status !== 'completed' || record.risk.status !== 'scored') return null;
     const db = await this.db();
     const profile = await db.get('profile', PROFILE_KEY);
+    const level = profile?.experienceLevel ?? 'new';
     const result = planFromTags({
       tags: record.risk.tags,
       painReported: false,
-      experienceLevel: profile?.experienceLevel,
+      experienceLevel: level,
       sourceAssessmentId: record.id,
-      seed: record.id,
+      // Planning again for another experience level gives a new routine id, so progress saved for the previous
+      // routine (mg-routine-progress) is not restored into the new one.
+      seed: `${record.id}:${level}`,
       now: this.now,
     });
     if (result.status !== 'planned' || !result.plan) return null;
@@ -417,7 +449,7 @@ export class LocalRepository implements Repository {
   async getAdherence(days: number): Promise<AdherenceSummary> {
     const window = Math.max(1, Math.min(365, Math.floor(days)));
     const logs = await this.listRoutineLogs({ days: window + 1 });
-    return computeAdherence(logs, window, this.now());
+    return computeAdherence(logs, window, this.now(), this.timeZone());
   }
 
   async listExercises(): Promise<Exercise[]> {

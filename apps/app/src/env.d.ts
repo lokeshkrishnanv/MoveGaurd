@@ -14,6 +14,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPPORT_EMAIL?: string;
   /** "true" to call the AI functions from a localhost page (only when they run locally, e.g. `vercel dev`). */
   readonly VITE_AI_LOCAL_FUNCTIONS?: string;
+  /** "true" in Vercel builds (scripts/deploy-vercel.mjs): mounts Vercel Web Analytics, whose script exists only there. */
+  readonly VITE_VERCEL_ANALYTICS?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;

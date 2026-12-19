@@ -15,30 +15,22 @@ import {
   useToast,
 } from '@moveguard/ui';
 import { ButtonLink } from '../../components/ButtonLink';
-import { APP_VERSION, PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../../config';
-import { useAuth } from '../../services/auth';
+import { countUnfinishedSessions } from '../dashboard/records';
+import { LandingLink } from '../../components/LandingLink';
+import { APP_VERSION, SUPPORT_EMAIL } from '../../config';
+import { UNREACHABLE_STATUS, getAiService, type AiStatus } from '../../services/ai';
+import { getVoicePack } from '../../services/audio';
+import { AuthError, useAuth } from '../../services/auth';
 import { useRepository } from '../../services/data';
+import { clearAiCoachAck, readAiCoachAck } from '../../services/data/aiCoachConsent';
 import { noteDeviceDataDeleted } from '../../services/data/deviceData';
 import { downloadBlob, exportFileName } from '../../services/data/download';
 import { ACTIVITY_CONTEXTS, MAX_ACTIVITY_CONTEXTS, displayNameError, normalizeDisplayName } from '../../services/data/profile';
 import { userMessage } from '../../services/data/userMessage';
 import AudioSettingsPanel from './AudioSettingsPanel';
-
-const ACTIVITY_LABELS: Record<ActivityContext, string> = {
-  running: 'Running',
-  team_sport: 'Team sport',
-  court_sport: 'Court sport',
-  gym: 'Gym training',
-  dance: 'Dance',
-  general_fitness: 'General fitness',
-  returning_to_activity: 'Returning to activity',
-};
-
-const EXPERIENCE_OPTIONS: { value: ExperienceLevel; label: string; description: string }[] = [
-  { value: 'new', label: 'New to training', description: 'Your routine starts with the gentlest versions of each exercise.' },
-  { value: 'regular', label: 'Train regularly', description: 'Routines can include harder versions of each exercise.' },
-  { value: 'competitive', label: 'Competitive', description: 'You compete in a sport. Routines can include harder versions of each exercise.' },
-];
+import { ACTIVITY_LABELS, EXPERIENCE_OPTIONS } from './profileOptions';
+import { REPLAN_TEXT, replanForExperience } from './replanRoutine';
+import { explanationsText, voiceCoachingText } from './scoringText';
 
 const REASSESS_OPTIONS = [14, 21, 28, 42, 56].map((days) => ({ value: String(days), label: `Every ${days / 7} weeks` }));
 
@@ -86,6 +78,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
     if (issue || tooManyActivities) return;
     setSaving(true);
     setError(null);
+    const levelChanged = experience !== profile.experienceLevel;
     try {
       const saved = await repo.saveProfile({
         ...profile,
@@ -97,7 +90,9 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
       if (auth.applyProfile) auth.applyProfile(saved);
       else await auth.refreshMe();
       setName(saved.displayName);
-      toast.show({ title: 'Profile saved', tone: 'success' });
+      // The planner reads the saved level, so the current routine is planned again straight away.
+      const replanNote = levelChanged ? REPLAN_TEXT[await replanForExperience(repo)] : null;
+      toast.show({ title: 'Profile saved', ...(replanNote ? { body: replanNote } : {}), tone: 'success' });
     } catch (err) {
       setError(userMessage(err, 'We could not save your profile. Please try again.'));
     } finally {
@@ -143,7 +138,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
       </fieldset>
       <RadioGroup<ExperienceLevel>
         label="Experience level"
-        hint="Used to choose how hard the exercises in your routine are."
+        hint="Used to choose how hard the exercises in your routine are. Saving a new level updates your current routine."
         options={EXPERIENCE_OPTIONS}
         value={experience}
         onChange={setExperience}
@@ -170,6 +165,59 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
 }
 
 // ───────────────────────────── Privacy and data ─────────────────────────────
+
+/** AI services as reported by the hosted app's functions (unreachable on a local preview). */
+function useAiStatus(): AiStatus | null {
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getAiService()
+      .getStatus()
+      .then(
+        (s) => alive && setStatus(s),
+        () => alive && setStatus(UNREACHABLE_STATUS),
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return status;
+}
+
+const ACK_DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function AiCoachFact() {
+  const [ack, setAck] = useState(readAiCoachAck);
+  return (
+    <>
+      Runs only when you press Explain, Ask or Listen on a results page. Explain and Ask send an anonymous summary of that
+      assessment (type and camera view, score, category and confidence, movement findings and measured values, whether you
+      reported pain, routine exercises) and your question to MoveGuard&apos;s server, which passes them to Google Gemini.
+      Listen sends the coach&apos;s text to ElevenLabs. Never sent: video, body landmarks, the replay, your name or profile,
+      dates or record IDs. MoveGuard&apos;s server does not store these requests; Google and ElevenLabs process them under
+      their own terms.
+      <span className="app-facts__more">
+        {ack ? (
+          <>
+            You read the AI coach notice on {ACK_DATE.format(new Date(ack.acceptedAt))}.{' '}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                clearAiCoachAck();
+                setAck(null);
+              }}
+            >
+              Show the notice again
+            </Button>
+          </>
+        ) : (
+          'A notice explains this again before the first request.'
+        )}
+      </span>
+    </>
+  );
+}
 
 function DataSection() {
   const auth = useAuth();
@@ -199,7 +247,8 @@ function DataSection() {
   const deleteEverything = async () => {
     try {
       if (!isLocal) {
-        if (!password) throw new Error('Enter your password to confirm.');
+        // A MoveGuard error type, so userMessage shows this text instead of the generic failure.
+        if (!password) throw new AuthError('invalid_credentials', 'Enter your password to confirm.');
         await auth.reauthenticate(password);
       }
       await repo.deleteAllData();
@@ -223,13 +272,37 @@ function DataSection() {
           <dt>Profile, measurements and routines</dt>
           <dd>
             {isLocal
-              ? 'Stored only in this browser on this device. Nothing is sent to a server.'
+              ? 'Stored only in this browser on this device. MoveGuard has no account or server copy of them.'
               : 'Stored with your MoveGuard account on the MoveGuard server, together with body keypoints (not video).'}
           </dd>
         </div>
         <div>
-          <dt>Unfinished sessions</dt>
-          <dd>Kept in this browser so an interrupted assessment can be resumed.</dd>
+          <dt>AI coach (optional)</dt>
+          <dd>
+            <AiCoachFact />
+          </dd>
+        </div>
+        <div>
+          <dt>Voice commands (optional)</dt>
+          <dd>
+            Use your browser&apos;s speech recognition. Each press of the microphone button listens for a few seconds, never
+            continuously. Some browsers send that short recording to their own online speech service; MoveGuard asks before
+            using one.
+          </dd>
+        </div>
+        <div>
+          <dt>Page visits</dt>
+          <dd>
+            Counted with Vercel Web Analytics as anonymous page views, without cookies. Identifiers, campaign parameters and
+            share links are removed from page addresses first.
+          </dd>
+        </div>
+        <div>
+          <dt>Capture sessions</dt>
+          <dd>
+            Kept in this browser so an interrupted assessment can be resumed. Once an assessment is analysed, its body
+            keypoints are removed from this store; deleting the assessment removes the rest.
+          </dd>
         </div>
       </dl>
 
@@ -298,9 +371,22 @@ function DataSection() {
 
 function ScoringSection() {
   const repo = useRepository();
+  const ai = useAiStatus();
   const [caps, setCaps] = useState<Capabilities | null>(null);
+  const [voicePack, setVoicePack] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    getVoicePack().then(
+      (pack) => alive && setVoicePack(pack !== null),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -339,15 +425,11 @@ function ScoringSection() {
       </div>
       <div>
         <dt>Explanations</dt>
-        <dd>
-          {caps.explanations.provider === 'gemini'
-            ? 'Written by Google Gemini on the MoveGuard server from your measurements, checked before they are shown, with a fixed template as the fallback.'
-            : 'Written from fixed templates using your measurements. No AI text generation is involved.'}
-        </dd>
+        <dd>{explanationsText(caps, ai)}</dd>
       </div>
       <div>
         <dt>Voice coaching</dt>
-        <dd>{caps.tts.provider === 'elevenlabs' ? 'ElevenLabs voices through the MoveGuard server, or your device voice.' : "Your device's built-in voice."}</dd>
+        <dd>{voiceCoachingText(caps, ai, voicePack)}</dd>
       </div>
       <div>
         <dt>Analysis version</dt>
@@ -366,6 +448,8 @@ function AccountSection() {
   const toast = useToast();
   const [sending, setSending] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  /** Recordings on this device not yet saved to the account; sign-out deletes them (services/session owner scope). */
+  const [unsavedRecordings, setUnsavedRecordings] = useState(0);
   const user = auth.user;
 
   const resend = async () => {
@@ -391,6 +475,12 @@ function AccountSection() {
     }
   };
 
+  const requestSignOut = async () => {
+    const pending = await countUnfinishedSessions();
+    if (pending > 0) setUnsavedRecordings(pending);
+    else await signOut();
+  };
+
   return (
     <>
       <dl className="app-facts">
@@ -412,10 +502,27 @@ function AccountSection() {
         <ButtonLink to="/reset-password" variant="secondary">
           Change password
         </ButtonLink>
-        <Button variant="ghost" onClick={() => void signOut()} loading={signingOut} loadingText="Signing out">
+        <Button variant="ghost" onClick={() => void requestSignOut()} loading={signingOut} loadingText="Signing out">
           Sign out
         </Button>
       </div>
+      <ConfirmDialog
+        open={unsavedRecordings > 0}
+        title="Sign out and delete unsaved recordings?"
+        description={
+          unsavedRecordings === 1
+            ? 'One recording on this device has not been saved to your account yet. Signing out deletes it from this device. Cancel and open it from the dashboard to finish or recover it first.'
+            : `${unsavedRecordings} recordings on this device have not been saved to your account yet. Signing out deletes them from this device. Cancel and open them from the dashboard to finish or recover them first.`
+        }
+        destructive
+        confirmLabel="Sign out anyway"
+        busyLabel="Signing out"
+        onConfirm={async () => {
+          setUnsavedRecordings(0);
+          await signOut();
+        }}
+        onCancel={() => setUnsavedRecordings(0)}
+      />
     </>
   );
 }
@@ -433,7 +540,7 @@ export default function SettingsPage() {
         <h1 className="mg-display-m">Settings</h1>
         <p className="mg-body-l mg-muted">
           {isLocal
-            ? 'MoveGuard runs on this device only. Your settings and data stay in this browser.'
+            ? 'Your profile, assessments and settings are stored in this browser on this device.'
             : 'Manage your MoveGuard account, preferences and data.'}
         </p>
       </header>
@@ -483,7 +590,7 @@ export default function SettingsPage() {
         <dl className="app-facts">
           <div>
             <dt>Mode</dt>
-            <dd>{isLocal ? 'On this device only. No account, no server.' : 'MoveGuard account'}</dd>
+            <dd>{isLocal ? 'On this device only. No account; your data is stored in this browser.' : 'MoveGuard account'}</dd>
           </div>
           <div>
             <dt>App version</dt>
@@ -502,14 +609,14 @@ export default function SettingsPage() {
         </dl>
         <ul className="app-linklist">
           <li>
-            <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+            <LandingLink path="/privacy" newTab>
               Privacy policy <ExternalIcon size={14} title="(opens in a new tab)" />
-            </a>
+            </LandingLink>
           </li>
           <li>
-            <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+            <LandingLink path="/terms" newTab>
               Terms of use <ExternalIcon size={14} title="(opens in a new tab)" />
-            </a>
+            </LandingLink>
           </li>
         </ul>
       </Section>

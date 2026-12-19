@@ -54,6 +54,8 @@ import { ApiError, type Page, type Repository } from '../types';
 
 /** Server processing (NumPy features, optional AI explanation) can take longer than ordinary requests. */
 const ASSESSMENT_TIMEOUT_MS = 45_000;
+/** GET /v1/assessments accepts limit 1..50 (larger values are a 422 validation error). */
+export const MAX_ASSESSMENT_PAGE = 50;
 const REPORT_FETCH_CONCURRENCY = 4;
 
 const isStatus = (err: unknown, status: number) => err instanceof ApiError && err.status === status;
@@ -148,8 +150,9 @@ export class CloudRepository implements Repository {
   }
 
   listAssessments(opts: { limit?: number; cursor?: string } = {}): Promise<Page<AssessmentSummary>> {
+    const requested = Number.isFinite(opts.limit) ? Math.floor(opts.limit as number) : 20;
     return this.api.get('/v1/assessments', {
-      query: { limit: opts.limit ?? 20, cursor: opts.cursor },
+      query: { limit: Math.max(1, Math.min(MAX_ASSESSMENT_PAGE, requested)), cursor: opts.cursor },
       schema: pageSchema(assessmentSummarySchema),
     });
   }
@@ -244,7 +247,7 @@ export class CloudRepository implements Repository {
     const ids: string[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.listAssessments({ limit: 50, cursor });
+      const page = await this.listAssessments({ limit: MAX_ASSESSMENT_PAGE, cursor });
       ids.push(...page.items.map((s) => s.id));
       cursor = page.nextCursor ?? undefined;
     } while (cursor && ids.length < MAX_REPORT_ASSESSMENTS);

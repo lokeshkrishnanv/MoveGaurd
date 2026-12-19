@@ -4,7 +4,7 @@
  * explain → an honest explanation instead of the page.
  */
 import type { MeResponse } from '@moveguard/core';
-import type { AppMode } from '../../config';
+import { PRIVACY_VERSION, TERMS_VERSION, type AppMode } from '../../config';
 import type { AppUser, AuthStatus } from './types';
 
 export interface GuardState {
@@ -38,6 +38,18 @@ const LOADING: GuardDecision = { kind: 'loading' };
 
 export const isOnboarded = (me: MeResponse | null | undefined): boolean => Boolean(me?.profile?.onboardingCompletedAt);
 
+/**
+ * True when an onboarded profile accepted an older Terms or Privacy Policy version (or none). The person is then
+ * asked to read the changes and accept them on /consent before using the app; Settings stays open so they can
+ * download or delete their data instead.
+ */
+export function needsConsent(me: MeResponse | null | undefined): boolean {
+  const profile = me?.profile;
+  if (!profile?.onboardingCompletedAt) return false;
+  const c = profile.consents;
+  return !c || c.termsVersion !== TERMS_VERSION || c.privacyVersion !== PRIVACY_VERSION;
+}
+
 export const signedOutHome = (mode: AppMode): string => (mode === 'cloud' ? '/sign-in' : '/welcome');
 
 /** Where "/" leads for this state (null while loading or when the profile failed to load). */
@@ -66,7 +78,9 @@ export function decideAuthRoute(s: GuardState, route: AuthRouteKind): GuardDecis
   if (s.status === 'signed_in') {
     // A signed-in person may still request a reset link for their own account.
     if (route === 'reset-password') return ALLOW;
-    return { kind: 'redirect', to: '/' };
+    // After signing in or up, continue to the page that sent them here (the form is replaced by a loading state while
+    // the profile loads, so it cannot be relied on to navigate). The device welcome screen starts afresh at "/".
+    return route === 'welcome' ? { kind: 'redirect', to: '/' } : { kind: 'redirect', to: '/', resumeFrom: true };
   }
   return ALLOW;
 }
@@ -84,6 +98,7 @@ export function decideProtected(s: GuardState, opts: ProtectedOptions): GuardDec
   if (s.status === 'signed_out') return { kind: 'redirect', to: signedOutHome(s.mode), keepFrom: true };
   if (!s.me) return s.meError ? { kind: 'error' } : LOADING;
   if (opts.requireOnboarded && !isOnboarded(s.me)) return { kind: 'redirect', to: '/onboarding', keepFrom: true };
+  if (opts.requireOnboarded && needsConsent(s.me)) return { kind: 'redirect', to: '/consent', keepFrom: true };
   if (opts.cloudOnly && s.mode !== 'cloud') return { kind: 'explain', reason: 'needs_account' };
   return ALLOW;
 }
@@ -93,6 +108,14 @@ export function decideOnboarding(s: GuardState): GuardDecision {
   const base = decideProtected(s, { requireOnboarded: false });
   if (base.kind !== 'allow') return base;
   return isOnboarded(s.me) ? { kind: 'redirect', to: '/dashboard', resumeFrom: true } : ALLOW;
+}
+
+/** The updated-terms page: only while an onboarded profile has not accepted the current versions. */
+export function decideConsent(s: GuardState): GuardDecision {
+  const base = decideProtected(s, { requireOnboarded: false });
+  if (base.kind !== 'allow') return base;
+  if (!isOnboarded(s.me)) return { kind: 'redirect', to: '/onboarding' };
+  return needsConsent(s.me) ? ALLOW : { kind: 'redirect', to: '/dashboard', resumeFrom: true };
 }
 
 /** Clinician pages: verified clinicians only; everyone else gets an explanation (never a fake list). */
@@ -112,15 +135,15 @@ export const isVerifiedClinician = (s: Pick<GuardState, 'mode' | 'me' | 'user'>)
 
 /**
  * A safe in-app path to return to after signing in. Accepts only same-app absolute paths (no protocol, no
- * "//host", no backslashes), keeping the query and hash (the hash carries shared-passport tokens).
+ * "//host", no backslashes) and keeps the query. The fragment is never returned: it can carry a shared-passport
+ * token, which is held in memory only (features/clinician/claimToken.ts) and must not reappear in the address bar.
  */
 export function safeReturnPath(from: unknown): string | null {
   if (!from || typeof from !== 'object') return null;
-  const loc = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+  const loc = from as { pathname?: unknown; search?: unknown };
   if (typeof loc.pathname !== 'string') return null;
   const path = loc.pathname;
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /^\/(sign-in|sign-up|welcome)\b/.test(path)) return null;
   const search = typeof loc.search === 'string' && loc.search.startsWith('?') ? loc.search : '';
-  const hash = typeof loc.hash === 'string' && loc.hash.startsWith('#') ? loc.hash : '';
-  return path + search + hash;
+  return path + search;
 }

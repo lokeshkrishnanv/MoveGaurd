@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, OfflineError } from '../../services/data/types';
-import { classifyClaimError, parseShareToken, takeShareTokenFromUrl } from './claimToken';
+import { PENDING_TOKEN_TTL_MS, captureShareLink, classifyClaimError, linkCodeEnding, parseShareToken, takeShareToken, takeShareTokenFromUrl } from './claimToken';
 
 const TOKEN = 'q3J8xZ_k-2mW9vB4nR7tY1uP6sD0fG5hL8cX3aE2iO4';
 
-function fakeWindow(hash: string) {
-  const location = { hash, pathname: '/shared', search: '?ref=mail' };
+function fakeWindow(hash: string, pathname = '/shared') {
+  const location = { hash, pathname, search: '?ref=mail' };
   const replaceState = vi.fn((_state: unknown, _title: string, url: string) => {
     location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
   });
@@ -55,6 +55,36 @@ describe('share token handling', () => {
     const win = fakeWindow('');
     expect(takeShareTokenFromUrl(win)).toBeNull();
     expect(win.history.replaceState).not.toHaveBeenCalled();
+  });
+
+  it('moves the token into memory at start-up and hands it to the claim page once', () => {
+    const win = fakeWindow(`#${TOKEN}`);
+    expect(captureShareLink(win, 1_000)).toBe(true);
+    expect(win.location.hash).toBe('');
+    const later = fakeWindow(''); // the claim page, after sign-in: the address bar has no fragment any more
+    expect(takeShareToken(later, 2_000)).toBe(TOKEN);
+    expect(takeShareToken(later, 2_001)).toBeNull();
+  });
+
+  it('forgets a captured token that was not used within 30 minutes', () => {
+    captureShareLink(fakeWindow(`#${TOKEN}`), 0);
+    expect(takeShareToken(fakeWindow(''), PENDING_TOKEN_TTL_MS + 1)).toBeNull();
+  });
+
+  it('captures only on /shared, and prefers a token in the address bar', () => {
+    const elsewhere = fakeWindow(`#${TOKEN}`, '/dashboard');
+    expect(captureShareLink(elsewhere)).toBe(false);
+    expect(elsewhere.history.replaceState).not.toHaveBeenCalled();
+    expect(takeShareToken(fakeWindow(''))).toBeNull();
+
+    const other = 'Zp0Q4n1mXc7yT2bV9kLw3sR8eJ5uH6gA0dF1iK4oP7a';
+    captureShareLink(fakeWindow(`#${TOKEN}`), 0);
+    expect(takeShareToken(fakeWindow(`#${other}`), 1)).toBe(other);
+    expect(takeShareToken(fakeWindow(''), 2)).toBeNull(); // the captured one was dropped too
+  });
+
+  it('shows only the last characters of a link for comparison', () => {
+    expect(linkCodeEnding(TOKEN)).toBe('3aE2iO4'.slice(-6));
   });
 
   it('maps claim errors to the documented outcomes', () => {

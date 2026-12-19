@@ -7,7 +7,8 @@ import type { PassportCreate, PassportInclude, PassportReport } from '@moveguard
 
 export type ReportRequest = Pick<PassportCreate, 'scope' | 'assessmentIds' | 'include'>;
 
-export const REPORT_OPTIONS_KEY = 'moveguard.passport.report-options';
+/** Starts with `mg-` so "Delete all my data" removes it with the rest (services/data/deviceData). */
+export const REPORT_OPTIONS_KEY = 'mg-passport-report-options';
 export const MAX_SELECTED_ASSESSMENTS = 100;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 

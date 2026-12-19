@@ -1,15 +1,14 @@
 import { Suspense, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { Dialog, Logo, MenuIcon, OfflineIndicator, SkipLink, ThemeToggle } from '@moveguard/ui';
+import { Dialog, Logo, MenuIcon, SkipLink, ThemeToggle } from '@moveguard/ui';
 import { isVerifiedClinician, useAuth } from '../../services/auth';
 import { ModeBadge } from './ModeBadge';
 import { NavList } from './NavList';
+import { OfflineNotice } from './OfflineNotice';
 import { bottomNav, clinicianNav, isActiveSection, moreNav, sideNav } from './nav';
 import { RouteBoundary } from './RouteBoundary';
 import { RouteFallback } from './RouteFallback';
 import { useRouteEffects } from './useRouteEffects';
-
-const LOCAL_OFFLINE_MESSAGE = 'You are offline. Everything in MoveGuard keeps working on this device.';
 
 /**
  * Main app shell: side navigation on wide screens; compact top bar and bottom navigation on small screens.
@@ -67,7 +66,7 @@ export default function AppShell() {
       </header>
 
       <div className="app-body">
-        <OfflineIndicator position="top" offlineMessage={isLocal ? LOCAL_OFFLINE_MESSAGE : undefined} />
+        <OfflineNotice />
         <main id="main" tabIndex={-1} className="app-main">
           <RouteBoundary>
             <Suspense fallback={<RouteFallback />}>

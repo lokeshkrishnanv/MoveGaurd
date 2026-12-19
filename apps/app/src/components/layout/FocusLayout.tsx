@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { Link, Outlet } from 'react-router';
 import { Logo, SkipLink, ThemeToggle } from '@moveguard/ui';
+import { OfflineNotice } from './OfflineNotice';
 import { RouteBoundary } from './RouteBoundary';
 import { RouteFallback } from './RouteFallback';
 import { useRouteEffects } from './useRouteEffects';
@@ -30,6 +31,7 @@ export default function FocusLayout({ exitTo, exitLabel = 'Exit' }: FocusLayoutP
           )}
         </div>
       </header>
+      <OfflineNotice />
       <main id="main" tabIndex={-1} className="app-focus__main">
         <RouteBoundary>
           <Suspense fallback={<RouteFallback />}>

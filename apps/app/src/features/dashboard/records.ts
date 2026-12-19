@@ -160,22 +160,28 @@ export function reassessmentText(state: ReassessmentState): string {
 
 // ───────────────────────────── loaders ─────────────────────────────
 
+/** Pages of 50: the most the API accepts (GET /v1/assessments, limit 1..50); the device store allows the same. */
+export const SUMMARY_PAGE_SIZE = 50;
+
 /** Every assessment summary on record (newest first), following cursors up to `max`. */
 export async function loadAllSummaries(repo: Repository, max = MAX_LOADED_ASSESSMENTS): Promise<AssessmentSummary[]> {
   const out: AssessmentSummary[] = [];
   let cursor: string | undefined;
   do {
-    const page = await repo.listAssessments({ limit: 100, cursor });
+    const page = await repo.listAssessments({ limit: SUMMARY_PAGE_SIZE, cursor });
     out.push(...page.items);
     cursor = page.nextCursor ?? undefined;
   } while (cursor && out.length < max);
   return out.slice(0, max).sort(newestFirst);
 }
 
-/** Number of unfinished capture sessions on this device; 0 when the session store is unavailable. */
+/**
+ * Number of capture sessions the recovery page can act on: unfinished recordings plus recordings whose analysis
+ * failed (current account only). 0 when the session store is unavailable.
+ */
 export async function countUnfinishedSessions(): Promise<number> {
   try {
-    const list = await getSessionStore().listUnfinished();
+    const list = await getSessionStore().listRecoverable();
     return Array.isArray(list) ? list.length : 0;
   } catch {
     return 0;

@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { Link, Outlet } from 'react-router';
 import { Logo, SkipLink, ThemeToggle } from '@moveguard/ui';
+import { OfflineNotice } from './OfflineNotice';
 import { RouteBoundary } from './RouteBoundary';
 import { RouteFallback } from './RouteFallback';
 import { useRouteEffects } from './useRouteEffects';
@@ -24,6 +25,7 @@ export default function MinimalLayout({ print = false }: MinimalLayoutProps) {
         </Link>
         <ThemeToggle size="sm" />
       </header>
+      <OfflineNotice />
       <main id="main" tabIndex={-1} className="app-minimal__main">
         <RouteBoundary>
           <Suspense fallback={<RouteFallback />}>

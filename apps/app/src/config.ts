@@ -60,8 +60,24 @@ export const POSE_MODELS = {
 /** Legal documents live on the landing site. */
 export const PRIVACY_URL = new URL('/privacy', LANDING_URL).toString();
 export const TERMS_URL = new URL('/terms', LANDING_URL).toString();
+
+/**
+ * A link to a page of the landing site that carries the app's current theme (?theme=light|dark; the landing site's
+ * theme-init.js applies and removes it), because the two sites are separate origins and cannot share the stored
+ * choice. Nothing else is added: no campaign parameters, no identifiers.
+ */
+export function landingLink(path: string, theme?: 'light' | 'dark' | null): string {
+  const url = new URL(path, LANDING_URL);
+  if (theme === 'light' || theme === 'dark') url.searchParams.set('theme', theme);
+  return url.toString();
+}
 export const TERMS_VERSION = '2026-12-14';
-export const PRIVACY_VERSION = '2026-12-14';
+/**
+ * Date of the Privacy Policy the app asks people to accept. A change here is material: people who accepted an older
+ * version are asked again (/consent) before they continue, and the AI coach notice is shown again.
+ * 2026-12-19: describes the optional AI coach (Google Gemini, ElevenLabs) and anonymous page-visit counting.
+ */
+export const PRIVACY_VERSION = '2026-12-19';
 
 /** App version shown in Settings and written into data exports. */
 export const APP_VERSION: string = packageVersion;

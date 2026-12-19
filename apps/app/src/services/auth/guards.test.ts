@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { MeResponse, UserProfile } from '@moveguard/core';
+import { PRIVACY_VERSION, TERMS_VERSION } from '../../config';
 import {
   decideAuthRoute,
   decideClinician,
+  decideConsent,
   decideOnboarding,
   decideProtected,
   decideRoot,
   isVerifiedClinician,
+  needsConsent,
   safeReturnPath,
   type GuardState,
 } from './guards';
@@ -18,9 +21,12 @@ const PROFILE: UserProfile = {
   experienceLevel: 'new',
   units: 'metric',
   reassessmentIntervalDays: 28,
-  consents: { termsVersion: 't', privacyVersion: 'p', acceptedAt: '2026-12-15T00:00:00.000Z' },
+  consents: { termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, acceptedAt: '2026-12-19T00:00:00.000Z' },
   onboardingCompletedAt: '2026-12-15T00:00:00.000Z',
 };
+
+/** Accepted before the Privacy Policy changed on 2026-12-19. */
+const OLD_CONSENT: UserProfile = { ...PROFILE, consents: { termsVersion: TERMS_VERSION, privacyVersion: '2026-12-14', acceptedAt: '2026-12-15T00:00:00.000Z' } };
 
 const user = (over: Partial<AppUser> = {}): AppUser => ({
   uid: 'u1',
@@ -98,6 +104,38 @@ describe('protected pages', () => {
   });
 });
 
+describe('updated terms or privacy policy', () => {
+  it('needs consent again only for an onboarded profile that accepted older versions', () => {
+    expect(needsConsent(me(PROFILE))).toBe(false);
+    expect(needsConsent(me(OLD_CONSENT))).toBe(true);
+    expect(needsConsent(me({ ...PROFILE, consents: { ...PROFILE.consents, termsVersion: '2020-01-01' } }))).toBe(true);
+    expect(needsConsent(me({ ...OLD_CONSENT, onboardingCompletedAt: undefined }))).toBe(false); // onboarding records it
+    expect(needsConsent(me(null))).toBe(false);
+    expect(needsConsent(null)).toBe(false);
+  });
+
+  it('sends app pages to /consent and remembers the destination, in both modes', () => {
+    expect(decideProtected(local({ me: me(OLD_CONSENT) }), onboarded)).toEqual({ kind: 'redirect', to: '/consent', keepFrom: true });
+    expect(decideProtected(cloud({ me: me(OLD_CONSENT) }), onboarded)).toEqual({ kind: 'redirect', to: '/consent', keepFrom: true });
+    expect(decideClinician(cloud({ me: me(OLD_CONSENT, { role: 'clinician', clinicianVerified: true }) }))).toEqual({
+      kind: 'redirect',
+      to: '/consent',
+      keepFrom: true,
+    });
+  });
+
+  it('keeps Settings open so data can be downloaded or deleted without accepting', () => {
+    expect(decideProtected(local({ me: me(OLD_CONSENT) }), { requireOnboarded: false })).toEqual({ kind: 'allow' });
+  });
+
+  it('opens the consent page only while it is needed, then resumes the original destination', () => {
+    expect(decideConsent(local({ me: me(OLD_CONSENT) }))).toEqual({ kind: 'allow' });
+    expect(decideConsent(local())).toEqual({ kind: 'redirect', to: '/dashboard', resumeFrom: true });
+    expect(decideConsent(local({ me: me(null) }))).toEqual({ kind: 'redirect', to: '/onboarding' });
+    expect(decideConsent(local({ status: 'signed_out', user: null, me: null }))).toEqual({ kind: 'redirect', to: '/welcome', keepFrom: true });
+  });
+});
+
 describe('onboarding route', () => {
   it('is open until onboarding is complete, then leads to the dashboard', () => {
     expect(decideOnboarding(local({ me: me(null) }))).toEqual({ kind: 'allow' });
@@ -118,8 +156,12 @@ describe('account and welcome routes', () => {
 
   it('moves signed-in people on, except for a password reset', () => {
     expect(decideAuthRoute(local(), 'welcome')).toEqual({ kind: 'redirect', to: '/' });
-    expect(decideAuthRoute(cloud(), 'sign-in')).toEqual({ kind: 'redirect', to: '/' });
     expect(decideAuthRoute(cloud(), 'reset-password')).toEqual({ kind: 'allow' });
+  });
+
+  it('continues to the remembered page after signing in or up', () => {
+    expect(decideAuthRoute(cloud(), 'sign-in')).toEqual({ kind: 'redirect', to: '/', resumeFrom: true });
+    expect(decideAuthRoute(cloud(), 'sign-up')).toEqual({ kind: 'redirect', to: '/', resumeFrom: true });
   });
 });
 
@@ -139,8 +181,9 @@ describe('clinician pages', () => {
 });
 
 describe('safe return path', () => {
-  it('accepts in-app paths with query and hash', () => {
-    expect(safeReturnPath({ pathname: '/shared', search: '?x=1', hash: '#t=abc' })).toBe('/shared?x=1#t=abc');
+  it('keeps in-app paths with their query but never the fragment (it can hold a share token)', () => {
+    expect(safeReturnPath({ pathname: '/shared', search: '?x=1', hash: '#t=abc' })).toBe('/shared?x=1');
+    expect(safeReturnPath({ pathname: '/shared', hash: '#q3J8xZ_k-2mW9vB4nR7tY1uP6sD0fG5hL8cX3aE2iO4' })).toBe('/shared');
   });
 
   it('rejects other origins, protocol-relative paths and auth pages', () => {

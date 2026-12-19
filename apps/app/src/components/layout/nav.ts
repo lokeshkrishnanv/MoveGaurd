@@ -81,6 +81,7 @@ const TITLES: ReadonlyArray<[RegExp, string]> = [
   [/^\/clinician\/?$/, 'Clinician'],
   [/^\/settings\/?$/, 'Settings'],
   [/^\/onboarding\/?$/, 'Welcome'],
+  [/^\/consent\/?$/, 'Updated Privacy Policy'],
   [/^\/welcome\/?$/, 'Welcome'],
   [/^\/sign-in\/?$/, 'Sign in'],
   [/^\/sign-up\/?$/, 'Create an account'],

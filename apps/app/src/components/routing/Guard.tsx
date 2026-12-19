@@ -53,7 +53,9 @@ export function Guard({ decide, children }: { decide: Decide; children?: ReactNo
         <Navigate
           to={(decision.resumeFrom && safeReturnPath((location.state as { from?: unknown } | null)?.from)) || decision.to}
           replace
-          state={decision.keepFrom ? { from: location } : undefined}
+          // Only the path and query are remembered: the fragment can hold a share token, which must never be written
+          // into history.state (browsers keep it for back/forward and session restore).
+          state={decision.keepFrom ? { from: { pathname: location.pathname, search: location.search } } : undefined}
         />
       );
     case 'error':

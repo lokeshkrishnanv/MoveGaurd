@@ -109,6 +109,43 @@ describe('LocalRepository (device-only mode)', () => {
     expect(await repo.planRoutine(record.id)).toBeNull();
   });
 
+  it('plans the current routine again for a new experience level, under a new routine id', async () => {
+    await repo.setSignedIn(true);
+    await repo.saveProfile(PROFILE);
+    const session = valgusSquat();
+    const record = await repo.createAssessment(session, extractFeatures(session));
+    const first = await repo.getCurrentRoutine();
+    expect(first?.sourceAssessmentId).toBe(record.id);
+
+    await repo.saveProfile({ ...PROFILE, experienceLevel: 'regular' });
+    const replanned = await repo.planRoutine(record.id);
+    expect(replanned?.sourceAssessmentId).toBe(record.id);
+    expect(replanned?.id).not.toBe(first?.id);
+    expect((await repo.getCurrentRoutine())?.id).toBe(replanned?.id);
+    // Deterministic per level: planning again for the same level gives the same routine.
+    expect((await repo.planRoutine(record.id))?.id).toBe(replanned?.id);
+  });
+
+  it('deletes an assessment together with its capture session on this device', async () => {
+    const removed: string[] = [];
+    const local = new LocalRepository({ now: () => NOW, sessions: () => ({ remove: async (id: string) => void removed.push(id) }) });
+    const session = valgusSquat();
+    const record = await local.createAssessment(session, extractFeatures(session));
+    await local.deleteAssessment(record.id);
+    await expect(local.getAssessment(record.id)).rejects.toMatchObject({ status: 404 });
+    expect(removed).toEqual([session.clientSessionId]);
+    await local.close();
+  });
+
+  it('still deletes the assessment when the capture store cannot be reached', async () => {
+    const local = new LocalRepository({ now: () => NOW, sessions: () => ({ remove: async () => Promise.reject(new Error('blocked')) }) });
+    const session = valgusSquat();
+    const record = await local.createAssessment(session, extractFeatures(session));
+    await expect(local.deleteAssessment(record.id)).resolves.toBeUndefined();
+    await expect(local.getAssessment(record.id)).rejects.toMatchObject({ status: 404 });
+    await local.close();
+  });
+
   it('compares with the baseline once one is set', async () => {
     const first = valgusSquat();
     const baseline = await repo.createAssessment(first, extractFeatures(first));

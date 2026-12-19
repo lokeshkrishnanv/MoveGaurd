@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UserProfile } from '@moveguard/core';
+import { clearMoveGuardStorage } from '../../services/data/deviceData';
 import { assemblePassportReport } from '../../services/data/report';
 import { record } from '../dashboard/testFixtures';
 import {
@@ -82,5 +83,12 @@ describe('passport include flags', () => {
     });
     storage.setItem(REPORT_OPTIONS_KEY, '{not json');
     expect(loadReportRequest(storage)).toBeNull();
+  });
+
+  it('is removed by "Delete all my data" (an mg- key)', () => {
+    saveReportRequest({ scope: 'selected', assessmentIds: ['a1'], include: { displayName: true, activityContexts: false, experienceLevel: false } }, sessionStorage);
+    expect(sessionStorage.getItem(REPORT_OPTIONS_KEY)).not.toBeNull();
+    clearMoveGuardStorage(sessionStorage);
+    expect(sessionStorage.getItem(REPORT_OPTIONS_KEY)).toBeNull();
   });
 });

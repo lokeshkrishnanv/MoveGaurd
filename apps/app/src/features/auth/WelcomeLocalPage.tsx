@@ -53,7 +53,11 @@ export default function WelcomeLocalPage() {
   } else {
     content = (
       <PageMessage eyebrow="On this device only" title="Welcome back to MoveGuard" actions={action('Continue')}>
-        <p>MoveGuard keeps your profile, assessments and routines in this browser. Nothing is sent to a server.</p>
+        <p>MoveGuard keeps your profile, assessments and routines in this browser, with no account or server copy.</p>
+        <p>
+          The optional AI coach on results pages sends a summary of an assessment to Google Gemini, through MoveGuard&apos;s
+          server, only when you ask it to.
+        </p>
       </PageMessage>
     );
   }

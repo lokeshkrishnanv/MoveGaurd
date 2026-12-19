@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { AssessmentSummary, PassportReport } from '@moveguard/core';
-import { ArrowRightIcon, Button, Checkbox, DownloadIcon, EmptyState, ErrorState, LockIcon, RadioGroup, RiskBadge } from '@moveguard/ui';
+import { ArrowRightIcon, Button, Checkbox, CopyButton, DownloadIcon, EmptyState, ErrorState, LockIcon, RadioGroup, RiskBadge } from '@moveguard/ui';
 import { ButtonLink } from '../../components/ButtonLink';
 import { useAuth } from '../../services/auth';
 import { useRepository } from '../../services/data';
@@ -20,6 +20,7 @@ import {
   type ReportRequest,
 } from './passportOptions';
 import { ACTIVITY_LABELS, EXPERIENCE_LABELS } from './ReportView';
+import { reportSummaryText } from './reportSummary';
 import '../dashboard/records.css';
 import './passport.css';
 
@@ -220,6 +221,9 @@ export default function PassportPage() {
             <Button variant="ghost" onClick={download} disabled={preview.kind !== 'ready'} iconStart={<DownloadIcon size={18} />}>
               Download data (JSON)
             </Button>
+            {preview.kind === 'ready' && (
+              <CopyButton text={() => reportSummaryText(preview.report)} label="Copy report summary" variant="ghost" size="md" />
+            )}
           </div>
           {!ready && (
             <p className="mg-body-s mg-muted" role="status">

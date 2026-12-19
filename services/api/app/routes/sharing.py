@@ -22,6 +22,9 @@ from app.services.reports import build_report
 
 router = APIRouter(prefix="/v1", tags=["sharing"])
 
+# One instance so the decorator dependency and the endpoint parameter share FastAPI's per-request cache.
+_recent_auth = require_recent_auth()
+
 GrantIdPath = Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")]
 AssessmentIdPath = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
@@ -30,11 +33,14 @@ AssessmentIdPath = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 @router.post(
     "/passports",
-    dependencies=[Depends(require_verified_email), Depends(user_rate_limit("passports"))],
+    # Order matters: FastAPI runs these in sequence, so a stale sign-in (reauth_required) or unverified email is
+    # refused before the daily share budget is charged. The same _recent_auth callable is reused below, so FastAPI's
+    # per-request dependency cache runs it once.
+    dependencies=[Depends(require_verified_email), Depends(_recent_auth), Depends(user_rate_limit("passports"))],
 )
 def create_passport(
     body: PassportCreateIn,
-    principal: Principal = Depends(require_recent_auth()),
+    principal: Principal = Depends(_recent_auth),
     container: Container = Depends(get_container),
 ) -> JSONResponse:
     """Sharing needs a verified email address and a sign-in within RECENT_AUTH_MAX_AGE_S (`reauth_required`)."""

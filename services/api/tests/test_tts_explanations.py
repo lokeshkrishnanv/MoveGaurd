@@ -34,6 +34,8 @@ def test_tts_only_catalogued_cues_and_allow_listed_voices(make_harness, make_set
     for body, path in (
         ({"cueId": "say_anything_i_want", "voiceId": "voiceAlpha1"}, "cueId"),
         ({"cueId": "keep_knees_aligned", "voiceId": "otherVoice9"}, "voiceId"),
+        # A device-voice-only cue ("pack": false) is never synthesised, so it cannot spend credits.
+        ({"cueId": "device_only_cue", "voiceId": "voiceAlpha1"}, "cueId"),
     ):
         response = client.post("/v1/tts", json=body, headers=auth("athlete_a"))
         assert response.status_code == 422 and response.json()["error"]["details"][0]["path"] == path

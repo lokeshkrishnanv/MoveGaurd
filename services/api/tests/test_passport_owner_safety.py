@@ -58,6 +58,15 @@ def test_sharing_needs_a_recent_sign_in(harness):
     assert harness.client.post("/v1/passports", json=SHARE_ALL, headers=auth("athlete_a")).status_code == 201
 
 
+def test_a_stale_sign_in_does_not_use_up_the_daily_share_budget(make_harness, make_settings, parity_fakes):
+    # With a budget of one share a day, the refused stale attempt must leave that one share available.
+    client = make_harness(make_settings(rate_limit_passports="1/day")).client
+    stale = client.post("/v1/passports", json=SHARE_ALL, headers=auth("athlete_a_stale"))
+    assert stale.status_code == 401 and stale.json()["error"]["code"] == "reauth_required"
+    assert client.post("/v1/passports", json=SHARE_ALL, headers=auth("athlete_a")).status_code == 201
+    assert client.post("/v1/passports", json=SHARE_ALL, headers=auth("athlete_a")).status_code == 429
+
+
 def test_the_owner_can_revoke_every_share_at_once(harness):
     client, store = harness.client, harness.store
     client.post("/v1/assessments", json=submission(), headers=auth("athlete_a"))

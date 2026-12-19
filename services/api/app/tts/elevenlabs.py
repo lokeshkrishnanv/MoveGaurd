@@ -63,6 +63,9 @@ class TtsService:
         cue = self._core_data.cues().get(cue_id)
         if cue is None:
             raise ValidationFailed.at("cueId", "Unknown cue.")
+        if cue.get("pack") is False:
+            # Device-voice-only cue (cues.json "pack": false): never synthesised, so it cannot spend credits.
+            raise ValidationFailed.at("cueId", "This cue is spoken with the device voice.")
         model_id = self._settings.elevenlabs_model_id
         key = (voice_id, cue_id, model_id)
         with self._lock:

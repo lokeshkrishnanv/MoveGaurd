@@ -98,7 +98,10 @@ def write_core_data(directory: Path) -> None:
         },
         "cues.json": {
             "version": "cues-1",
-            "cues": [{"id": "keep_knees_aligned", "text": "Keep your knees aligned.", "category": "form", "priority": 50}],
+            "cues": [
+                {"id": "keep_knees_aligned", "text": "Keep your knees aligned.", "category": "form", "priority": 50},
+                {"id": "device_only_cue", "text": "Rest over.", "category": "routine", "priority": 55, "pack": False},
+            ],
         },
         "error_tags.json": {
             "version": "tags-test",

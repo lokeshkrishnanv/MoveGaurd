@@ -34,7 +34,7 @@ Report: [`docs/ml/ADAPTION_MODEL.md`](ml/ADAPTION_MODEL.md). Code: `ml/adaption/
   - Adaption has no hosted inference for trained checkpoints (re-checked via `GET /api/v1/models` on 2026-12-15), so the adapter needs the 4.5 GB base weights locally. On build day the network (0.25–2.5 MB/s, DNS drop-outs) did not deliver them before the deadline. The download resumes with `ml/adaption/.venv/Scripts/python ml/adaption/fetch_base_weights.py`.
   - Then run `ml/adaption/.venv/Scripts/python ml/adaption/evaluate_adaption.py local --run-id 8e691965-0197-4c87-8b46-774d94e9c80a --checkpoint D:\MoveGuardData\runs\adaption\8e691965-0197-4c87-8b46-774d94e9c80a\best-checkpoint --exercises m01`, then the same command with `--squat-only-camera`. Results go to `ml/adaption/reports/adaption_eval.{json,md}` and §7.1 of the report.
 - **Hosted serving for the app:**
-  - needs an OpenAI-compatible server for the LoRA (for example vLLM `--lora-modules moveguard=<checkpoint dir>`) and the Vercel environment variables `ADAPTION_INFERENCE_URL`, `ADAPTION_MODEL_ID` and `ADAPTION_INFERENCE_KEY`/`ADAPTION_API_KEY`;
+  - needs an OpenAI-compatible server for the LoRA (for example vLLM `--lora-modules moveguard=<checkpoint dir>`) and the Vercel environment variables `ADAPTION_INFERENCE_URL`, `ADAPTION_MODEL_ID` and `ADAPTION_INFERENCE_KEY` (the only token sent to the inference server; the Adaption platform key `ADAPTION_API_KEY` is never used for inference and does not belong in the Vercel environment);
   - until then the app hides the block. Do not enable it publicly before the held-out evaluation exists.
 
 ### Planned

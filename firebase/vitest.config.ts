@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
  *
  * tests/rules.test.ts needs the Cloud Firestore emulator (Java + firebase-tools) and is skipped when
  * FIRESTORE_EMULATOR_HOST / FIREBASE_EMULATOR_HUB are not set. tests/rules-static.test.ts runs anywhere.
- * See README.md "Testing" for the emulator command.
+ * See docs/DEPLOYMENT.md §12 for the emulator command.
  */
 export default defineConfig({
   // Keep Vitest's cache in the root node_modules instead of creating firebase/node_modules.

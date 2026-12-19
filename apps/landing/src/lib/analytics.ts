@@ -1,5 +1,5 @@
 /**
- * Vercel Web Analytics (cookieless page-view statistics, mounted in main.tsx). Only the page address without its
+ * Vercel Web Analytics (cookieless page-view statistics, mounted in Root.tsx in Vercel builds). Only the page address without its
  * query string or fragment is sent: campaign parameters (utm_*) are attribution data, which is recorded only with
  * consent (see attribution.ts), so they must not reach the statistics either.
  */

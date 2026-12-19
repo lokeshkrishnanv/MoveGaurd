@@ -175,8 +175,8 @@ The quality gate keeps unreliable recordings from being analysed. It evaluates n
 | Framing | The body is roughly centred and the camera is level | Warns, and blocks only at the frame edge |
 | Lighting | The scene is neither too dark nor overexposed | Blocks when dark or overexposed; warns when backlit or flat |
 | Occlusion | The key joints are not hidden | Blocks |
-| Camera motion | The camera is held still | Warns |
-| Stability | The person is standing still before starting | Warns |
+| Camera motion | The camera is held still | Warns; blocks only when the camera moves a lot |
+| Stability | The person is standing still before starting (not checked for running) | Warns; blocks only for large movement or jittery tracking |
 
 Every failed check comes with a specific instruction, shown on screen and spoken aloud ("Step back", "Show your feet", "More light"). Recording starts once the required checks have passed for **0.7 s**, followed by a **3-second countdown**. A **0.4 s grace period** absorbs momentary detection blips, so a single noisy frame does not reset the countdown.
 
@@ -239,7 +239,7 @@ Camera ──> MediaPipe (on device) ──> measurements (angles, landing, symm
 
 **Model.** `gemini-3.5-flash-lite`, called from the server function `/api/coach` with structured JSON output.
 
-**Data sent.** A minimal, anonymous summary: assessment type, score and confidence, detected movement patterns (with side and severity), measured values, a pain flag and the exercise identifiers in the planned routine. No name, user identifier, video, image, landmarks or timestamps are sent. The request is made only when the user presses a coach button.
+**Data sent.** A minimal, anonymous summary of one assessment: assessment type and camera view, score, category and confidence, detected movement patterns (with side and severity), measured values, a pain flag and the exercise identifiers in the planned routine. *Ask* also sends the typed question and the recent conversation. No name, profile, user or record identifier, video, image, landmarks, movement replay or dates are sent. The request is made only when the user presses a coach button, and before the first request a notice shows what is sent and to whom.
 
 **Request pipeline.**
 
@@ -253,14 +253,15 @@ Camera ──> MediaPipe (on device) ──> measurements (angles, landing, symm
 | Numeric grounding | contains a number that does not appear in the supplied measurements |
 | Pattern grounding | mentions a movement pattern that was not detected |
 | Exercise grounding | recommends an exercise outside the curated library |
+| Treatment and dosage | gives treatment advice (for example ice, braces or supplements) or amounts and schedules of training (sets, repetitions, "twice a week") |
 | Medical language | uses diagnostic or predictive wording |
 | Content hygiene | contains links or exceeds the length limits |
 
-5. **Speech signing.** The verified text is signed with an HMAC (SHA-256, with an expiry) so that it can later be voiced by `/api/tts` (Section 4.2).
+5. **Signing.** The start of the verified summary (whole sentences, at most 300 characters once unit symbols are spelled out) is signed with an HMAC (SHA-256, valid for one hour) so that it can later be voiced by `/api/tts` (Section 4.2). Each *Ask* answer is signed together with its question, and earlier answers sent back as conversation history reach Gemini only with a valid signature.
 
-**Attribution and protection.** Responses are labelled "Written by Gemini from your measurements" with the model name. The API key exists only as a server environment variable. Requests are rate-limited to 15 per minute per client and 150 per minute overall, and cross-site requests are refused.
+**Attribution and protection.** Responses are labelled "Written by Gemini from your measurements" with the model name. The API key exists only as a server environment variable. Requests are rate-limited to 15 per minute per client and 150 per minute overall, Gemini calls are capped per day (`GEMINI_DAILY_REQUEST_CAP`, default 500 per function instance), and cross-site requests are refused.
 
-**Source:** `apps/app/api/coach.ts`; `apps/app/api/_lib/{coach-handler,coach-input,coach-prompt,gemini,grounding,signing}.ts`; client in `apps/app/src/services/ai/`; UI in `apps/app/src/features/assessment/results/AiCoachPanel.tsx`.
+**Source:** `apps/app/api/coach.ts`; `apps/app/api/_lib/{coach-handler,coach-input,coach-prompt,gemini,grounding,history,signing,speech,usage}.ts`; client in `apps/app/src/services/ai/`; UI in `apps/app/src/features/assessment/results/AiCoachPanel.tsx`.
 
 ### 4.2 ElevenLabs: voice coaching
 
@@ -277,15 +278,16 @@ The integration has two layers.
 
 **Layer 2: live speech for dynamic text.** Gemini's explanations are different every time, so *Listen* calls the server function `/api/tts`, which requests audio from ElevenLabs and returns it to the browser.
 
-**Abuse resistance.** `/api/tts` will only synthesise text that carries a valid, unexpired signature issued by `/api/coach`, so the endpoint cannot be used as a general-purpose text-to-speech service. Further controls:
+**Abuse resistance.** `/api/tts` will only synthesise text that carries a valid, unexpired signature issued by `/api/coach` (valid for one hour), so the endpoint cannot be used as a general-purpose text-to-speech service. Only the start of an explanation summary is signed for speech; answers to questions are not spoken. Further controls:
 - a voice allow-list;
-- a 900-character limit and a 4 KB request-body cap;
-- rate limits of 8 requests per minute per client and 60 per minute overall;
-- a server-side audio cache keyed on voice, model and text, so a repeated request for the same text does not call ElevenLabs again.
+- a 300-character limit, counted after unit symbols are spelled out (the text ElevenLabs bills), and a 4 KB request-body cap;
+- rate limits of 3 requests per minute and 20 per day per client, and 60 per minute overall;
+- a daily character budget (`ELEVENLABS_DAILY_CHAR_CAP`, default 2,000 characters per function instance), checked before ElevenLabs is called;
+- a server-side audio cache keyed on voice, model and text, so a repeated request for the same text does not call ElevenLabs again, and concurrent requests for the same audio share one call.
 
-**Credit management.** The service runs on a fixed quota. Pre-generating the cue pack once keeps runtime usage to short, signed explanations. If the quota runs out, the app switches to the device voice without interrupting the user. "Voice by ElevenLabs" is credited wherever the voices are used.
+**Credit management.** The service runs on a fixed quota. Pre-generating the cue pack once keeps runtime usage to short, signed explanation summaries within the daily budget. Coaching cues use no credits at runtime, and a cue that cannot be played from the pack is spoken by the device voice instead. When live speech is refused because a limit or the quota has been reached, *Listen* says so and the text stays on screen. "Voice by ElevenLabs" is credited wherever the voices are used.
 
-**Source:** `scripts/generate-voice-cues.mjs`; `apps/app/public/voice/`; `apps/app/src/services/audio/`; `apps/app/api/tts.ts`; `apps/app/api/_lib/{tts-handler,signing}.ts`.
+**Source:** `scripts/generate-voice-cues.mjs`; `apps/app/public/voice/`; `apps/app/src/services/audio/`; `apps/app/api/tts.ts`; `apps/app/api/_lib/{tts-handler,signing,speech,usage}.ts`.
 
 ### 4.3 Adaption: movement-quality model
 
@@ -349,10 +351,16 @@ The deep-squat figure is optimistic because of the small sample. Leave-one-parti
 
 ### 5.1 Privacy
 
-- **Camera video never leaves the device** and is never stored. Only landmarks and derived measurements are kept.
-- In device-only mode, all data stays in the browser's IndexedDB, with no account and no server-side storage. Settings has **Download my data** and **Delete all my data**.
-- AI requests carry only a minimal, anonymous summary of measurements, and are sent only when the user asks.
-- No advertising or analytics cookies. Visits are counted with Vercel Web Analytics, which is cookieless; identifiers, campaign parameters and share tokens are removed from page addresses before they are sent.
+- **Camera video never leaves the device** and is never stored. Pose detection, quality checks, measurements, scoring, routines and progress all run in the browser; only landmarks and derived measurements are kept.
+- In the hosted app (device-only mode), assessments, routines and the profile are stored only in the browser's IndexedDB. There is no account and no server copy. Settings has **Download my data** and **Delete all my data**.
+- **The AI coach is the exception, and it is optional.** It runs only when the user presses a button on a results page, and before the first request a notice shows what is sent and to whom.
+  - *Explain* and *Ask* send an anonymous summary of that one assessment to MoveGuard's server function, which forwards it to Google Gemini: assessment type and camera view, score, category and confidence, movement patterns and measured values, whether pain was reported, and the identifiers of the routine's exercises. *Ask* also sends the typed question and the recent conversation.
+  - *Listen* sends the coach's text to ElevenLabs to generate speech.
+  - Never sent: video, body landmarks, the movement replay, name or profile, dates or record identifiers.
+  - MoveGuard's server functions do not store these requests. Google and ElevenLabs process them under their own terms.
+- Voice commands use the browser's speech recognition. A press listens for one short window (up to about 6 seconds); there is no continuous recording. When the browser cannot recognise speech on the device, it may send the short recording to the browser maker's online speech service, and MoveGuard asks for a one-time opt-in first.
+- No advertising or analytics cookies. Visits are counted with Vercel Web Analytics, which is cookieless; identifiers, campaign parameters and share tokens are removed from page addresses before they are sent. Campaign parameters from the landing site are recorded only when the visitor allowed attribution there.
+- When the Terms or the Privacy Policy change, the app asks the user to accept the new version before continuing.
 
 ### 5.2 Security
 
@@ -362,12 +370,17 @@ The deep-squat figure is optimistic because of the small sample. Leave-one-parti
   - content-type checks;
   - request-body size limits;
   - strict schema validation;
-  - per-client and global rate limits;
+  - per-client and global rate limits, and daily caps on Gemini requests and ElevenLabs characters;
   - generic error messages that never echo input;
   - logging with no sensitive data.
-- Live speech accepts only server-signed text (HMAC-SHA-256 with expiry, compared in constant time).
-- A strict Content-Security-Policy and standard security headers are set (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`). `wasm-unsafe-eval` is allowed on the application only, as required by MediaPipe.
-- The MediaPipe runtime and models are self-hosted. The only other runtime script is Vercel Web Analytics, served from the site's own origin, so the Content-Security-Policy needs no external script sources.
+- Rate limits and daily caps are counted in each function instance's memory: a cold start resets them, and instances running at the same time count separately.
+- Live speech accepts only the server-signed explanation summary (HMAC-SHA-256, valid for one hour, compared in constant time). Earlier coach answers sent back as conversation history reach Gemini only with a valid server signature. The signing keys are derived from `COACH_SIGNING_SECRET` with scrypt and HKDF, one key per purpose.
+- The keyword and safety checks on questions and model output run on normalised text, which folds common look-alike letters and removes invisible characters.
+- A strict Content-Security-Policy and standard security headers are set (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`). `wasm-unsafe-eval` is allowed on the application only, as required by MediaPipe. The headers are generated from one policy file for Vercel, nginx and the local preview server, and unknown addresses return a real 404.
+- The MediaPipe runtime and models are self-hosted, and the model downloads are checked against pinned SHA-256 hashes. The only other runtime script is Vercel Web Analytics, served from the site's own origin, so the Content-Security-Policy needs no external script sources.
+- Cloud mode (not deployed): the Firestore rules deny every client read and write, so all data goes through the API, which verifies Firebase ID tokens with revocation checks. Sharing a Risk Passport and clinician access both need a verified email address.
+
+A security review in December 2026 found no critical or high-severity issues. Its findings, fixes, residual risks and the remaining owner actions are documented in [docs/SECURITY.md](docs/SECURITY.md).
 
 ### 5.3 Safety
 
@@ -431,18 +444,18 @@ npm run dev:app            # http://localhost:5174
 
   | Service | Variables |
   |---|---|
-  | Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL` |
-  | ElevenLabs | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICES` |
-  | Speech signing | `COACH_SIGNING_SECRET` (optional; otherwise derived from the Gemini key) |
-  | Adaption model | `ADAPTION_INFERENCE_URL`, `ADAPTION_MODEL_ID`, `ADAPTION_API_KEY` or `ADAPTION_INFERENCE_KEY` |
+  | Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_DAILY_REQUEST_CAP` (default 500 requests a day per function instance; `0` turns the coach off) |
+  | ElevenLabs | `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL_ID`, `ELEVENLABS_VOICES`, `ELEVENLABS_DAILY_CHAR_CAP` (default 2000 characters a day per function instance; `0` turns live speech off) |
+  | Coach signatures | `COACH_SIGNING_SECRET`: 32 or more random characters, for example from `openssl rand -base64 32` (optional; otherwise a key is derived from the Gemini key) |
+  | Adaption model | `ADAPTION_INFERENCE_URL`, `ADAPTION_MODEL_ID`, `ADAPTION_INFERENCE_KEY` |
 
-  The Vite development server does not serve `/api`. Under `npm run dev:app` the coach buttons are unavailable and the application uses its on-device template explanations. The voice-cue pack still works because it is a set of static files.
+  Limits and defaults are documented under [Hosted app functions](docs/API.md#hosted-app-functions-vercel) in docs/API.md. The Vite development server does not serve `/api`. Under `npm run dev:app` the coach buttons are unavailable and the application uses its on-device template explanations. The voice-cue pack still works because it is a set of static files.
 - **`services/api/.env`:** cloud mode only; see `services/api/.env.example`.
 
 **Quality checks.**
 
 ```bash
-npm run typecheck          # core, ui, landing, app, annotate
+npm run typecheck          # core, ui, landing, app
 npm test                   # Vitest suites
 ```
 
@@ -465,7 +478,13 @@ Both front ends are deployed to Vercel as separate projects:
 | `moveguard` | https://moveguard-rho.vercel.app | Landing site (static) |
 | `moveguard-app` | https://moveguard-app.vercel.app | Web application, serverless functions, self-hosted models and the voice pack |
 
-`scripts/deploy-vercel.mjs` builds both applications in device-only mode with each other's URLs. It stages the output with its `vercel.json` (routing, caching and security headers), deploys to production, syncs the server-side environment variables without printing their values, and verifies the live URLs. Details are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+`scripts/deploy-vercel.mjs` builds both applications in device-only mode with each other's production URLs. Only these Vercel builds include Vercel Web Analytics (`VITE_VERCEL_ANALYTICS=true`). The script:
+
+- stages each site with a `vercel.json` generated from the shared header policy (`infra/render-vercel.mjs`): security headers, cache rules, and rewrites for the real client routes only, so an unknown address gets a real 404 status with the not-found page;
+- with `--with-api`, syncs the server-side environment variables without printing their values;
+- deploys to production and verifies that both URLs serve the new build.
+
+Deploying never stages, commits or pushes anything to git. The procedure, options and exit codes are in [§13 of docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#13-vercel-live-device-only-deployment).
 
 ---
 
@@ -473,18 +492,21 @@ Both front ends are deployed to Vercel as separate projects:
 
 | Area | Status |
 |---|---|
-| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. |
+| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. The screen stays on during setup, countdown and recording (Screen Wake Lock), a body-position guide shows how to stand, the camera screen shows when the microphone is listening and offers *Resume coaching* when voice coaching was interrupted, and large movement or a moving camera holds the countdown. |
 | Front/back camera switching | **Working.** |
 | Risk score | **Development heuristic, not validated.** Labelled as such everywhere; no accuracy is claimed. |
+| Results page | **Working.** *Copy summary* copies a plain-text summary of the assessment (no names, identifiers or links). |
 | Exercise library and planner | **Working.** 19 exercises, all `pending_clinical_review`. |
-| Routine player with voice cues | **Working.** ElevenLabs cue pack (2 voices × 59 cues), with a device-voice fallback. |
-| Gemini AI coach (*Explain* / *Ask*) | **Working** in production, with server-side grounding verification and safety rules. |
-| ElevenLabs live speech (*Listen*) | **Working** in production, for signed coach text only. |
-| Progress, baseline comparison, Risk Passport (print/PDF) | **Working** in device-only mode. |
+| Routine player with voice cues | **Working.** ElevenLabs cue pack (2 voices × 59 cues), with a device-voice fallback. Spoken cues can be switched off and the volume set from the player. |
+| Gemini AI coach (*Explain* / *Ask*) | **Working** in production, with server-side grounding verification, safety rules and a daily request cap. A notice shows what is sent, and to whom, before the first request. |
+| ElevenLabs live speech (*Listen*) | **Working** in production, for the signed explanation summary only (at most 300 characters), with a daily character budget. |
+| Progress, baseline comparison, Risk Passport (print/PDF) | **Working** in device-only mode. Routine adherence is counted by the device's local calendar day. |
+| Onboarding, privacy notice and consent | **Working.** Onboarding has three screens: a welcome with the list of assessments, an optional activity step (experience level and activities) and camera and privacy. The privacy statements in the app, on the landing site and in the privacy policy describe the optional AI coach. When the Terms or the Privacy Policy change, people accept the new version before continuing. |
+| Security hardening (December 2026 review) | **Done** for the serverless functions, browser code, hosting and the cloud API; each fix has a regression test. Function rate limits and daily caps are per instance. Residual risks: [docs/SECURITY.md](docs/SECURITY.md). |
 | Adaption movement-quality model | **Trained** (run `8e691965`: win rate 0.89, evaluation loss 0.143). Held-out evaluation pending; serving not enabled, so the block is hidden. |
 | Trained risk model (ONNX contract, server loader) | **Planned.** The contract and loader exist; no model yet ([docs/MODEL.md](docs/MODEL.md)). |
 | General ML pipeline (`ml/moveguard_ml`) | **Partially built.** Four dataset dossiers reviewed (UI-PRMD, KIMORE, BioCV, Stanford FAIR); UI-PRMD is in use. |
-| Cloud accounts, passport sharing, clinician dashboard | **Implemented, not deployed.** Firestore emulator tests and the Cloud Run deployment have not been run. |
+| Cloud accounts, passport sharing, clinician dashboard | **Partly built, not deployed.** Sign-up, sign-in and the API's account, storage, sharing and clinician endpoints exist and were hardened in the security review (the Firestore rules deny all client access, sharing and clinician access need a verified email address, and stored data and listings are bounded). Not built yet: server-side assessment processing, replay data and the routine planner (`services/api/app/analysis` and `planner` are stubs that answer 503), and an app screen to create, list and revoke share links. Firestore emulator tests and the Cloud Run deployment have not been run. |
 | Landing site | **Live.** The interactive assessment uses simulated demonstration data. |
 
 ---
@@ -532,3 +554,4 @@ Both front ends are deployed to Vercel as separate projects:
 | [docs/datasets/](docs/datasets/) | Dataset dossiers (UI-PRMD, KIMORE, BioCV, Stanford FAIR) |
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Design tokens, typography, components and accessibility |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Build and deployment procedure |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security model, the December 2026 review (findings and fixes), residual risks and owner actions |

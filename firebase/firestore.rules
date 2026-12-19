@@ -18,7 +18,7 @@ rules_version = '2';
 // holds internal fields), and emulator tests seeded from the API's own writes.
 //
 // Tests: firebase/tests/rules-static.test.ts (runs anywhere) and firebase/tests/rules.test.ts (needs
-// the Firestore emulator; see README.md "Testing").
+// the Firestore emulator; see docs/DEPLOYMENT.md §12).
 
 service cloud.firestore {
   match /databases/{database}/documents {

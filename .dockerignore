@@ -1,4 +1,6 @@
 # Build context for infra/landing.Dockerfile and infra/app.Dockerfile (context = repository root).
+# The API image (services/api/Dockerfile) is also built from the repository root, but BuildKit reads
+# services/api/Dockerfile.dockerignore instead of this file for it (an allow-list of the files it copies).
 # Keep secrets, local state and generated artefacts out of images and out of the build upload.
 
 # Secrets and local configuration
@@ -27,7 +29,7 @@ coverage
 apps/app/public/mediapipe
 apps/app/public/models/*.task
 
-# Python API state (the API image is built from services/api with its own .dockerignore)
+# Python virtual environments and caches (not needed by the landing or app images)
 **/.venv
 **/__pycache__
 **/*.pyc

@@ -241,8 +241,8 @@ auth.get_user(uid) / auth.get_user_by_email(email)          # UserRecord: uid, e
 ```
 - `set_custom_user_claims` raises `ValueError` for reserved claims (`Claim "sub" is reserved, and must not be set.`; the reserved set is `acr amr at_hash aud auth_time azp cnf c_hash exp iat iss jti nbf nonce sub firebase`), for payloads over 1000 characters of JSON (`Custom claims payload must not exceed 1000 characters.`), and for non-objects. All verified offline.
 - Setting claims **replaces** the whole custom-claims object. Read `get_user(uid).custom_claims`, merge, then write.
-- Clinician verification script: `set_custom_user_claims(uid, {**existing, "role": "clinician", "clinicianVerified": True})`, then optionally `revoke_refresh_tokens(uid)` so the change is picked up at the next sign-in.
-- Account deletion order: `recursive_delete` the user's Firestore data → revoke passports → `auth.delete_user(uid)`. Make each step idempotent so a retry can finish a partial deletion.
+- Clinician verification script: `set_custom_user_claims(uid, {**existing, "role": "clinician", "clinicianVerified": True})`, then `revoke_refresh_tokens(uid)` so the change is picked up at the next sign-in. MoveGuard's `services/api/scripts/set_clinician_claims.py` always revokes, refuses an account whose email is unverified, different from the confirmed address, or disabled, and can add a `clinicianProfession` claim. The API counts the role only when the token's `email_verified` is true.
+- Account deletion order in MoveGuard (`services/api/app/services/account.py`): revoke the user's passports → release the shares bound to them as a clinician → delete `users/{uid}/**` and their passports with notes → `auth.delete_user(uid)` → sweep once more for writes that raced the deletion. Each step is idempotent, so a retry can finish a partial deletion.
 
 ### 2.4 Firestore (google-cloud-firestore 2.34.3 via `firestore.client()`)
 ```python
@@ -267,19 +267,20 @@ grants = (db.collection("passports")
 **Transactions** (reads before writes; auto-retried, `max_attempts` default 5):
 ```python
 @transactional
-def claim_grant(transaction, ref, clinician_uid: str) -> str:   # verified: decorator returns _Transactional
+def claim_grant(transaction, ref, clinician_uid: str, now_iso: str) -> str:   # verified: decorator returns _Transactional
     snap = ref.get(transaction=transaction)          # DocumentReference.get(field_paths=None, transaction=None, ...)
     if not snap.exists:
         return "not_found"
     data = snap.to_dict() or {}
     if data.get("clinicianUid") not in (None, clinician_uid):
         return "forbidden"
-    transaction.update(ref, {"clinicianUid": clinician_uid, "claimedAt": SERVER_TIMESTAMP})
+    transaction.update(ref, {"clinicianUid": clinician_uid, "claimedAt": now_iso})   # ISO-8601 string, see below
     return "ok"
 
-result = claim_grant(db.transaction(), db.collection("passports").document(grant_hash), uid)
+result = claim_grant(db.transaction(), db.collection("passports").document(grant_hash), uid, iso(now))
 # db.transaction(max_attempts=5, read_only=False); transaction.create/set/update/delete mirror WriteBatch.
 ```
+- **MoveGuard does not use `SERVER_TIMESTAMP`.** `claimedAt`, `expiresAt`, `createdAt` and every other stored timestamp is an ISO-8601 UTC string with millisecond precision and a trailing `Z` (`iso()` in `services/api/app/timeutil.py`), the same format as on the wire. That fixed format sorts lexicographically in time order, so the API's queries compare and order these strings directly (for example `expiresAt > now`).
 - Idempotent create on `clientSessionId`: inside one transaction, query or get the idempotency document. If it exists, return the stored record. Otherwise `transaction.create(...)` both the record and the key document.
 - The function must be side-effect free because it can run up to 5 times.
 
@@ -304,7 +305,10 @@ deleted: int = db.recursive_delete(db.collection("users").document(uid))    # (r
 
 ## 3. Firestore security rules (language reference, applied to MoveGuard)
 
-The Admin SDK **bypasses rules**. Rules only constrain clients, which here may only read. Syntax checked against the official docs. **Not compiled here** (no emulator).
+The Admin SDK **bypasses rules**. Rules only constrain clients. Syntax checked against the official docs. **Not compiled here** (no emulator).
+
+> **MoveGuard's actual rules deny all client access.** `firebase/firestore.rules` is a single recursive `match /{document=**} { allow read, write: if false; }`: every read and write goes through the API. Direct reads would ignore refresh-token revocation and skip the API's rate limits and projections, and the API stores timestamps as ISO strings (§2.4), which the `expiresAt > request.time` comparison below would not accept. The sample below documents the rules language (owner reads, a clinician grant check); it is not deployed.
+
 ```
 rules_version = '2';
 service cloud.firestore {
@@ -377,7 +381,8 @@ Language facts:
 - Optional Standard-edition keys: `apiScope: "ANY_API"` and `density: "SPARSE_ALL"`.
 - **Single-field indexes (ASC and DESC) are automatic.** `assessments` ordered by `createdAt DESC` and `routineLogs` by `startedAt DESC` need no entry.
 - Composite indexes are needed for equality-plus-order on different fields (`ownerUid ==` + `createdAt` order). Equality-only queries can usually be served by index merging, but a composite index is harmless.
-- Deploy with `firebase deploy --only firestore:rules,firestore:indexes`. Export the live set with `firebase firestore:indexes`.
+- The sample above is the original pair. MoveGuard's current list is in `firebase/firestore.indexes.json`: four composite indexes (`passports` by owner and `createdAt`, by owner, status and `expiresAt`, by clinician, status and `expiresAt`; `reviews` by `assessmentId` and `createdAt`) and field exemptions for `assessments.record`, `replay.data` and `notes.text` (docs/DEPLOYMENT.md §3).
+- Deploy from the repository root, once per project alias: `npx firebase-tools deploy --only firestore:rules,firestore:indexes --config firebase/firebase.json --project <alias>`. Export the live set with `firebase firestore:indexes`.
 
 ## 5. Rules unit tests: `@firebase/rules-unit-testing` 6.0.0 (verified API)
 ```ts
@@ -416,7 +421,8 @@ it('clinician reads only a live grant bound to them', async () => {
 ```
 - **Running these tests requires the Firestore emulator.** This environment has no Java and no firebase-tools, so the tests are written but not run.
   - The emulator needs `firebase-tools` and a **JDK ≥ 21**. CLI v15.10.0 removed support for older Java, and v15.39.0 deprecates Java < 25 ahead of v16. The install page still says "JDK 11 or higher", which is outdated.
-  - Typical run: `npx firebase emulators:exec --only firestore "npx vitest run --config firebase/vitest.config.ts"`. Firebase CLI is not a repo dependency, so don't add it; document it.
+  - Typical run, from the repository root: `npx firebase-tools emulators:exec --config firebase/firebase.json --only firestore --project demo-moveguard "npx vitest run --config firebase/vitest.config.ts"`. Firebase CLI is not a repo dependency, so don't add it; document it.
+  - MoveGuard's own suite (`firebase/tests/rules.test.ts`) now expects denial for every client, including the bound, verified clinician that the example above lets read. Set `MG_REQUIRE_FIRESTORE_EMULATOR=1` in CI so a missing emulator fails the run instead of skipping the suite.
 - If `host`/`port` are omitted, the library reads `FIRESTORE_EMULATOR_HOST`, or discovers the emulator through `FIREBASE_EMULATOR_HUB`. Use a `demo-*` project ID so nothing can touch a real project.
 - Vitest needs `environment: 'node'`, and the files must not run in the default jsdom app test run. Keep a separate `firebase/vitest.config.ts`.
 

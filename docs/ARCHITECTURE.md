@@ -11,7 +11,7 @@ Companion specs: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) · [API.md](API.md) · [AN
 | Main application | `apps/app` | http://localhost:5174 | `MOVEGUARD_APP_URL` | The working product: auth, camera assessment, analysis, results, routines, coaching, progress, Risk Passport, clinician view. |
 | API | `services/api` (FastAPI) | http://localhost:8000 | `VITE_API_BASE_URL` (consumed by the app) | Authenticated REST API: assessment processing, planner, passports, clinician endpoints, TTS proxy, data export/deletion. |
 
-`MOVEGUARD_LANDING_URL` and `MOVEGUARD_APP_URL` are read at build time by **both** Vite configs (via `loadEnv`) and injected only as the two compile-time constants `__MG_LANDING_URL__` and `__MG_APP_URL__` (see `env.d.ts` in each app). No `MOVEGUARD_*` prefix is exposed wholesale, so secrets can never leak through that prefix.
+`MOVEGUARD_LANDING_URL` and `MOVEGUARD_APP_URL` are read at build time by **both** Vite configs (via `loadEnv`) and injected only as the two compile-time constants `__MG_LANDING_URL__` and `__MG_APP_URL__` (see `env.d.ts` in each app). No `MOVEGUARD_*` prefix is exposed wholesale, so secrets can never leak through that prefix. The same two values build the absolute URLs in the head tags written into the HTML at build time (on the landing site the canonical, Open Graph and Twitter card tags of `index.html`, `privacy.html`, `terms.html` and `404.html`; in the app `og:url`, `og:image` and `twitter:image`). Without them the builds fall back to `http://localhost:5173` and `http://localhost:5174`, so set both for every deployment build.
 
 ## 2. Repository layout and ownership
 
@@ -22,7 +22,7 @@ MoveGaurd/                      (folder name kept as created; product name is Mo
 ├─ apps/
 │  ├─ landing/                  Vite + React 19 + TS · R3F/Drei/Three · anime.js
 │  │  └─ src/
-│  │     ├─ main.tsx, App.tsx   shell, routes (/, /privacy, /terms, *)
+│  │     ├─ main.tsx, Root.tsx, App.tsx   shell, error boundary, analytics, routes (/, /privacy, /terms, *)
 │  │     ├─ config.ts           app URL builder, support contact, feature flags
 │  │     ├─ hero/               pendulum physics, wipe, variations, hero scene
 │  │     ├─ models/             procedural 3D models (knee joint, limbs, figures, passport)
@@ -63,7 +63,8 @@ MoveGaurd/                      (folder name kept as created; product name is Mo
 │                               evaluation, ONNX export, model registry (see docs/ML_ARCHITECTURE.md)
 ├─ services/api/                FastAPI (Python 3.13) — see services/api/README.md
 ├─ firebase/                    firestore.rules, firestore.indexes.json, firebase.json, rules tests
-├─ infra/                       Dockerfiles, nginx config (security headers/CSP), Cloud Run notes
+├─ infra/                       Dockerfiles, header policy (security headers/CSP, client routes) and the nginx and
+│                               Vercel config generated from it, Cloud Run scripts
 ├─ scripts/                     shoot.mjs (headless screenshots), copy-mediapipe.mjs, fetch-models.mjs
 └─ docs/                        this file, specs, references, security, testing, deployment
 ```
@@ -76,7 +77,7 @@ The app decides its mode at startup from env (`apps/app/src/config.ts`):
 
 | Mode | When | Identity | Data | Clinician features |
 |---|---|---|---|---|
-| `cloud` | Firebase web config **and** `VITE_API_BASE_URL` set | Firebase Authentication (email + password) | FastAPI → Firestore (Admin SDK). The client never writes Firestore directly. | Available to users whose custom claims mark them as verified clinicians. |
+| `cloud` | Firebase web config **and** `VITE_API_BASE_URL` set | Firebase Authentication (email + password) | FastAPI → Firestore (Admin SDK). The client never reads or writes Firestore directly. | Available to users whose custom claims mark them as verified clinicians. |
 | `local` | Firebase or API not configured **and** `VITE_ENABLE_LOCAL_DEVICE_MODE !== "false"` | A local device profile (no password, no server), clearly labelled **"On this device only"** | IndexedDB on the device | Unavailable, with an honest explanation. |
 | `unconfigured` | Neither of the above | none | none | A setup screen explains which env vars are missing. |
 
@@ -95,7 +96,8 @@ CameraController ──frames──▶ PoseEngine (MediaPipe PoseLandmarker, VID
                                      │ all required checks pass
                                      ▼
                      AssessmentRunner (protocol state machine + online rep detector + live cues)
-                                     │ checkpoints → SessionStore (IndexedDB) every completed rep + every 2 s
+                                     │ checkpoints → SessionStore (IndexedDB): every completed rep (running: at most every 5 s)
+                                     │ and every status change
                                      ▼
                      RecordedSession (keypoints only, never video)
                                      │
@@ -122,38 +124,63 @@ Separation required by the brief (camera, pose, features, scoring, explanation, 
 
 ## 5. Session states (brief Part 17)
 
-`setup → ready → recording ⇄ paused → processing → completed`; side exits `interrupted` (camera lost, tab hidden, track ended, device change, low power suspension), `failed` (unrecoverable error), `abandoned` (user discarded or > 72 h old). Rules:
+`setup → ready → recording ⇄ paused → processing → completed`; side exits `interrupted` (camera lost, tab hidden, track ended, device change, low power suspension), `failed` (analysis or storing failed; can be retried), `abandoned` (user discarded or > 72 h old). Rules:
 
 - Visibility hidden, `track.onended`, `track.onmute`, `devicechange` removing the active camera, or `pagehide` → immediate transition to `interrupted`, freeze recording, checkpoint.
 - No frames are ever synthesised for the interrupted interval. Completed reps are preserved; the in-progress rep is discarded.
-- Resume requires: camera re-acquired → pose model ready → quality gate passes again → user confirms.
+- Resume requires: camera re-acquired → pose model ready → quality gate passes again → user confirms. Running is recorded as one continuous take, so resuming a run restarts the take (the pain answer is kept) instead of stitching two runs together.
 - Sessions older than 72 h, or with protocol version changes, must restart (explained to the user).
+- **Checkpoint rate.** Rep-based protocols write a checkpoint after every completed rep. Running counts every foot strike as a rep (about three a second), so it writes at most one checkpoint every 5 s. Pauses, interruptions, leaving and finishing always write at once.
+- **Stale pages and other tabs.** Each capture page has its own writer ID. Every checkpoint write re-reads the stored record in the same IndexedDB transaction and is refused (`SessionConflictError`) when the stored session is already processing, completed, failed or abandoned, belongs to another account, or was taken over by another tab. The page also checks the stored status and the 72-hour age before writing, before resuming, and when it becomes visible again or returns from the back/forward cache. A refused or stale session moves the capture screen to a `blocked` phase that explains why (finished, failed, discarded, expired, protocol changed, open in another tab, another account, no longer stored).
+- **Failures.** A recording becomes `failed` when on-device analysis throws, when the repository rejects it as invalid (`400`/`422`), or after 3 failed attempts to store it. The recovery list (`/assess/recover`) offers *Try analysis again*, *Start fresh* and *Discard*.
+- **Retention.** Completed, discarded and expired session records keep no pose frames. (A completed assessment's movement replay is part of the assessment record in the Repository.)
+- **Accounts on a shared browser (cloud mode).** Every unfinished session and outbox entry records the account that created it (`ownerUid`). Only the signed-in account's own are listed, resumed or submitted, and none while nobody is signed in. Signing in deletes the sessions and outbox entries of other accounts and those stored without an owner; an explicit sign-out deletes all of them. Device-only mode has one profile per browser, so every session is visible.
+- **Screen Wake Lock.** The capture screen asks the browser to keep the screen on while the camera starts, during setup and the checks, the countdown and recording, and during an automatic tracking-lost pause. A user pause, an interruption, an error or finishing releases it. When the browser cannot keep the screen on, the screen asks the person to turn off auto-lock.
 - Submission is idempotent: `clientSessionId` is the idempotency key (server and local repository).
-- Outbox: completed sessions processed offline are queued in IndexedDB and submitted when online (cloud mode).
+- Outbox (cloud mode): a recording that cannot be submitted while offline stays in the session store with status `processing`, and its ID is queued in `localStorage` (`mg-outbox`) until the device is back online.
 
 ## 6. Configuration and secrets
 
-- All secrets live server-side only (`services/api/.env`, Cloud Run secrets). The browser bundles only public config.
-- Browser env (Vite): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_API_BASE_URL`, `VITE_ENABLE_LOCAL_DEVICE_MODE`, `VITE_SUPPORT_EMAIL` (optional; floating contact and footer contact render only when set).
+- All secrets live server-side only (`services/api/.env`, Cloud Run secrets, and the Vercel environment of the hosted app's functions). The browser bundles only public config.
+- Browser env (Vite): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, `VITE_API_BASE_URL`, `VITE_ENABLE_LOCAL_DEVICE_MODE`, `VITE_SUPPORT_EMAIL` (optional; floating contact and footer contact render only when set), `VITE_VERCEL_ANALYTICS` (`true` only in builds deployed to Vercel; see §7).
 - Shared build-time: `MOVEGUARD_LANDING_URL`, `MOVEGUARD_APP_URL`.
-- Server env: see `services/api/.env.example` (Firebase project, allowed origins, Gemini key/model, ElevenLabs key/voices, risk model path, rate limits).
+- Server env: see `services/api/.env.example` (Firebase project, allowed origins, Gemini key/model, ElevenLabs key/voices, risk model path, rate limits). Hosted app functions (`apps/app/api`, Vercel): see [API.md, "Hosted app functions"](API.md#hosted-app-functions-vercel).
 - `.env*` files are git-ignored; `.env.example` files document every variable.
 
 ## 7. Cross-destination behaviour
 
 - **Theme**: each origin persists `mg-theme` in localStorage; `public/theme-init.js` (external, CSP-friendly, blocking, tiny) applies `data-theme` before first paint. Landing → app links append `?theme=<light|dark>`; the app adopts it and strips the parameter.
-- **Attribution (UTM)**: captured on the landing page only after the visitor allows "attribution" in cookie preferences; stored in `sessionStorage`; forwarded as query parameters on app links; the app stores it in `sessionStorage` and includes it once in the sign-up profile. Campaign parameters never reach the page-view statistics (below).
+- **Attribution (UTM)**: captured on the landing page only after the visitor allows "attribution" in cookie preferences, and removed when that consent is withdrawn; stored in `sessionStorage`. `appLink()` (`apps/landing/src/config.ts`) forwards the stored `utm_*` parameters together with the marker `mg_attr=1`, and only while consent holds: app links are rebuilt when they are clicked, so consent is checked again at that moment. The app records `utm_*` only when `mg_attr=1` is present (validated, kept in `sessionStorage` for that tab) and removes both from the address bar either way. A cloud account writes them once into its profile at the end of onboarding; device profiles never store campaign parameters. Campaign parameters never reach the page-view statistics (below).
 - **Consent**: the landing page stores only essential preferences locally unless attribution is allowed. No advertising or analytics cookies exist.
-- **Page-view statistics**: Vercel Web Analytics (`@vercel/analytics`, cookieless), mounted in each site's `main.tsx`. Its `beforeSend` reduces every address to origin and path (`apps/landing/src/lib/analytics.ts`); the app also replaces assessment, session and grant IDs with `[id]` (`apps/app/src/services/analytics`). The script is served from the site's own origin (`/_vercel/insights/`), so the CSP is unchanged.
+- **Terms and Privacy Policy versions**: the app's `TERMS_VERSION` and `PRIVACY_VERSION` (`apps/app/src/config.ts`) equal the dates of the landing site's legal pages (`LEGAL_UPDATED` in `apps/landing/src/config.ts`). When either changes, an onboarded profile that accepted an older version is sent to `/consent` (both modes) and accepts the new version before it continues; Settings stays reachable so the person can download or delete their data instead.
+- **AI coach notice**: nothing goes to the AI services until the person presses a coach button on a results page (*Explain*, *Ask*, *Listen* or the squat-model check). Before the first request a notice says what is sent and to whom. *Continue* is stored in `localStorage` under `mg-ai-coach-ack` together with the Privacy Policy version, so a new policy version shows the notice again. Settings can forget the choice, and "Delete all my data" removes it.
+- **Risk Passport links (cloud mode)**: the token travels in the URL fragment (`/shared#<token>`). At start-up, before the router or any route guard reads the URL, `main.tsx` moves it into memory and clears the fragment. Return paths remembered by route guards keep only path and query, never a fragment. The claim page takes the token from memory once and claims only after the clinician confirms; the token is never stored or logged, and an unused one is forgotten after 30 minutes.
+- **Page-view statistics**: Vercel Web Analytics (`@vercel/analytics`, cookieless), mounted in the app's `main.tsx` and the landing site's `Root.tsx` only when the build sets `VITE_VERCEL_ANALYTICS=true`. `scripts/deploy-vercel.mjs` sets it, because only Vercel serves the script; nginx images and local previews leave it out. Its `beforeSend` reduces every address to origin and path (`apps/landing/src/lib/analytics.ts`); the app also replaces assessment, session and grant IDs with `[id]` (`apps/app/src/services/analytics`). The script is served from the site's own origin (`/_vercel/insights/`), so the CSP is unchanged.
 
 ## 8. Security model (summary; details in docs/SECURITY.md)
 
-- Firebase ID tokens verified server-side on every authenticated request (`check_revoked=True`); roles from custom claims set only by an admin script after manual clinician verification.
-- The client never writes Firestore; rules deny all client writes and allow owner reads only (defence in depth). Clinician reads are mediated by the API after grant checks.
-- Strict pydantic validation with explicit bounds; body size limits; per-user and per-IP rate limits; safe error envelopes; no stack traces or tokens in logs.
+The December 2026 review, its fixes, residual risks and owner actions are in [SECURITY.md](SECURITY.md).
+
+Cloud API (`services/api`, not deployed):
+
+- Firebase ID tokens verified server-side on every authenticated request (`check_revoked=True`), before any IP-based check; roles from custom claims set only by an operator script after manual clinician verification. The clinician role counts only with a verified email address (`email_verified`).
+- All data access goes through the API, not just clinician reads: `firebase/firestore.rules` denies every client read and write, and the deploy scripts refuse to deploy the API unless the live rules match that file. The API's Admin SDK performs every read and write after its own checks (ownership, grant binding and scope, response projections).
+- Strict pydantic validation with explicit bounds; body size limits; per-user and per-IP rate limits (kept per instance); safe error envelopes; no stack traces or tokens in logs. Every listing has a limit or a cursor, and shares, clinician notes, reviews and assigned routines have caps.
+- Creating a Risk Passport share needs a verified email address and a sign-in less than 10 minutes old; the owner can revoke every share at once.
+- The API's runtime identity can only read and delete Firebase Auth users (custom role `moveguardApiAuthUsers`), so it cannot grant clinician claims.
 - TTS proxy synthesises only catalogued cue IDs with allow-listed voices (prevents key abuse).
-- Gemini output is structured JSON, validated against the provided tags/measurements, filtered for diagnostic language, and replaced by template explanations on any failure.
-- CSP + security headers via nginx (static apps) and middleware (API). `wasm-unsafe-eval` is allowed only on the app for MediaPipe.
+
+Hosted app functions (`apps/app/api`, live on Vercel):
+
+- Provider keys exist only in the Vercel environment. The Adaption model's inference endpoint receives only `ADAPTION_INFERENCE_KEY`; the Adaption platform key is never used.
+- Per-client and shared rate limits and daily budgets (`GEMINI_DAILY_REQUEST_CAP`, `ELEVENLABS_DAILY_CHAR_CAP`) are kept in each function instance's memory: a cold start resets them, and instances running at the same time count separately. Provider-side limits are the second line of defence: a credit limit on the ElevenLabs key, and a Gemini quota with a budget alert.
+- `/api/tts` speaks only the explanation summary that `/api/coach` signed: at most 300 characters after unit symbols are spelled out, with a signature valid for one hour. Every *Ask* answer is signed together with its question (`coachSig`), and a coach turn sent back as history reaches Gemini only with a valid signature.
+- `COACH_SIGNING_SECRET` is stretched with scrypt once per instance and split into one key per purpose with HKDF. Use 32 or more random characters (`openssl rand -base64 32`), and replace a hand-chosen value; changing it invalidates outstanding signatures (speech within an hour, history within a day).
+- Gemini output is structured JSON, validated against the provided tags/measurements and the exercise library, filtered for diagnostic, treatment and dosage language (after Unicode normalisation), and replaced by template explanations on any failure.
+
+Both:
+
+- CSP + security headers generated from `infra/security-headers.json` for Vercel, nginx (static apps) and `scripts/serve-static.mjs`, and set by middleware in the API. `wasm-unsafe-eval` is allowed only on the app for MediaPipe.
 
 ## 9. Engineering conventions
 
@@ -162,6 +189,7 @@ Separation required by the brief (camera, pose, features, scoring, explanation, 
 - Every async operation has explicit idle/loading/success/error states. No fake progress percentages; progress shown only when measurable (bytes loaded, reps completed).
 - Accessibility: semantic HTML first, visible focus, `prefers-reduced-motion` honoured everywhere, risk never colour-only.
 - Tests: `vitest` for TS (`npm test`), `pytest` for the API. Parity fixtures in `packages/core/fixtures` are consumed by both.
+- Routes: a new route in either `App.tsx` needs a matching entry in `CLIENT_ROUTES` in `infra/headers.mjs` (`infra/security-headers.test.ts` enforces it); otherwise a direct visit or reload gets status 404. Then regenerate the derived configuration with `node infra/render-nginx.mjs` and `node infra/render-vercel.mjs`. `apps/app/vercel.json` is generated, never edited by hand, and the deploy refuses an outdated copy ([DEPLOYMENT.md §7](DEPLOYMENT.md#7-security-headers-and-content-security-policy)).
 
 ## 10. Rules for implementation agents (multi-agent build)
 

@@ -202,6 +202,9 @@ describe('LocalRepository (device-only mode)', () => {
     expect(caps.explanations.provider).toBe('template');
     expect(caps.tts.provider).toBeNull();
     await expect(repo.createPassport({} as never)).rejects.toBeInstanceOf(NotSupportedError);
+    await expect(repo.listPassports()).rejects.toBeInstanceOf(NotSupportedError);
+    await expect(repo.revokePassport('grant')).rejects.toBeInstanceOf(NotSupportedError);
+    await expect(repo.revokeAllPassports()).rejects.toBeInstanceOf(NotSupportedError);
     await expect(repo.claimShared('token')).rejects.toBeInstanceOf(NotSupportedError);
     await expect(repo.synthesizeCue('cue', 'voice')).rejects.toBeInstanceOf(NotSupportedError);
   });

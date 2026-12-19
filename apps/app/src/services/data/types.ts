@@ -35,6 +35,9 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+/** A share link as POST /v1/passports returns it: the only response that carries the token. */
+export type CreatedPassportGrant = PassportGrant & { token: string };
+
 export interface Repository {
   readonly mode: RepositoryMode;
 
@@ -69,14 +72,21 @@ export interface Repository {
   getAdherence(days: number): Promise<AdherenceSummary>;
   listExercises(): Promise<Exercise[]>;
 
-  // Risk Passport (owner)
-  /** Cloud only (throws NotSupportedError locally): returns the grant including its one-time token */
-  createPassport(input: PassportCreate): Promise<PassportGrant>;
-  listPassports(): Promise<PassportGrant[]>;
+  // Risk Passport (owner). Sharing is cloud only: LocalRepository throws NotSupportedError.
+  /**
+   * POST /v1/passports. Input the API would reject is refused before anything is sent (422 `validation_error`).
+   * The result carries the one-time token: show it once and never store it.
+   */
+  createPassport(input: PassportCreate): Promise<CreatedPassportGrant>;
+  /** One page of the owner's share links, newest first and without tokens (`limit` 1 to 50, default 50). */
+  listPassports(opts?: { limit?: number; cursor?: string }): Promise<Page<PassportGrant>>;
   getPassportReport(id: string): Promise<PassportReport>;
   /** Report assembled from the user's own data for viewing/printing (works in both modes) */
   buildOwnReport(input: Pick<PassportCreate, 'scope' | 'assessmentIds' | 'include'>): Promise<PassportReport>;
+  /** Resolves only once the API confirms the link is revoked. */
   revokePassport(id: string): Promise<PassportGrant>;
+  /** Revokes every share link of the owner; resolves with the number that were still active. */
+  revokeAllPassports(): Promise<{ revoked: number }>;
 
   // Clinician (cloud only; local throws NotSupportedError)
   claimShared(token: string): Promise<{ grantId: string }>;

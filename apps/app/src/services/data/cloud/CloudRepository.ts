@@ -37,6 +37,7 @@ import {
   clinicianAthleteSchema,
   clinicianNoteSchema,
   clinicianReviewSchema,
+  createdPassportSchema,
   deletedSchema,
   exerciseSchema,
   itemsSchema,
@@ -45,12 +46,15 @@ import {
   passportGrantSchema,
   passportReportSchema,
   profileSchema,
+  revokedAllSchema,
+  revokedPassportSchema,
   routineLogSchema,
   routinePlanSchema,
 } from '../../api/schemas';
 import { clearDeviceData } from '../deviceData';
+import { SHARE_LIST_PAGE_MAX, passportCreateBody, withoutToken } from '../passportContract';
 import { MAX_REPORT_ASSESSMENTS, assemblePassportReport } from '../report';
-import { ApiError, type Page, type Repository } from '../types';
+import { ApiError, type CreatedPassportGrant, type Page, type Repository } from '../types';
 
 /** Server processing (NumPy features, optional AI explanation) can take longer than ordinary requests. */
 const ASSESSMENT_TIMEOUT_MS = 45_000;
@@ -216,12 +220,18 @@ export class CloudRepository implements Repository {
 
   // ───────────────────────────── Risk Passport ─────────────────────────────
 
-  createPassport(input: PassportCreate): Promise<PassportGrant> {
-    return this.api.post('/v1/passports', input, { schema: passportGrantSchema });
+  /** Sends only the documented fields; input the API would reject is refused here without a request. */
+  async createPassport(input: PassportCreate): Promise<CreatedPassportGrant> {
+    return this.api.post('/v1/passports', passportCreateBody(input), { schema: createdPassportSchema });
   }
 
-  async listPassports(): Promise<PassportGrant[]> {
-    return (await this.api.get('/v1/passports', { schema: itemsSchema(passportGrantSchema) })).items;
+  async listPassports(opts: { limit?: number; cursor?: string } = {}): Promise<Page<PassportGrant>> {
+    const requested = Number.isFinite(opts.limit) ? Math.floor(opts.limit as number) : SHARE_LIST_PAGE_MAX;
+    const page = await this.api.get('/v1/passports', {
+      query: { limit: Math.max(1, Math.min(SHARE_LIST_PAGE_MAX, requested)), cursor: opts.cursor },
+      schema: pageSchema(passportGrantSchema),
+    });
+    return { items: page.items.map(withoutToken), nextCursor: page.nextCursor };
   }
 
   getPassportReport(id: string): Promise<PassportReport> {
@@ -229,7 +239,12 @@ export class CloudRepository implements Repository {
   }
 
   revokePassport(id: string): Promise<PassportGrant> {
-    return this.api.post(`/v1/passports/${seg(id)}/revoke`, undefined, { schema: passportGrantSchema });
+    return this.api.post(`/v1/passports/${seg(id)}/revoke`, undefined, { schema: revokedPassportSchema });
+  }
+
+  /** Needs no recent sign-in on the server: it only removes access. */
+  revokeAllPassports(): Promise<{ revoked: number }> {
+    return this.api.post('/v1/passports/revoke-all', undefined, { schema: revokedAllSchema });
   }
 
   /** Assembled in the browser from the person's own records (same rules as the server's report). */

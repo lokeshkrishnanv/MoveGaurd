@@ -34,7 +34,7 @@ import { clearDeviceData } from '../deviceData';
 import { newId } from '../ids';
 import { validateProfile } from '../profile';
 import { assemblePassportReport, recordsInScope } from '../report';
-import { ApiError, NotSupportedError, type Page, type Repository } from '../types';
+import { ApiError, NotSupportedError, type CreatedPassportGrant, type Page, type Repository } from '../types';
 import {
   CURRENT_ROUTINE_KEY,
   DEVICE_KEY,
@@ -472,16 +472,19 @@ export class LocalRepository implements Repository {
 
   // ───────────────────────────── cloud-only features ─────────────────────────────
 
-  async createPassport(_input: PassportCreate): Promise<PassportGrant> {
+  async createPassport(_input: PassportCreate): Promise<CreatedPassportGrant> {
     throw sharingUnavailable();
   }
-  async listPassports(): Promise<PassportGrant[]> {
+  async listPassports(_opts?: { limit?: number; cursor?: string }): Promise<Page<PassportGrant>> {
     throw sharingUnavailable();
   }
   async getPassportReport(_id: string): Promise<PassportReport> {
     throw sharingUnavailable();
   }
   async revokePassport(_id: string): Promise<PassportGrant> {
+    throw sharingUnavailable();
+  }
+  async revokeAllPassports(): Promise<{ revoked: number }> {
     throw sharingUnavailable();
   }
   async claimShared(_token: string): Promise<{ grantId: string }> {

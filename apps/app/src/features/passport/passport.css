@@ -87,6 +87,194 @@
   gap: var(--mg-space-3);
 }
 
+/* ───────── Share with a clinician (cloud mode only) ───────── */
+.rec-share {
+  display: grid;
+  gap: var(--mg-space-6);
+  padding-top: var(--mg-space-8);
+  border-top: 1px solid var(--mg-line);
+}
+
+.rec-share__header {
+  display: grid;
+  gap: var(--mg-space-2);
+}
+
+.rec-share__intro {
+  max-width: 66ch;
+}
+
+.rec-share__grid {
+  display: grid;
+  gap: var(--mg-space-8);
+  align-items: start;
+}
+
+@media (min-width: 1000px) {
+  .rec-share__grid {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+.rec-share__form {
+  display: grid;
+  gap: var(--mg-space-5);
+  min-width: 0;
+}
+
+.rec-share__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+.rec-share__links {
+  display: grid;
+  gap: var(--mg-space-4);
+  padding: var(--mg-space-6);
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-3);
+  background: var(--mg-surface);
+  min-width: 0;
+}
+
+.rec-share__links-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-2) var(--mg-space-4);
+}
+
+.rec-share__links-head h3 {
+  margin-right: auto;
+}
+
+.rec-share__error {
+  display: grid;
+  justify-items: start;
+  gap: var(--mg-space-3);
+}
+
+.rec-share__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-share__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mg-space-3) var(--mg-space-4);
+  padding: var(--mg-space-4) 0;
+  border-top: 1px solid var(--mg-line);
+}
+
+.rec-share__item-main {
+  display: grid;
+  gap: var(--mg-space-1);
+  min-width: 0;
+  flex: 1 1 18rem;
+}
+
+.rec-share__item-name {
+  overflow-wrap: anywhere;
+}
+
+/* The status is always written out; the marker only repeats it. */
+.rec-share__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mg-space-2);
+  font-weight: 650;
+}
+
+.rec-share__status::before {
+  content: '';
+  width: 0.55em;
+  height: 0.55em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.rec-share__status--waiting::before,
+.rec-share__status--opened::before {
+  background: currentColor;
+}
+
+.rec-share__status--revoked,
+.rec-share__status--expired {
+  color: var(--mg-text-muted);
+}
+
+.rec-share__facts {
+  display: grid;
+  gap: var(--mg-space-1);
+  margin: 0;
+  font-size: var(--mg-type-body-s);
+}
+
+.rec-share__facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mg-space-2);
+}
+
+.rec-share__facts dt {
+  color: var(--mg-text-muted);
+}
+
+.rec-share__facts dt::after {
+  content: ':';
+}
+
+.rec-share__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rec-share__summary ul,
+.rec-share__chosen {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.rec-share__problem,
+.rec-share__created,
+.rec-share__reauth {
+  display: grid;
+  gap: var(--mg-space-4);
+}
+
+/* Headings that receive focus when their content changes (focus is shown for keyboard users). */
+.rec-share__focus-target:focus {
+  outline: none;
+}
+
+.rec-share__focus-target:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.rec-share__link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--mg-space-3);
+}
+
+.rec-share__link-field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.rec-share__link-field input {
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-body-s);
+}
+
 /* ───────── Report page ───────── */
 .rec-report-page {
   display: grid;

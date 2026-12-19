@@ -20,7 +20,8 @@ import type {
   RoutinePlan,
   UserProfile,
 } from '@moveguard/core';
-import type { Page } from '../data/types';
+import { SHARE_TOKEN_PATTERN } from '../data/passportContract';
+import type { CreatedPassportGrant, Page } from '../data/types';
 
 /** The schema checks the important fields; the declared type describes the full contract. */
 const as = <T>(schema: ZodType): ZodType<T> => schema as unknown as ZodType<T>;
@@ -170,17 +171,34 @@ export const adherenceSchema = as<AdherenceSummary>(
 
 export const exerciseSchema = as<Exercise>(z.looseObject({ id: z.string(), name: z.string(), category: z.string() }));
 
-export const passportGrantSchema = as<PassportGrant>(
-  z.looseObject({
-    id: z.string(),
-    createdAt: isoString,
-    expiresAt: isoString,
-    status: z.enum(['active', 'revoked', 'expired']),
-    scope: z.enum(['selected', 'all']),
-    assessmentIds: z.array(z.string()),
-    claimed: z.boolean(),
-  }),
+/** `PassportGrant` (services/api/app/services/passports.py `public_grant`); `label` and `lastViewedAt` only when set. */
+const passportGrantShape = {
+  id: z.string().min(1),
+  createdAt: isoString,
+  expiresAt: isoString,
+  status: z.enum(['active', 'revoked', 'expired']),
+  scope: z.enum(['selected', 'all']),
+  assessmentIds: z.array(z.string()),
+  include: z.looseObject({ displayName: z.boolean(), activityContexts: z.boolean(), experienceLevel: z.boolean() }),
+  label: z.string().optional(),
+  claimed: z.boolean(),
+  lastViewedAt: isoString.optional(),
+};
+
+export const passportGrantSchema = as<PassportGrant>(z.looseObject(passportGrantShape));
+
+/** POST /v1/passports: the grant with its one-time token. A response without a usable token fails closed. */
+export const createdPassportSchema = as<CreatedPassportGrant>(
+  z.looseObject({ ...passportGrantShape, token: z.string().regex(SHARE_TOKEN_PATTERN) }),
 );
+
+/** POST /v1/passports/{id}/revoke: success means the API reports the link as revoked. */
+export const revokedPassportSchema = as<PassportGrant>(z.looseObject({ ...passportGrantShape, status: z.literal('revoked') }));
+
+/** POST /v1/passports/revoke-all: how many links were still active. */
+export const revokedAllSchema: ZodType<{ revoked: number }> = z.looseObject({ revoked: z.number().int().min(0) }) as unknown as ZodType<{
+  revoked: number;
+}>;
 
 export const passportReportSchema = as<PassportReport>(
   z.looseObject({

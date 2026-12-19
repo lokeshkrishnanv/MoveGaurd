@@ -47,7 +47,14 @@ export default function PassportReportPage() {
     repo
       .buildOwnReport(req)
       .then((report) => active && setState({ kind: 'ready', report: applyIncludeFlags(report, req.include) }))
-      .catch((err) => active && setState({ kind: 'error', message: userMessage(err, 'The report could not be built on this device.') }));
+      .catch(
+        (err) =>
+          active &&
+          setState({
+            kind: 'error',
+            message: userMessage(err, repo.mode === 'local' ? 'The report could not be built on this device.' : 'The report could not be built.'),
+          }),
+      );
     return () => {
       active = false;
     };

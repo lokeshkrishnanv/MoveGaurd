@@ -21,6 +21,7 @@ import {
 } from './passportOptions';
 import { ACTIVITY_LABELS, EXPERIENCE_LABELS } from './ReportView';
 import { reportSummaryText } from './reportSummary';
+import { ShareSection } from './ShareSection';
 import '../dashboard/records.css';
 import './passport.css';
 
@@ -52,11 +53,21 @@ export default function PassportPage() {
         const known = new Set(summaries.map((s) => s.id));
         setRequest((r) => (r.scope === 'selected' ? { ...r, assessmentIds: r.assessmentIds.filter((id) => known.has(id)) } : r));
       })
-      .catch((err) => active && setList({ kind: 'error', message: userMessage(err, 'Your assessments could not be loaded on this device.') }));
+      .catch(
+        (err) =>
+          active &&
+          setList({
+            kind: 'error',
+            message: userMessage(err, repo.mode === 'local' ? 'Your assessments could not be loaded on this device.' : 'Your assessments could not be loaded.'),
+          }),
+      );
     return () => {
       active = false;
     };
   }, [repo, attempt]);
+
+  // Cloud mode only: sharing needs an account, so device-only mode shows nothing about it.
+  const sharing = (summaries: AssessmentSummary[] | null) => (repo.mode === 'cloud' ? <ShareSection summaries={summaries} /> : null);
 
   const ready = isRequestReady(request);
   const requestKey = JSON.stringify(request);
@@ -127,6 +138,7 @@ export default function PassportPage() {
             setAttempt((n) => n + 1);
           }}
         />
+        {sharing(null)}
       </div>
     );
   }
@@ -145,6 +157,7 @@ export default function PassportPage() {
             </ButtonLink>
           }
         />
+        {sharing([])}
       </div>
     );
   }
@@ -240,6 +253,7 @@ export default function PassportPage() {
           </p>
         </section>
       </div>
+      {sharing(summaries)}
     </div>
   );
 }

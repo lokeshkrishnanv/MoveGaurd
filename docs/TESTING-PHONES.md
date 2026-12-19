@@ -37,6 +37,7 @@ For every step that does not match the expected result, note:
 - [ ] **A6 Menu.** Tap the menu button (top right). *Expected:* the menu opens; a section link closes the menu and jumps to that section; Get started opens the app.
 - [ ] **A7 Theme.** Switch the theme in the menu. *Expected:* the whole page changes theme and keeps it after a reload.
 - [ ] **A8 Cookie banner.** On the first visit choose Essential only. *Expected:* the banner closes and does not come back after a reload.
+- [ ] **A8b Menu before the banner.** In a private tab (first visit), open the menu before answering the cookie banner. *Expected:* the menu covers the banner; Search, the theme switch and Get started can be tapped; closing the menu brings the banner back.
 - [ ] **A9 FAQ, privacy, 404.** Open and close two FAQ questions; open the Privacy Policy from the footer; open the landing URL with `/no-such-page` added. *Expected:* answers expand and collapse; the policy is readable without zooming; the unknown address shows a "page not found" page with a way back.
 - [ ] **A10 Landscape.** Rotate the phone on the home page and on the Privacy Policy. *Expected:* nothing is cut off and the page never scrolls sideways. iPhone with a notch or Dynamic Island: no text or button hides behind it.
 
@@ -63,6 +64,8 @@ For each assessment: answer the pain question with No, complete the setup, follo
 
 - [ ] **D1 Squat** (camera in front): 8 squats.
 - [ ] **D2 Jump landing** (camera in front): 3 landings from a low box or jumps in place.
+- [ ] **D2b Jumps in place without holding.** Repeat D2 jumping again straight after each landing. *Expected:* landings held for about half a second are counted; a landing that goes straight into the next jump is not counted and the screen says why; the results say settling was not measured because you jumped again.
+- [ ] **D2c Jumping during a squat assessment.** In a squat assessment, jump instead of squatting for a few reps. *Expected:* those reps are not counted, the screen explains that the feet left the floor, and the results ask for a retake instead of scoring the jumps.
 - [ ] **D3 Single-leg squat** (camera in front): both legs.
 - [ ] **D4 Running** (camera to the side): treadmill if possible, 30 to 45 seconds. *Expected:* the timer counts up and foot strikes are counted.
 - [ ] **D5 Results actions.** On one results page tap Copy summary and paste it into Notes. *Expected:* a readable plain-text summary.

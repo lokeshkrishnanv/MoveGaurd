@@ -24,6 +24,11 @@ MoveGaurd/                      (folder name kept as created; product name is Mo
 │  │  └─ src/
 │  │     ├─ main.tsx, Root.tsx, App.tsx   shell, error boundary, analytics, routes (/, /privacy, /terms, *)
 │  │     ├─ config.ts           app URL builder, support contact, feature flags
+│  │     ├─ prerender/          build-time static pages: header, hero, legal pages and 404 rendered with
+│  │     │                      renderToStaticMarkup into each HTML file's #root, so text paints before the
+│  │     │                      JavaScript runs; createRoot replaces them in its first commit (handover.ts keeps
+│  │     │                      focus and the hero's position). parity.test.tsx and geometry.test.ts fail when Nav,
+│  │     │                      Footer, HeroContent, the legal pages or hero.css change without the static copy
 │  │     ├─ hero/               pendulum physics, wipe, variations, hero scene; pointer and touch input through the
 │  │     │                      anime.js Draggable (drag.ts): only presses on the projected object grab it, and the
 │  │     │                      pendulum alone moves the object (a release keeps the pendulum's momentum)
@@ -60,8 +65,9 @@ MoveGaurd/                      (folder name kept as created; product name is Mo
 │  │                            explanations), exercises (library, planner), rig (synthetic poses)
 │  └─ ui/                       @moveguard/ui — design tokens, fonts, theme, shared React components,
 │                               accessible SVG charts, 2D pose renderer, ThemeToggle
-│  └─ core-py/                  moveguard_core — Python implementation of ANALYSIS_SPEC (NumPy/SciPy), shared by
-│                               services/api and ml/; parity-tested against packages/core/fixtures
+│                               (The Python implementation of ANALYSIS_SPEC lives in services/api/app/analysis,
+│                               risk/heuristic.py, explain/templates.py and planner/; it is parity-tested against
+│                               packages/core/fixtures and TypeScript-generated data in services/api/tests/data.)
 ├─ apps/annotate/               physiotherapist annotation workflow + consented research collection (internal tool)
 ├─ ml/                          moveguard_ml — dataset acquisition, adapters, pose extraction, features, training,
 │                               evaluation, ONNX export, model registry (see docs/ML_ARCHITECTURE.md)

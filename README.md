@@ -138,7 +138,7 @@ Static assets (no key, cacheable, work offline once loaded):
 | Mode | Storage | Accounts | Status |
 |---|---|---|---|
 | **Device-only** | Browser IndexedDB | None (a local profile is created silently) | Deployed |
-| **Cloud** | Firestore via a FastAPI service | Firebase Authentication; passport sharing and a clinician dashboard | Implemented in the repository, not deployed |
+| **Cloud** | Firestore via a FastAPI service | Firebase Authentication; passport sharing and a clinician dashboard | Built in the repository, not deployed (needs a Firebase project) |
 
 ---
 
@@ -495,7 +495,7 @@ Deploying never stages, commits or pushes anything to git. The procedure, option
 
 | Area | Status |
 |---|---|
-| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. The screen stays on during setup, countdown and recording (Screen Wake Lock), a body-position guide shows how to stand, the camera screen shows when the microphone is listening and offers *Resume coaching* when voice coaching was interrupted, and large movement or a moving camera holds the countdown. A camera that stops sending frames pauses the assessment with the completed reps kept, and reloading during recording reopens that session. On touch screens every button is at least 44 px. |
+| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. The screen stays on during setup, countdown and recording (Screen Wake Lock), a body-position guide shows how to stand, the camera screen shows when the microphone is listening and offers *Resume coaching* when voice coaching was interrupted, and large movement or a moving camera holds the countdown. A camera that stops sending frames pauses the assessment with the completed reps kept, and reloading during recording reopens that session. On touch screens every button, and every text link used as an action, has a tap area at least 44 px tall. |
 | Front/back camera switching | **Working.** |
 | Risk score | **Development heuristic, not validated.** Labelled as such everywhere; no accuracy is claimed. |
 | Results page | **Working.** *Copy summary* copies a plain-text summary of the assessment (no names, identifiers or links). |
@@ -510,7 +510,7 @@ Deploying never stages, commits or pushes anything to git. The procedure, option
 | Adaption movement-quality model | **Trained** (run `8e691965`: win rate 0.89, evaluation loss 0.143). Held-out evaluation pending; serving not enabled, so the block is hidden. |
 | Trained risk model (ONNX contract, server loader) | **Planned.** The contract and loader exist; no model yet ([docs/MODEL.md](docs/MODEL.md)). |
 | General ML pipeline (`ml/moveguard_ml`) | **Partially built.** Four dataset dossiers reviewed (UI-PRMD, KIMORE, BioCV, Stanford FAIR); UI-PRMD is in use. |
-| Cloud accounts, passport sharing, clinician dashboard | **Partly built, not deployed.** Sign-up, sign-in and the API's account, storage, sharing and clinician endpoints exist and were hardened in the security review (the Firestore rules deny all client access, sharing and clinician access need a verified email address, and stored data and listings are bounded). The Risk Passport page has a share screen in cloud mode: choose up to 10 assessments and which identifying details to include (off by default), confirm exactly what is shared, see the one-time link once with Copy and its expiry, list links with their status, and revoke one or all (tested against a mocked repository). Not built yet: server-side assessment processing, replay data and the routine planner (`services/api/app/analysis` and `planner` are stubs that answer 503), and `GET /v1/routines/logs`, which the cloud-mode passport preview needs. Firestore emulator tests and the Cloud Run deployment have not been run. |
+| Cloud accounts, passport sharing, clinician dashboard | **Built, not deployed.** Sign-up, sign-in and the API's account, storage, sharing and clinician endpoints exist and were hardened in the security review (the Firestore rules deny all client access, sharing and clinician access need a verified email address, and stored data and listings are bounded). The server's analysis, replay, baseline comparison, heuristic score, template explanations, routine planner and adherence are implemented in Python (NumPy/SciPy) and match the TypeScript implementation on every parity fixture. The Risk Passport page has a share screen: choose up to 10 assessments, which identifying details and whether the movement replay and pain answer are included (all off by default), confirm exactly what is shared, see the one-time link once, see when a link was opened, and revoke one or all. Verified clinicians get each shared assessment in detail, movement trends, review and override, and routine assignment from the vetted library. Tested with the in-memory store and mocked repositories; the Firestore emulator tests and a Cloud Run deployment have not been run, and going live needs a Firebase project ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). |
 | Landing site | **Live.** The interactive assessment uses simulated demonstration data. |
 
 ---

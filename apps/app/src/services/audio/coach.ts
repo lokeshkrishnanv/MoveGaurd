@@ -3,10 +3,14 @@
  * - Higher-priority items with `interrupt` stop lower-priority speech; `dropIfBusy` skips frequent cues when busy.
  * - Per-cue minimum spacing avoids chatter; queued cues expire when they would arrive too late to be relevant.
  * - Providers are injected (browser implementations in browser.ts, fakes in tests). Fallback chain per cue:
- *   elevenlabs → elevenlabs-pack → device, elevenlabs-pack → device, device.
+ *   elevenlabs → elevenlabs-pack → device, elevenlabs-pack → device, device. A cue missing from the selected pack
+ *   falls through to the device voice.
+ * - Device-only cues (`"pack": false` in the catalog) skip recorded and server voices: only the device voice speaks
+ *   them, with the person's volume and mute settings, and they are skipped quietly where speech synthesis is missing.
  * - Only catalogued cue ids (`getCue`) are ever spoken.
  */
 import { getCue, type CoachingCue, type CueCategory, type CueId } from '@moveguard/core';
+import cueCatalog from '@moveguard/core/data/cues.json';
 import { AudioBlockedError, AudioOutputError, OUTPUT_CHANGED_MESSAGE } from './errors';
 import { loadAudioSettings, sanitizeAudioSettings, saveAudioSettings } from './settings';
 import type { AudioCoach, AudioCoachState, AudioSettings, SpeakOptions, TtsProviderKind } from './types';
@@ -88,6 +92,22 @@ const FALLBACK_CHAIN: Record<TtsProviderKind, SpeakingProvider[]> = {
   none: [],
 };
 
+/**
+ * Cues marked `"pack": false` in packages/core/data/cues.json (e.g. rest_over). They have no recorded voice-pack
+ * audio on purpose (recording spends ElevenLabs credits) and are never sent to server voices for the same reason.
+ */
+export const DEVICE_ONLY_CUES: ReadonlySet<CueId> = new Set(cueCatalog.cues.filter((c) => c.pack === false).map((c) => c.id));
+
+export function isDeviceOnlyCue(cueId: CueId): boolean {
+  return DEVICE_ONLY_CUES.has(cueId);
+}
+
+/** Providers to try for one cue, in order. */
+function chainFor(cueId: CueId, provider: TtsProviderKind): SpeakingProvider[] {
+  if (provider === 'none') return [];
+  return isDeviceOnlyCue(cueId) ? ['device'] : FALLBACK_CHAIN[provider];
+}
+
 interface QueueItem {
   seq: number;
   priority: number;
@@ -132,6 +152,14 @@ export function createAudioCoach(deps: AudioCoachDeps): AudioCoachController {
     return !settings.muted && settings.volume > 0 && settings.provider !== 'none' && !isLocked;
   }
 
+  function deviceCanSpeak(cueId: CueId): boolean {
+    try {
+      return deps.providers.device?.canSpeak(cueId, null) ?? false;
+    } catch {
+      return false;
+    }
+  }
+
   function insert(item: QueueItem): void {
     let i = queue.findIndex((q) => q.priority < item.priority);
     if (i === -1) i = queue.length;
@@ -159,7 +187,7 @@ export function createAudioCoach(deps: AudioCoachDeps): AudioCoachController {
     const cue = item.cue;
     if (!cue) return;
     let lastError: unknown = null;
-    for (const kind of FALLBACK_CHAIN[s.provider]) {
+    for (const kind of chainFor(cue.id, s.provider)) {
       if (signal.aborted) return;
       const provider = deps.providers[kind];
       const voiceId = kind === s.provider ? s.voiceId : null;
@@ -260,6 +288,8 @@ export function createAudioCoach(deps: AudioCoachDeps): AudioCoachController {
       const cue = getCue(cueId);
       if (!cue) return Promise.resolve(); // only catalogued cues are spoken
       if (!canPlayNow()) return Promise.resolve();
+      // A device-only cue on a device without speech synthesis: nothing could say it, so skip it quietly.
+      if (isDeviceOnlyCue(cue.id) && !deviceCanSpeak(cue.id)) return Promise.resolve();
       const now = clock();
       const last = lastRequested.get(cue.id);
       if (last !== undefined && now - last < (CUE_SPACING_MS[cue.category] ?? 0)) return Promise.resolve();
@@ -308,7 +338,7 @@ export function createAudioCoach(deps: AudioCoachDeps): AudioCoachController {
     preloadCues(cueIds) {
       const provider = settings.provider === 'none' ? undefined : deps.providers[settings.provider];
       try {
-        provider?.preload?.(cueIds.filter((id) => getCue(id) !== undefined), settings.voiceId);
+        provider?.preload?.(cueIds.filter((id) => getCue(id) !== undefined && !isDeviceOnlyCue(id)), settings.voiceId);
       } catch {
         // Preloading is best effort.
       }

@@ -37,6 +37,7 @@ export class ScreenWakeLock {
   private sentinel: WakeLockSentinelLike | null = null;
   private wanted = false;
   private requesting = false;
+  /** The browser refused the lock: not asked again (phase changes call setWanted often) until the page is visible again. */
   private failed = false;
   private readonly listeners = new Set<() => void>();
 
@@ -71,7 +72,6 @@ export class ScreenWakeLock {
     }
     this.wanted = wanted;
     if (wanted) {
-      this.failed = false;
       void this.ensure();
     } else {
       this.drop();
@@ -79,8 +79,16 @@ export class ScreenWakeLock {
     this.notify();
   }
 
-  /** Call when the page becomes visible again: the browser released the lock while it was hidden. */
+  /**
+   * Call when the page becomes visible again: the browser released the lock while it was hidden. A remembered
+   * refusal is forgotten here, so the lock is asked for once more.
+   */
   handleVisible(): void {
+    if (!this.isVisible()) return;
+    if (this.failed) {
+      this.failed = false;
+      this.notify();
+    }
     if (this.wanted) void this.ensure();
   }
 
@@ -92,7 +100,7 @@ export class ScreenWakeLock {
   }
 
   private async ensure(): Promise<void> {
-    if (!this.api || !this.wanted || this.requesting || !this.isVisible()) return;
+    if (!this.api || !this.wanted || this.failed || this.requesting || !this.isVisible()) return;
     if (this.sentinel && !this.sentinel.released) return;
     this.requesting = true;
     try {
@@ -107,7 +115,8 @@ export class ScreenWakeLock {
         if (this.sentinel === sentinel) this.notify();
       });
     } catch {
-      // NotAllowedError: hidden page, battery saver, permissions policy. Shown as "unavailable"; retried on return.
+      // NotAllowedError: hidden page, battery saver, permissions policy. Shown as "unavailable"; asked once more when
+      // the page is visible again (handleVisible), not on every phase change.
       this.failed = true;
     } finally {
       this.requesting = false;

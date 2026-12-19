@@ -17,6 +17,7 @@ export {
   type VoiceCommandPrefs,
 } from './voicePrefs';
 export { OUTPUT_CHANGED_MESSAGE } from './errors';
+export { isDeviceOnlyCue } from './coach';
 export type { VoiceOption } from './coach';
 export type { VoicePackManifest } from './voicePack';
 

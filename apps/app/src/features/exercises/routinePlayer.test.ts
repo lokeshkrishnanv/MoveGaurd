@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getCue, type RoutinePlan } from '@moveguard/core';
+import voicePack from '../../../public/voice/manifest.json';
+import { isDeviceOnlyCue } from '../../services/audio/coach';
 import {
   ROUTINE_PROGRESS_KEY,
   buildRoutineLog,
@@ -56,6 +58,7 @@ describe('routine player reducer', () => {
 
     s = run(s, { type: 'tick', now: T0 + 31_000 });
     expect(s.phase).toBe('work');
+    expect(s.announce?.cueId).toBe('rest_over');
     s = run(s, { type: 'completeSet', now: T0 + 40_000 });
     expect(s.index).toBe(1);
     expect(s.items[0].setsCompleted).toBe(2);
@@ -148,6 +151,29 @@ describe('routine player reducer', () => {
     expect(hasProgressFor(plan)).toBe(false); // nothing done yet
   });
 
+  it('announces once when a rest between sets ends, by the timer or by skipping it', () => {
+    const resting = run(createPlayerState(plan, LOG_ID, T0), { type: 'completeSet', now: T0 });
+    const seq = resting.announce!.seq;
+    // still resting: nothing new
+    expect(run(resting, { type: 'tick', now: T0 + 29_000 }).announce?.seq).toBe(seq);
+    // the timer runs out
+    const timedOut = run(resting, { type: 'tick', now: T0 + 30_000 });
+    expect(timedOut).toMatchObject({ phase: 'work', announce: { cueId: 'rest_over', seq: seq + 1 } });
+    // later ticks with no timer say nothing more
+    expect(run(timedOut, { type: 'tick', now: T0 + 31_000 })).toBe(timedOut);
+    // skipping the rest says the same
+    expect(run(resting, { type: 'skipRest', now: T0 + 5000 })).toMatchObject({ phase: 'work', announce: { cueId: 'rest_over', seq: seq + 1 } });
+    // a paused rest does not run out
+    const paused = run(resting, { type: 'pause', now: T0 + 1000 }, { type: 'tick', now: T0 + 60_000 });
+    expect(paused).toMatchObject({ phase: 'rest', announce: { seq } });
+  });
+
+  it('moves to the next exercise with next_exercise, not rest_over', () => {
+    // the last set of an exercise goes straight on (no rest between exercises)
+    const s = run(createPlayerState(plan, LOG_ID, T0), { type: 'completeSet', now: T0 }, { type: 'skipRest', now: T0 }, { type: 'completeSet', now: T0 });
+    expect(s).toMatchObject({ index: 1, phase: 'work', announce: { cueId: 'next_exercise' } });
+  });
+
   it('only announces rest durations the cue catalog has', () => {
     expect(restCue(45)).toBe('rest_45s');
     expect(restCue(25)).toBe('set_complete');
@@ -160,6 +186,11 @@ describe('routine player reducer', () => {
       s = run(s, { ...a, now: T0 + 60_000 });
       if (s.announce && !said.includes(s.announce.cueId)) said.push(s.announce.cueId);
     }
-    for (const id of said) expect(getCue(id), id).toBeDefined();
+    expect(said).toContain('rest_over');
+    for (const id of said) {
+      expect(getCue(id), id).toBeDefined();
+      // recorded in the committed voice pack, or deliberately left to the device voice
+      expect(voicePack.cues.includes(id) || isDeviceOnlyCue(id), id).toBe(true);
+    }
   });
 });

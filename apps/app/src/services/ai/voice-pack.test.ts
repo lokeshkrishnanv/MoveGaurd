@@ -19,7 +19,14 @@ interface VoicePackModule {
   writeManifest(dir: string, manifest: Record<string, unknown>): string;
   isMp3(bytes: Uint8Array): boolean;
   loadEnvFile(path: string, env: Record<string, string | undefined>): boolean;
-  loadCues(): { id: string; text: string }[];
+  loadCues(): Cue[];
+  isPackCue(cue: Cue): boolean;
+  cuesToGenerate(cues: Cue[], only?: string[]): { cues: Cue[]; skipped: string[] };
+}
+interface Cue {
+  id: string;
+  text: string;
+  pack?: boolean;
 }
 
 // Non-literal specifiers: the scripts are plain .mjs (no type declarations), loaded at runtime only.
@@ -81,12 +88,28 @@ describe('voice-cue pack generator (no network)', () => {
     expect(env).toEqual({ ELEVENLABS_API_KEY: 'keep', ELEVENLABS_MODEL_ID: 'eleven_flash_v2_5' });
   });
 
-  it('covers every catalogued cue in the committed pack', async () => {
+  it('skips device-voice-only cues unless they are named explicitly', async () => {
+    const m = await load();
+    const cues: Cue[] = [
+      { id: 'a', text: 'A.' },
+      { id: 'b', text: 'B.', pack: false },
+      { id: 'c', text: 'C.', pack: true },
+    ];
+    expect(m.cuesToGenerate(cues)).toEqual({ cues: [cues[0], cues[2]], skipped: ['b'] });
+    expect(m.cuesToGenerate(cues, ['b']).cues).toEqual([cues[1]]);
+    // the real catalogue: rest_over has no recorded audio on purpose (the device voice speaks it)
+    expect(m.loadCues().find((c) => c.id === 'rest_over')).toMatchObject({ pack: false });
+    expect(m.cuesToGenerate(m.loadCues()).skipped).toContain('rest_over');
+  });
+
+  it('covers every catalogued pack cue in the committed pack (device-voice-only cues excluded)', async () => {
     const m = await load();
     const manifest = JSON.parse(readFileSync(new URL('../../../public/voice/manifest.json', import.meta.url), 'utf8')) as { cues: string[]; voices: Voice[]; attribution: string };
     expect(manifest.attribution).toBe(m.ATTRIBUTION);
     expect(manifest.voices).toHaveLength(2);
-    expect([...manifest.cues].sort()).toEqual(m.loadCues().map((c) => c.id).sort());
+    const catalogue = m.loadCues();
+    expect([...manifest.cues].sort()).toEqual(catalogue.filter((c) => m.isPackCue(c)).map((c) => c.id).sort());
+    for (const c of catalogue.filter((x) => !m.isPackCue(x))) expect(manifest.cues, c.id).not.toContain(c.id);
     for (const v of manifest.voices) {
       const bytes = readFileSync(new URL(`../../../public/voice/${v.key}/${manifest.cues[0]}.mp3`, import.meta.url));
       expect(bytes.length).toBeGreaterThan(1000);

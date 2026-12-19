@@ -99,6 +99,28 @@ describe('CaptureController with a stale page or an old session', () => {
     expect(c.getSnapshot().state.blocked).toBe('finished');
   });
 
+  it('names the stored session in the capture address once it is written, keeping history.state', async () => {
+    const routerState = { usr: { painReported: true }, key: 'entry-1', idx: 4 };
+    window.history.replaceState(routerState, '', '/assess/squat/capture');
+    try {
+      const store = new MemorySessionStore();
+      const cp = storedSession('reload-me', 'paused', 60_000);
+      await store.save(cp);
+      const c = resumeController(cp, store);
+      expect(window.location.search).toBe('');
+      await c.leave(); // the first write of this page
+      expect(window.location.pathname).toBe('/assess/squat/capture');
+      expect(new URLSearchParams(window.location.search).get('resume')).toBe('reload-me');
+      expect(window.history.state).toEqual(routerState);
+      // discarding takes the session out of the address again
+      await c.discard();
+      expect(window.location.search).toBe('');
+      expect(window.history.state).toEqual(routerState);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('resumes normally when the stored session is unchanged', async () => {
     const store = new MemorySessionStore();
     const cp = storedSession('ok', 'paused', 60_000);

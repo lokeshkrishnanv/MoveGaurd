@@ -11,10 +11,15 @@
  *   node scripts/generate-voice-cues.mjs --force        # regenerate everything
  *   options: --only <cueId,cueId>  --concurrency <n> (default 2)
  *
+ * Device-only cues (`"pack": false` in cues.json, e.g. rest_over) are not part of the pack: the app speaks them with
+ * the device voice, so recording them would only spend ElevenLabs credits. They are skipped unless named with --only.
+ * To move one into the pack, remove its `"pack": false` first (otherwise the app keeps using the device voice and the
+ * manifest does not list it), then run with --only <cueId>.
+ *
  * Env (process env first, then D:\MoveGuardData\secrets\moveguard.env if it exists; values are never printed):
  *   ELEVENLABS_API_KEY (required unless --dry-run), ELEVENLABS_MODEL_ID (default eleven_flash_v2_5),
  *   ELEVENLABS_VOICES (optional JSON [{"id","label","key"?}], first two are used).
- * The manifest lists only cues that exist for every voice. Afterwards scripts/build-ai-data.mjs is run so
+ * The manifest lists only pack cues that exist for every voice. Afterwards scripts/build-ai-data.mjs is run so
  * /api/ai-status reports the pack.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -73,6 +78,20 @@ export function resolvePackVoices(raw) {
 export function loadCues(root = repoRoot) {
   const data = JSON.parse(readFileSync(join(root, 'packages', 'core', 'data', 'cues.json'), 'utf8'));
   return (data.cues ?? []).filter((c) => /^[a-z0-9_]{1,64}$/.test(c.id) && typeof c.text === 'string' && c.text.trim());
+}
+
+/** True for cues the recorded pack covers; `"pack": false` marks a device-voice-only cue. */
+export function isPackCue(cue) {
+  return cue.pack !== false;
+}
+
+/**
+ * Cues to generate: with `only`, exactly the named cues (naming a device-only cue is the explicit request to record
+ * it); otherwise every pack cue. `skipped` lists the device-only cues left out.
+ */
+export function cuesToGenerate(cues, only) {
+  if (only?.length) return { cues: cues.filter((c) => only.includes(c.id)), skipped: [] };
+  return { cues: cues.filter(isPackCue), skipped: cues.filter((c) => !isPackCue(c)).map((c) => c.id) };
 }
 
 export const cuePath = (outDir, voiceKey, cueId) => join(outDir, voiceKey, `${cueId}.mp3`);
@@ -211,12 +230,16 @@ export async function main(argv = process.argv.slice(2)) {
   const apiKey = (process.env.ELEVENLABS_API_KEY ?? '').trim();
   const model = /^[a-z0-9._-]{1,64}$/i.test(process.env.ELEVENLABS_MODEL_ID ?? '') ? process.env.ELEVENLABS_MODEL_ID : DEFAULT_MODEL;
   const voices = resolvePackVoices(process.env.ELEVENLABS_VOICES);
-  let cues = loadCues();
-  if (only?.length) cues = cues.filter((c) => only.includes(c.id));
+  const { cues, skipped } = cuesToGenerate(loadCues(), only);
   const jobs = planJobs({ cues, voices, outDir: VOICE_DIR, force });
   const chars = jobs.reduce((n, j) => n + j.cue.text.length, 0);
 
   console.log(`voice pack: ${cues.length} cues x ${voices.length} voices (${voices.map((v) => `${v.key}=${v.voiceId}`).join(', ')}), model ${model}`);
+  if (skipped.length) console.log(`skipping ${skipped.length} device-voice-only cue(s) ("pack": false): ${skipped.join(', ')}`);
+  const namedDeviceOnly = cues.filter((c) => !isPackCue(c)).map((c) => c.id);
+  if (namedDeviceOnly.length) {
+    console.log(`note: ${namedDeviceOnly.join(', ')} ${namedDeviceOnly.length === 1 ? 'is' : 'are'} marked "pack": false; generating because named with --only. The app keeps using the device voice (and the manifest leaves ${namedDeviceOnly.length === 1 ? 'it' : 'them'} out) until the flag is removed from cues.json.`);
+  }
   console.log(`secrets file ${loaded ? 'found' : 'not found'}; API key ${apiKey ? 'present' : 'missing'}`);
   console.log(`${jobs.length} file(s) to generate (${chars} characters); ${cues.length * voices.length - jobs.length} already present`);
   if (dryRun) {
@@ -283,11 +306,11 @@ export async function main(argv = process.argv.slice(2)) {
     }
   });
 
-  const allCues = loadCues();
-  const cueIds = completeCueIds({ cues: allCues, voices: usable, outDir: VOICE_DIR });
+  const packCues = loadCues().filter(isPackCue);
+  const cueIds = completeCueIds({ cues: packCues, voices: usable, outDir: VOICE_DIR });
   if (cueIds.length > 0) {
     const path = writeManifest(VOICE_DIR, buildManifest({ model, voices: usable, cueIds }));
-    console.log(`manifest: ${path} (${cueIds.length}/${allCues.length} cues complete for all voices)`);
+    console.log(`manifest: ${path} (${cueIds.length}/${packCues.length} pack cues complete for all voices)`);
   } else {
     console.log('no complete cues yet: manifest not written');
   }

@@ -36,6 +36,8 @@ import { currentSessionOwner } from '../../../services/session/owner';
 import { isExpired } from '../../../services/session/rules';
 import { CaptureVoice, type SpokenCue } from './audio';
 import { ENCOURAGEMENT_CUES, RepCueSelector, repCues, setupCueFor, SetupCueThrottle } from './cues';
+import { formFrameValid } from './formSignals';
+import { FrameWatchdog, watchesFrames } from './frameWatchdog';
 import {
   captureReducer,
   hasUnsavedRecording,
@@ -51,6 +53,7 @@ import {
 import { LivePipeline } from './pipeline';
 import { SessionRecorder } from './recorder';
 import { CheckpointPolicy } from './checkpointPolicy';
+import { forgetSessionInAddress, rememberSessionInAddress } from './resumeAddress';
 import { blockReasonForConflict, staleSessionReason } from './sessionGuard';
 import { TrackingFailureTracker } from './trackingFailure';
 
@@ -137,6 +140,11 @@ export class CaptureController {
   private readonly failures = new TrackingFailureTracker();
   private readonly checkpoints: CheckpointPolicy;
   private readonly repCoach: RepCueSelector;
+  /** A camera that stops delivering frames without telling the page is handled like the camera ending. */
+  private readonly frameWatchdog = new FrameWatchdog({
+    watching: () => watchesFrames(this.state.phase, document.visibilityState === 'visible'),
+    onStall: () => this.interrupt('camera_ended'),
+  });
   private pipeline: LivePipeline | null = null;
   private recorder: SessionRecorder;
   private video: HTMLVideoElement | null = null;
@@ -196,7 +204,7 @@ export class CaptureController {
     this.state = initialCaptureState(!!resume);
     this.wakeLock = options.wakeLock ?? new ScreenWakeLock();
     this.checkpoints = new CheckpointPolicy(options.type);
-    this.repCoach = new RepCueSelector(options.type, this.protocol.liveCues);
+    this.repCoach = new RepCueSelector(options.type, this.protocol.liveCues, this.protocol.cameraSetup.view);
     this.voice = new CaptureVoice(this.protocol.liveCues, options.coach);
     this.recorder = new SessionRecorder(
       {
@@ -330,6 +338,8 @@ export class CaptureController {
       this.wakeLock.subscribe(() => this.emit()),
     );
     this.wakeLock.setWanted(wantsScreenAwake(this.state));
+    this.frameWatchdog.start();
+    this.cleanups.push(() => this.frameWatchdog.stop());
     const onBeforeUnload = (e: BeforeUnloadEvent): void => {
       if (hasUnsavedRecording(this.state)) {
         e.preventDefault();
@@ -480,6 +490,8 @@ export class CaptureController {
     } catch {
       /* nothing stored */
     }
+    // Going back to this history entry then opens a fresh setup, not a "discarded" notice.
+    forgetSessionInAddress(this.protocol.type, this.clientSessionId);
   }
 
   // ───────────────────────── state machine ─────────────────────────
@@ -693,6 +705,7 @@ export class CaptureController {
       this.recordingMs = 0;
       this.runRestarted = true;
     }
+    this.repCoach.newSegment();
     this.recorder.beginSegment(pt, pipeline.geometry);
     this.lastRecordingPt = null;
     if (resumed && this.recorder.completedReps > 0) this.voice.say('assessment_resumed', { interrupt: true });
@@ -705,6 +718,7 @@ export class CaptureController {
 
   /** Per-frame handler (RAW detector output). */
   private onPose = (r: RawPoseResult): void => {
+    this.frameWatchdog.frame();
     const pipeline = this.pipeline;
     const video = this.video;
     if (!pipeline || !video || !isLivePhase(this.state.phase)) return;
@@ -776,6 +790,11 @@ export class CaptureController {
     }
     if (this.lastRecordingPt !== null) this.recordingMs += Math.min(200, Math.max(0, raw.t - this.lastRecordingPt));
     this.lastRecordingPt = raw.t;
+    // Live form cues measure only frames tracking trusts (never glitch or collapse frames, never held landmarks).
+    if (this.recorder.recording && this.pipeline) {
+      const trusted = formFrameValid(verdict, res.tracking, res.smoothed.held);
+      this.repCoach.observe(this.recorder.toSessionT(raw.t), res.smoothed.landmarks, this.pipeline.geometry, trusted);
+    }
     const { events, newReps } = this.recorder.push(raw, res.smoothed, verdict === 'count');
     const n = this.recorder.completedReps;
     const required = this.protocol.requiredReps;
@@ -789,6 +808,12 @@ export class CaptureController {
           this.voice.say(cue, { dropIfBusy: cue.startsWith('rep_') || cue === 'last_rep' || ENCOURAGEMENT_CUES.has(cue) });
         }
         if (n >= required && this.tailUntilPt === null) this.tailUntilPt = raw.t + FINISH_TAIL_MS;
+      } else {
+        // Strikes are not counted aloud; the cadence of the detected strikes may ask for quicker steps.
+        for (const strike of events.filter((e) => e.kind === 'strike')) {
+          const cue = this.repCoach.next(strike);
+          if (cue) this.voice.say(cue);
+        }
       }
     }
     if (running && this.tailUntilPt === null && this.recordingMs >= RUNNING_TARGET_MS && n >= required) this.tailUntilPt = raw.t;
@@ -860,8 +885,11 @@ export class CaptureController {
   }
 
   private noteWritten(): void {
+    const first = !this.hasWritten;
     this.hasWritten = true;
     this.takeOverFrom = undefined;
+    // Once the session is stored, a reload of this page reopens it (?resume=) instead of a fresh camera setup.
+    if (first && this.mounted) rememberSessionInAddress(this.protocol.type, this.clientSessionId);
   }
 
   /** Sessions older than 72 hours are never continued or submitted (the movement may have changed since). */

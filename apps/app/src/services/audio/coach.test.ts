@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CoachingCue } from '@moveguard/core';
-import { createAudioCoach, type AudioCoachDeps, type CueProvider } from './coach';
+import { createAudioCoach, isDeviceOnlyCue, type AudioCoachDeps, type CueProvider, type CueSpeakContext } from './coach';
 import { AudioBlockedError, AudioOutputError, OUTPUT_CHANGED_MESSAGE } from './errors';
 import { AUDIO_SETTINGS_KEY } from './settings';
 
@@ -198,5 +198,82 @@ describe('AudioCoach queue', () => {
     coach.updateSettings({ provider: 'device', voiceId: 'voice-a' });
     coach.setAutoProvider('elevenlabs-pack', 'calm');
     expect(coach.getState().settings).toMatchObject({ provider: 'device', voiceId: 'voice-a' });
+  });
+});
+
+describe('device-voice-only cues', () => {
+  beforeEach(() => localStorage.clear());
+
+  /** Records who spoke what, and with which volume and voice; every speak finishes at once. */
+  function recording(name: string, log: string[], ctxs: CueSpeakContext[], available = true): CueProvider {
+    return {
+      canSpeak: () => available,
+      speak(cue, ctx) {
+        log.push(`${name}:${cue.id}`);
+        ctxs.push(ctx);
+        return Promise.resolve();
+      },
+    };
+  }
+
+  it('marks rest_over as device-only in the catalogue', () => {
+    expect(isDeviceOnlyCue('rest_over')).toBe(true);
+    expect(isDeviceOnlyCue('next_exercise')).toBe(false);
+  });
+
+  it('speaks a device-only cue with the device voice, never the voice pack or server voices, at the chosen volume', async () => {
+    const log: string[] = [];
+    const ctxs: CueSpeakContext[] = [];
+    const { coach } = setup({
+      providers: {
+        elevenlabs: recording('server', log, []),
+        'elevenlabs-pack': recording('pack', log, []), // claims every cue: it must still not be asked
+        device: recording('device', log, ctxs),
+      },
+    });
+    coach.updateSettings({ provider: 'elevenlabs', voiceId: 'server-voice', volume: 0.35 });
+    await coach.speakCue('rest_over');
+    await flush();
+    coach.updateSettings({ provider: 'elevenlabs-pack', voiceId: 'calm' });
+    await coach.speakCue('next_exercise'); // a pack cue still uses the pack
+    await flush();
+    expect(log).toEqual(['device:rest_over', 'pack:next_exercise']);
+    expect(ctxs[0]).toMatchObject({ volume: 0.35, voiceId: null }); // the device's default voice, not the server voice id
+  });
+
+  it('uses the chosen device voice, and stays silent when spoken cues are off', async () => {
+    const log: string[] = [];
+    const ctxs: CueSpeakContext[] = [];
+    const { coach, advance } = setup({ providers: { device: recording('device', log, ctxs) } });
+    coach.updateSettings({ provider: 'device', voiceId: 'voice-b' });
+    await coach.speakCue('rest_over');
+    await flush();
+    expect(ctxs[0]?.voiceId).toBe('voice-b');
+    advance(10_000);
+    coach.updateSettings({ muted: true });
+    await coach.speakCue('rest_over');
+    coach.updateSettings({ muted: false, volume: 0 });
+    await coach.speakCue('rest_over');
+    await flush();
+    expect(log).toEqual(['device:rest_over']);
+  });
+
+  it('skips a device-only cue quietly where speech synthesis is unavailable', async () => {
+    const log: string[] = [];
+    const { coach } = setup({
+      providers: { 'elevenlabs-pack': recording('pack', log, []), device: recording('device', log, [], false) },
+    });
+    coach.setAutoProvider('elevenlabs-pack', 'calm');
+    const states: boolean[] = [];
+    coach.subscribe((s) => states.push(s.speaking));
+    await coach.speakCue('rest_over');
+    await flush();
+    expect(log).toEqual([]);
+    expect(states).not.toContain(true); // never even queued
+    expect(coach.getState()).toMatchObject({ speaking: false, error: null, needsUnlock: false });
+    // the queue carries on normally afterwards
+    await coach.speakCue('next_exercise');
+    await flush();
+    expect(log).toEqual(['pack:next_exercise']);
   });
 });

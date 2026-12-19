@@ -71,13 +71,19 @@ export const QUALITY_THRESHOLDS = {
 /**
  * Gate timing (ANALYSIS_SPEC §13): quality window, continuous pass before the countdown, failures short enough
  * to ignore, and the hold-steady countdown. The app's live pipeline uses these values.
+ * `graceFrameIntervals`: on slow devices (about 1 to 3 fps) the grace grows to this many recent frame intervals,
+ * so one noisy or late frame never cancels the countdown.
  */
 export const QUALITY_GATE_TIMING = {
   windowMs: 1000,
   holdMs: 700,
   graceMs: 400,
+  graceFrameIntervals: 1.5,
   countdownMs: 3000,
 } as const;
+
+/** Recent update intervals used to estimate the frame interval (median, so one long pause does not count). */
+const GATE_INTERVAL_SAMPLES = 5;
 
 /** Display / priority order of the checks. */
 export const QUALITY_CHECK_ORDER: readonly QualityCheckId[] = [
@@ -465,27 +471,39 @@ export interface GateState {
   countdownMs: number | null;
 }
 
-/** Stateful helper implementing "pass continuously for 1.5 s, then a 3 s hold-steady countdown". */
+/** Stateful helper implementing "pass continuously for `holdMs`, then a 3 s hold-steady countdown". */
 export class QualityGate {
   private passingSince: number | null = null;
   private failSince: number | null = null;
+  private lastUpdateAt: number | null = null;
+  private intervals: number[] = [];
 
   /**
    * holdMs: continuous passing before the countdown (short, so capture starts quickly once the person is in place).
    * graceMs: a failure shorter than this (one noisy frame, a hand passing the lens) is ignored instead of resetting.
+   * graceFrameIntervals: the grace is at least this many recent update intervals, so at 1 to 3 fps (where 400 ms is
+   * shorter than one frame) a single bad frame is still ignored. Each update() is taken as one frame.
    */
   constructor(
     public holdMs: number = QUALITY_GATE_TIMING.holdMs,
     public countdownMs: number = QUALITY_GATE_TIMING.countdownMs,
     public graceMs: number = QUALITY_GATE_TIMING.graceMs,
+    public graceFrameIntervals: number = QUALITY_GATE_TIMING.graceFrameIntervals,
   ) {}
+
+  /** The grace in force: the larger of `graceMs` and `graceFrameIntervals` × the median recent update interval. */
+  get effectiveGraceMs(): number {
+    if (!this.intervals.length) return this.graceMs;
+    return Math.max(this.graceMs, this.graceFrameIntervals * median(this.intervals));
+  }
 
   update(report: QualityReport, nowMs: number): GateState {
     if (!Number.isFinite(nowMs)) return { open: false, passingForMs: 0, countdownMs: null };
+    this.noteUpdate(nowMs);
     if (!report.allRequiredPass) {
       if (this.passingSince === null) return { open: false, passingForMs: 0, countdownMs: null };
       if (this.failSince === null) this.failSince = nowMs;
-      if (nowMs - this.failSince >= this.graceMs) {
+      if (nowMs - this.failSince >= this.effectiveGraceMs) {
         this.passingSince = null;
         this.failSince = null;
         return { open: false, passingForMs: 0, countdownMs: null };
@@ -501,8 +519,19 @@ export class QualityGate {
     return { open: true, passingForMs, countdownMs: remaining };
   }
 
+  /** Clear the gate. The frame-interval estimate starts again too (a pause or a new camera is not a frame interval). */
   reset(): void {
     this.passingSince = null;
     this.failSince = null;
+    this.lastUpdateAt = null;
+    this.intervals = [];
+  }
+
+  private noteUpdate(nowMs: number): void {
+    if (this.lastUpdateAt !== null && nowMs > this.lastUpdateAt) {
+      this.intervals.push(nowMs - this.lastUpdateAt);
+      if (this.intervals.length > GATE_INTERVAL_SAMPLES) this.intervals.shift();
+    }
+    this.lastUpdateAt = nowMs;
   }
 }

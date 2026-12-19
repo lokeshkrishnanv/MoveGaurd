@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ScreenWakeLock, type WakeLockApi, type WakeLockSentinelLike } from './wakeLock';
 
 class FakeSentinel implements WakeLockSentinelLike {
@@ -100,6 +100,46 @@ describe('ScreenWakeLock', () => {
     await flush();
     expect(sentinels).toHaveLength(1);
     expect(refused.status).toBe('held');
+  });
+
+  it('remembers a refusal across phase changes until the page is visible again, then asks once more', async () => {
+    const { api, sentinels, setFail } = fakeApi({ fail: true });
+    const request = vi.spyOn(api, 'request');
+    let visible = true;
+    const lock = new ScreenWakeLock(api, () => visible);
+    lock.setWanted(true);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(lock.status).toBe('unavailable');
+    // Every phase change calls setWanted: none of them asks again (countdown, recording, pause, resume...).
+    lock.setWanted(true);
+    lock.setWanted(false);
+    lock.setWanted(true);
+    lock.setWanted(true);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(lock.status).toBe('unavailable');
+    // A visibility event while still hidden changes nothing.
+    visible = false;
+    lock.handleVisible();
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    // Visible again: exactly one more request, and a second refusal is remembered again.
+    visible = true;
+    lock.handleVisible();
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+    lock.setWanted(true);
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(lock.status).toBe('unavailable');
+    // Once the browser allows it again, the next return to the page gets the lock.
+    setFail(false);
+    lock.handleVisible();
+    await flush();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(sentinels).toHaveLength(1);
+    expect(lock.status).toBe('held');
   });
 
   it('releases a lock that arrives after it stopped being wanted', async () => {

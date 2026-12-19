@@ -168,7 +168,7 @@ const PROTOCOLS: Readonly<Record<AssessmentType, AssessmentProtocol>> = {
       SKIP_IF_PAIN,
       STOP_IF_PAIN,
     ],
-    liveCues: [...COMMON_CUES, 'knees_aligned', 'hips_level', 'controlled_movement', 'switch_sides', 'good_rep', ...repCues(10), 'last_rep'],
+    liveCues: [...COMMON_CUES, 'knees_aligned', 'hips_level', 'trunk_steady', 'controlled_movement', 'switch_sides', 'good_rep', ...repCues(10), 'last_rep'],
     equipment: ['A wall, rail or sturdy chair to hold for balance', 'A phone or laptop camera'],
   },
   running: {

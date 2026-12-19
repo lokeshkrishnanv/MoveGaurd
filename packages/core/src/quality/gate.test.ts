@@ -275,4 +275,66 @@ describe('QualityGate', () => {
     g.reset();
     expect(g.update(pass, 4600).open).toBe(false);
   });
+
+  const closed = { open: false, passingForMs: 0, countdownMs: null };
+
+  it('at 30 fps keeps the 400 ms grace: a 300 ms blip is ignored, a 400 ms failure resets', () => {
+    const g = new QualityGate();
+    const frame = 1000 / 30;
+    let t = 0;
+    for (; t < 2000; t += frame) g.update(pass, t);
+    expect(g.update(pass, t).open).toBe(true);
+    expect(g.effectiveGraceMs).toBe(400);
+    t += frame;
+    const blipStart = t;
+    for (; t < blipStart + 300; t += frame) expect(g.update(fail, t).open).toBe(true);
+    expect(g.update(pass, t).passingForMs).toBeCloseTo(t, 6);
+    t += frame;
+    const failStart = t;
+    let state = g.update(fail, t);
+    while (t - failStart < 400) {
+      expect(state.open).toBe(true);
+      t += frame;
+      state = g.update(fail, t);
+    }
+    expect(state).toEqual(closed);
+  });
+
+  it('at 2 fps ignores one or two bad frames and resets only after three in a row', () => {
+    const g = new QualityGate();
+    let t = 0;
+    for (; t <= 2000; t += 500) g.update(pass, t);
+    // one frame every 500 ms: the grace becomes 1.5 frames (750 ms) instead of 400 ms
+    expect(g.effectiveGraceMs).toBe(750);
+    expect(g.update(fail, t).open).toBe(true);
+    expect(g.update(pass, (t += 500)).open).toBe(true);
+    // two bad frames in a row: a fixed 400 ms grace would cancel the countdown here
+    expect(g.update(fail, (t += 500)).open).toBe(true);
+    expect(g.update(fail, (t += 500)).open).toBe(true);
+    expect(g.update(pass, (t += 500)).passingForMs).toBe(t);
+    // a failure lasting three frames (1 s) is real: everything resets
+    expect(g.update(fail, (t += 500)).open).toBe(true);
+    expect(g.update(fail, (t += 500)).open).toBe(true);
+    expect(g.update(fail, (t += 500))).toEqual(closed);
+    expect(g.update(pass, (t += 500)).passingForMs).toBe(0);
+
+    // the same frames with a fixed 400 ms grace (no frame-interval allowance) reset after two bad frames
+    const fixed = new QualityGate(700, 3000, 400, 0);
+    let u = 0;
+    for (; u <= 2000; u += 500) fixed.update(pass, u);
+    expect(fixed.update(fail, u).open).toBe(true);
+    expect(fixed.update(fail, (u += 500))).toEqual(closed);
+  });
+
+  it('estimates the frame interval from recent updates and starts again after a reset', () => {
+    const g = new QualityGate();
+    expect(g.effectiveGraceMs).toBe(400);
+    for (let t = 0; t <= 3000; t += 1000) g.update(pass, t);
+    expect(g.effectiveGraceMs).toBe(1500); // 1 fps
+    g.reset();
+    expect(g.effectiveGraceMs).toBe(400);
+    // one long pause among regular 30 fps updates does not stretch the grace (median of recent intervals)
+    for (const t of [0, 33, 66, 100, 700, 733]) g.update(pass, t);
+    expect(g.effectiveGraceMs).toBe(400);
+  });
 });

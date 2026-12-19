@@ -3,8 +3,9 @@
  * `mg-routine-progress` so a reload, call or tab switch resumes where the person left off (restored paused).
  *
  * Per item: sets × (one side, or left then right when `perSide`). Rep items are marked complete by the person;
- * timed items (`holdSec`) run a countdown. Between sets a rest countdown runs (`restSec`). The last set of an item
- * moves on to the next item; the last item ends the routine (`done`), after which the page saves the log.
+ * timed items (`holdSec`) run a countdown. Between sets a rest countdown runs (`restSec`); when it ends, or the person
+ * skips it, "Rest over. Start the next set." is announced. The last set of an item moves on to the next item
+ * ("Next exercise."); the last item ends the routine (`done`), after which the page saves the log.
  */
 import type { CueId, RoutineItem, RoutineLogInput, RoutinePlan } from '@moveguard/core';
 
@@ -111,6 +112,15 @@ export function isItemComplete(state: PlayerState, plan: RoutinePlan, index: num
   return !!item && state.items[index].setsCompleted >= item.sets;
 }
 
+/**
+ * A rest between two sets of the same exercise is over (rests only ever run between sets of one exercise; moving to
+ * the next exercise is announced with next_exercise instead). rest_over is a device-voice-only cue: the voice pack
+ * has no recording of it, so the coach speaks it with the device voice, within the same mute and volume settings.
+ */
+function endRest(state: PlayerState): PlayerState {
+  return { ...state, phase: 'work', timer: null, announce: announce(state, 'rest_over') };
+}
+
 function goTo(state: PlayerState, plan: RoutinePlan, index: number, now: number, cue: CueId | null): PlayerState {
   if (index >= plan.items.length) {
     const allDone = plan.items.every((_, i) => isItemComplete(state, plan, i));
@@ -169,15 +179,13 @@ export function playerReducer(state: PlayerState, action: PlayerAction, plan: Ro
       if (state.paused || !state.timer || state.timer.runningSince === null) return state;
       if (timerRemainingMs(state.timer, action.now) > 0) return state;
       if (state.phase === 'hold') return completeCurrent({ ...state, timer: null }, plan, action.now);
-      // Rest between sets of the same exercise ends on screen only: no catalogued cue says "start the next set"
-      // (moving to the next exercise is announced by next_exercise).
-      if (state.phase === 'rest') return { ...state, phase: 'work', timer: null };
+      if (state.phase === 'rest') return endRest(state);
       return state;
     }
 
     case 'skipRest':
       if (state.phase !== 'rest') return state;
-      return { ...state, phase: 'work', timer: null };
+      return endRest(state);
 
     case 'pause': {
       if (state.paused || state.phase === 'done') return state;

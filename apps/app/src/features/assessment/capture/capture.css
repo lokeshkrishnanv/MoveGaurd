@@ -250,6 +250,9 @@
 }
 
 .cap__panel {
+  /* Containing block for absolutely positioned descendants (the visually hidden check labels): without it they
+     escape the panel's scrolling and make the whole capture screen scroll on phones. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--mg-space-4);
@@ -483,6 +486,9 @@
   cursor: pointer;
 }
 .cap__bar .vc__bubble-close:focus-visible { outline: 2px solid var(--mg-focus); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .cap__bar .vc__bubble-close { min-height: 44px; }
+}
 /* Blocked or missing microphone: struck-through icon plus a dashed outline (not colour alone). */
 .cap__bar .vc--mic-problem .vc__button { border-style: dashed; }
 
@@ -522,6 +528,20 @@
 }
 @media (max-width: 899px) and (min-height: 900px) {
   .cap__panel { max-height: 40dvh; }
+}
+/* Phones turned sideways: picture and guidance side by side. Stacked, a 390 px tall screen left a 200 px strip of
+   picture and a panel whose Pause and Finish buttons had to be scrolled into view. */
+@media (max-width: 899px) and (max-height: 560px) and (orientation: landscape) {
+  .cap__body {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 40%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .cap__panel {
+    border-top: 0;
+    border-left: 1px solid var(--mg-lab-line);
+    max-height: none;
+    padding: var(--mg-space-3) var(--mg-space-4);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

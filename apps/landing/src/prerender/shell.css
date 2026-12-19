@@ -1,0 +1,66 @@
+/*
+ * Build-time static page (src/prerender). The .lp-shell-* elements exist only until React's first commit replaces
+ * the static page; everything else on it uses the site's own classes. The last rule is the first-load screen's.
+ */
+
+/* Header theme switch: the static page carries one per theme; theme-init.js sets data-theme before the first paint. */
+.lp-shell-theme {
+  display: contents;
+}
+:root:not([data-theme='dark']) .lp-shell-theme--dark,
+[data-theme='dark'] .lp-shell-theme--light {
+  display: none;
+}
+
+/*
+ * Hero at rest: the pendulum line hangs straight down through the centre of the object zone and State B shows to its
+ * right (Hero.tsx measures this and writes it as the State B layer's clip-path before its first paint). The patch
+ * paints State B's background there; the twins redraw the figure label and the variation block in State B's palette.
+ * Both keep the State B layer's custom properties and background but sit in the grid, not over the whole hero.
+ */
+.mg-hero .mg-hero__layer--b.lp-shell-b {
+  position: relative;
+  inset: auto;
+  clip-path: none;
+}
+.mg-hero .mg-hero__layer--b.lp-shell-twin {
+  z-index: 2;
+  background: none;
+}
+/* The twins sit inside State A's layer here: undo its one descendant rule (the selected tab's ink underline). */
+.mg-hero .mg-hero__layer--a .lp-shell-twin .mg-hero__tab::after {
+  background: var(--tab-accent);
+}
+
+/*
+ * Stacked hero: the wipe window runs from 56 px above the object zone (Hero.tsx STACKED_WINDOW_TOP; the zone has a
+ * 64 px top margin) to 28 px below the statement row, right of the zone's centre (the zone is the right 56 %).
+ * The hero's overflow clips the patch at its right edge.
+ */
+.mg-hero .mg-hero__layer--b.lp-shell-patch {
+  z-index: 1;
+  grid-row: stage-start / figure-end;
+  grid-column: stage-start / stage-end;
+  margin: calc(64px - 56px) -100vw -28px 72%;
+}
+/* The variation block lies outside the stacked window. */
+.mg-hero .mg-hero__variation.lp-shell-twin {
+  display: none;
+}
+
+/* Wide hero (the media query of hero.css): the window is the whole hero, State B right of the object zone's centre. */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .mg-hero .mg-hero__layer--b.lp-shell-patch {
+    grid-row: 1 / -1;
+    grid-column: 1 / 5;
+    margin: calc(-1 * var(--hero-pad-top)) -100vw calc(-1 * var(--hero-pad-bottom)) 50%;
+  }
+  .mg-hero .mg-hero__variation.lp-shell-twin {
+    display: block;
+  }
+}
+
+/* The visitor has already read the static page (prerender/handover.ts): the first-load screen would only hide it. */
+[data-mg-static-seen] .lp-first-load {
+  display: none;
+}

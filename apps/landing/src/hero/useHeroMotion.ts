@@ -9,6 +9,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { createScope, createTimeline, splitText, stagger, utils, type Scope, type Timeline } from 'animejs';
 import type { VariationId } from '../models';
+import { claimStaticHero } from '../prerender/handover';
 import { getVariation } from './variations';
 
 export interface MotionCallbacks {
@@ -51,6 +52,11 @@ export function useHeroMotion(root: RefObject<HTMLElement | null>, callbacks: Re
 
     scope.add(() => {
       if (scope.matches.reduceMotion) return;
+      // The visitor already reads the static hero (src/prerender): keep the copy in place, only give the first push.
+      if (claimStaticHero()) {
+        createTimeline().call(() => callbacks.current.introSwing(), 520);
+        return;
+      }
       const intro = createTimeline({ defaults: { ease: 'out(4)' } });
       LAYERS.forEach((layer, i) => {
         const title = el.querySelector<HTMLElement>(`${layer} [data-hero-title]`);

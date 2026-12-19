@@ -15,13 +15,26 @@ __pycache__/
 .pytest_cache/
 # generated assets (re-created by scripts)
 apps/app/public/mediapipe/
-# local secrets
+# local secrets and credentials (never commit them)
 services/api/*.json.key
 serviceAccount*.json
+service-account*.json
+*-firebase-adminsdk-*.json
+credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+.vercel/
+.firebase/
+.claude/settings.local.json
 
 # Python virtual environments anywhere
 .venv/
 **/.venv/
 *.egg-info/
 model-checkpoints/
+# Strix security scan results (scripts/strix-scan.ps1)
+strix_runs/
 

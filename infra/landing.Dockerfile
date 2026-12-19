@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # MoveGuard landing site: Vite build on Node, static files served by unprivileged nginx.
 #
 # Build with the repository root as the context:
@@ -10,10 +8,13 @@
 #   docker run --rm -p 8080:8080 moveguard-landing        # then open http://localhost:8080
 #
 # Every build argument is PUBLIC: it is compiled into the JavaScript bundle. Never pass secrets.
-# Pin NODE_IMAGE / NGINX_IMAGE to digests (image@sha256:...) for reproducible production builds.
+# Base images are pinned by digest (the tag only documents what was pinned), so a re-pushed or compromised tag
+# cannot change a build. To update: `docker buildx imagetools inspect node:24-slim` (and the nginx image),
+# copy the index digest, rebuild and test. No `# syntax=` line: BuildKit's built-in frontend is used, so no
+# Dockerfile frontend image is pulled at build time.
 
-ARG NODE_IMAGE=node:24-slim
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:stable-alpine
+ARG NODE_IMAGE=node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 
 # ------------------------------------------------------------------------------------------ build
 FROM ${NODE_IMAGE} AS build

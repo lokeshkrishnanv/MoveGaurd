@@ -2,9 +2,9 @@
 /**
  * Shared, dependency-free helpers for infra/security-headers.json.
  *
- * Used by infra/render-nginx.mjs (nginx templates), scripts/serve-static.mjs (local production
- * preview) and infra/*.test.ts, so every consumer derives the headers, cache rules and 404/SPA
- * routing in exactly the same way.
+ * Used by infra/render-nginx.mjs (nginx templates), infra/render-vercel.mjs (Vercel configuration),
+ * scripts/serve-static.mjs (local production preview) and infra/*.test.ts, so every consumer derives
+ * the headers, cache rules and 404/SPA routing in exactly the same way.
  */
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +14,16 @@ import { fileURLToPath } from 'node:url';
 /**
  * @typedef {object} AppHeaderSpec
  * @property {string} contentSecurityPolicy CSP template; the app's may contain ${API_ORIGIN}
+ * @property {readonly string[]} [cloudOnlySources] CSP sources needed only in cloud mode; removed from the
+ *   policy when there is no API origin (device-only builds never contact them)
  * @property {Record<string, string>} headers sent on every response
  * @property {Record<string, string>} httpsOnlyHeaders sent only when the request arrived over HTTPS
+ * @property {readonly string[]} [crossOriginResourcePaths] files other sites may embed (exact paths), sent
+ *   with Cross-Origin-Resource-Policy: cross-origin
  */
+
+/** Header that crossOriginResourcePaths relax. */
+export const CORP_HEADER = 'Cross-Origin-Resource-Policy';
 
 /**
  * @typedef {object} HeaderConfig
@@ -25,12 +32,16 @@ import { fileURLToPath } from 'node:url';
  */
 
 /**
- * @typedef {'index' | 'asset' | 'hidden' | 'wasm' | 'strict' | 'spa'} RouteKind
+ * @typedef {'index' | 'asset' | 'hidden' | 'wasm' | 'strict' | 'spa' | 'other'} RouteKind
  * @typedef {object} Route
  * @property {RouteKind} kind
  * @property {string} cacheControl Cache-Control for successful (2xx/304) responses. Error responses
  *   carry none, except 'hidden' routes, which only ever answer 404 and send this value on it.
- * @property {boolean} spaFallback true when a missing file is answered with /index.html
+ * @property {boolean} spaFallback true for client routes: a missing file is answered with the SPA shell
+ *   (/index.html, or <path>.html when the build has a page of that name) and status 200
+ * @property {boolean} notFoundShell true when a missing file is answered with status 404 and the build's own
+ *   /404.html (or else the SPA shell) as the body, so the app still renders its not-found page while crawlers,
+ *   link checkers and monitors see a 404
  */
 
 export const HEADERS_FILE = fileURLToPath(new URL('./security-headers.json', import.meta.url));
@@ -60,6 +71,86 @@ export const STRICT_PREFIXES = Object.freeze({
   landing: Object.freeze([]),
   app: Object.freeze(['/mediapipe/', '/models/']),
 });
+
+/**
+ * Client-side routes of each single-page app, as declared in apps/landing/src/App.tsx and apps/app/src/App.tsx
+ * (infra/security-headers.test.ts keeps the lists in step). Only these paths get the SPA shell (or a page of
+ * their own, such as the landing build's privacy.html) with status 200; every other path that is not a file is a
+ * 404 whose body is the build's 404.html or the shell, so the app renders its not-found page. `:name` stands for
+ * one path segment. Used by nginx, serve-static and the Vercel configuration.
+ * @type {Readonly<Record<AppName, readonly string[]>>}
+ */
+export const CLIENT_ROUTES = Object.freeze({
+  landing: Object.freeze(['/', '/privacy', '/terms']),
+  app: Object.freeze([
+    '/',
+    '/welcome',
+    '/sign-in',
+    '/sign-up',
+    '/reset-password',
+    '/onboarding',
+    '/consent',
+    '/settings',
+    '/dashboard',
+    '/assess',
+    '/assess/recover',
+    '/assess/:type',
+    '/assess/:type/capture',
+    '/assess/session/:clientSessionId/processing',
+    '/results/:assessmentId',
+    '/routine',
+    '/routine/play',
+    '/exercises',
+    '/exercises/:exerciseId',
+    '/progress',
+    '/passport',
+    '/passport/report',
+    '/shared',
+    '/clinician',
+    '/clinician/athletes/:grantId',
+  ]),
+});
+
+const ROUTE_LITERAL = /^\/(?:[a-z0-9-]+|:[A-Za-z]+)(?:\/(?:[a-z0-9-]+|:[A-Za-z]+))*$/;
+
+/**
+ * Regular expression source (no anchors) for one client route: literal segments as-is, `:name` as one segment.
+ * Route patterns contain only lower-case letters, digits, hyphens and parameters, so nothing needs escaping
+ * and the result is valid in JavaScript, PCRE (nginx) and path-to-regexp groups (Vercel).
+ * @param {string} route
+ * @returns {string}
+ */
+export function routePatternSource(route) {
+  if (route === '/') return '/';
+  if (!ROUTE_LITERAL.test(route)) throw new Error(`Unsupported client route "${route}"`);
+  return route.replace(/:[A-Za-z]+/g, '[^/]+');
+}
+
+/**
+ * Anchored source matching any client route of the app, with an optional trailing slash.
+ * @param {AppName} app
+ * @returns {string}
+ */
+export function clientRoutesRegexSource(app) {
+  return `^(?:${CLIENT_ROUTES[app].map(routePatternSource).join('|')})/?$`;
+}
+
+/** @type {Map<AppName, RegExp>} */
+const clientRouteRegexes = new Map();
+
+/**
+ * @param {AppName} app
+ * @param {string} pathname decoded, normalised path starting with '/'
+ * @returns {boolean}
+ */
+export function isClientRoute(app, pathname) {
+  let regex = clientRouteRegexes.get(app);
+  if (!regex) {
+    regex = new RegExp(clientRoutesRegexSource(app));
+    clientRouteRegexes.set(app, regex);
+  }
+  return regex.test(pathname);
+}
 
 /**
  * @param {unknown} value
@@ -109,6 +200,27 @@ export function loadHeaderConfig(file = HEADERS_FILE) {
         assertSafeValue(`apps.${app}.${group}.${name}`, value, false);
       }
     }
+    if (spec.cloudOnlySources !== undefined) {
+      const sources = spec.cloudOnlySources;
+      if (!Array.isArray(sources)) throw new Error(`apps.${app}.cloudOnlySources: expected an array`);
+      const tokens = new Set(String(spec.contentSecurityPolicy).split(/[\s;]+/));
+      for (const source of sources) {
+        if (typeof source !== 'string' || !/^https:\/\/[a-z0-9.-]+$/.test(source)) {
+          throw new Error(`apps.${app}.cloudOnlySources: "${String(source)}" is not an https origin`);
+        }
+        if (!tokens.has(source)) throw new Error(`apps.${app}.cloudOnlySources: "${source}" is not in the CSP`);
+      }
+    }
+    if (spec.crossOriginResourcePaths !== undefined) {
+      const paths = spec.crossOriginResourcePaths;
+      if (!Array.isArray(paths)) throw new Error(`apps.${app}.crossOriginResourcePaths: expected an array`);
+      if (!(CORP_HEADER in spec.headers)) throw new Error(`apps.${app}: crossOriginResourcePaths needs ${CORP_HEADER} in headers`);
+      for (const p of paths) {
+        if (typeof p !== 'string' || !/^\/[a-z0-9-]+(\.[a-z0-9]+)+$/.test(p)) {
+          throw new Error(`apps.${app}.crossOriginResourcePaths: "${String(p)}" must be a top-level file such as /og-image.png`);
+        }
+      }
+    }
   }
   return /** @type {HeaderConfig} */ (raw);
 }
@@ -134,33 +246,40 @@ export function normalizeApiOrigin(value) {
 }
 
 /**
- * Substitutes ${API_ORIGIN} and normalises whitespace.
+ * Substitutes ${API_ORIGIN} and normalises whitespace. Without an API origin the app runs device-only, so the
+ * cloud-only sources (the Firebase Auth endpoints) are removed as well: an injected script could otherwise use
+ * them to send data to an attacker's own Firebase project.
  * @param {string} template
- * @param {{ apiOrigin?: string | null }} [options]
+ * @param {{ apiOrigin?: string | null, cloudOnlySources?: readonly string[] }} [options]
  * @returns {string}
  */
-export function renderCsp(template, { apiOrigin = '' } = {}) {
+export function renderCsp(template, { apiOrigin = '', cloudOnlySources = [] } = {}) {
   const origin = normalizeApiOrigin(apiOrigin);
+  const drop = new Set(origin === '' ? cloudOnlySources : []);
   return template
     .split(API_ORIGIN_PLACEHOLDER)
     .join(origin)
-    .replace(/\s+/g, ' ')
-    .replace(/ ;/g, ';')
-    .trim();
+    .split(';')
+    .map((directive) => directive.trim().split(/\s+/).filter((token) => token !== '' && !drop.has(token)).join(' '))
+    .filter((directive) => directive !== '')
+    .join('; ');
 }
 
 /**
- * The full set of security headers for one app.
+ * The full set of security headers for one app. `pathname` selects the per-path Cross-Origin-Resource-Policy
+ * (crossOriginResourcePaths); without it, the headers for every other path are returned.
  * @param {HeaderConfig} config
  * @param {AppName} app
- * @param {{ apiOrigin?: string | null, https?: boolean }} [options]
+ * @param {{ apiOrigin?: string | null, https?: boolean, pathname?: string }} [options]
  * @returns {Record<string, string>}
  */
-export function resolveHeaders(config, app, { apiOrigin = '', https = false } = {}) {
+export function resolveHeaders(config, app, { apiOrigin = '', https = false, pathname = '' } = {}) {
   const spec = config.apps[app];
+  const csp = renderCsp(spec.contentSecurityPolicy, { apiOrigin, cloudOnlySources: spec.cloudOnlySources ?? [] });
   /** @type {Record<string, string>} */
-  const headers = { 'Content-Security-Policy': renderCsp(spec.contentSecurityPolicy, { apiOrigin }), ...spec.headers };
+  const headers = { 'Content-Security-Policy': csp, ...spec.headers };
   if (https) Object.assign(headers, spec.httpsOnlyHeaders);
+  if (pathname !== '' && (spec.crossOriginResourcePaths ?? []).includes(pathname)) headers[CORP_HEADER] = 'cross-origin';
   return headers;
 }
 
@@ -192,18 +311,25 @@ export function parseCsp(policy) {
  *   ~ /\.   (hidden segment)     -> 'hidden' (404, no-store)
  *   ~* \.wasm$                   -> 'wasm'   (file or 404, application/wasm, revalidate)
  *   strict prefixes              -> 'strict' (file or 404, revalidate)
- *   /                            -> 'spa'    (file or /index.html, revalidate)
+ *   ~ <client routes>            -> 'spa'    (file, <path>.html or /index.html with 200, revalidate)
+ *   /                            -> 'other'  (file, or 404 with /404.html or the SPA shell as the body)
  * @param {AppName} app
  * @param {string} pathname decoded, normalised path starting with '/'
  * @returns {Route}
  */
 export function routeFor(app, pathname) {
-  if (pathname === '/index.html') return { kind: 'index', cacheControl: CACHE.revalidate, spaFallback: false };
-  if (pathname.startsWith('/assets/')) return { kind: 'asset', cacheControl: CACHE.immutable, spaFallback: false };
-  if (pathname.includes('/.')) return { kind: 'hidden', cacheControl: CACHE.none, spaFallback: false };
-  if (/\.wasm$/i.test(pathname)) return { kind: 'wasm', cacheControl: CACHE.revalidate, spaFallback: false };
-  if (STRICT_PREFIXES[app].some((prefix) => pathname.startsWith(prefix))) {
-    return { kind: 'strict', cacheControl: CACHE.revalidate, spaFallback: false };
-  }
-  return { kind: 'spa', cacheControl: CACHE.revalidate, spaFallback: true };
+  /** @param {RouteKind} kind @param {string} cacheControl @returns {Route} */
+  const route = (kind, cacheControl) => ({
+    kind,
+    cacheControl,
+    spaFallback: kind === 'spa',
+    notFoundShell: kind === 'other',
+  });
+  if (pathname === '/index.html') return route('index', CACHE.revalidate);
+  if (pathname.startsWith('/assets/')) return route('asset', CACHE.immutable);
+  if (pathname.includes('/.')) return route('hidden', CACHE.none);
+  if (/\.wasm$/i.test(pathname)) return route('wasm', CACHE.revalidate);
+  if (STRICT_PREFIXES[app].some((prefix) => pathname.startsWith(prefix))) return route('strict', CACHE.revalidate);
+  if (isClientRoute(app, pathname)) return route('spa', CACHE.revalidate);
+  return route('other', CACHE.revalidate);
 }

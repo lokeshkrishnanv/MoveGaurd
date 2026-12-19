@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import tarfile
 import zipfile
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import extract_ui_prmd as ex
-from uiprmd_adaption.adaption_client import safe_extract_tgz
+from uiprmd_adaption.adaption_client import UnsafeArchiveError, check_member, safe_extract_tgz
 from uiprmd_adaption.secrets import describe_secrets, load_secret, parse_env_file
 
 GOOD = "Segmented Movements/Vicon/Angles/m01_s01_e01_angles.txt"
@@ -59,6 +60,100 @@ def test_safe_extract_tgz_blocks_traversal(tmp_path):
     assert not (tmp_path / "evil.txt").exists()
 
 
+def _tar(path, members):
+    """Write a .tgz from (name, type, payload-or-linkname) tuples."""
+    with tarfile.open(path, "w:gz") as tf:
+        for name, kind, value in members:
+            info = tarfile.TarInfo(name)
+            info.type = kind
+            if kind in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+                info.linkname = value
+                tf.addfile(info)
+            elif kind == tarfile.REGTYPE:
+                info.size = len(value)
+                tf.addfile(info, io.BytesIO(value))
+            else:
+                tf.addfile(info)
+    return path
+
+
+CONFIG = ("adapter_config.json", tarfile.REGTYPE, b"{}")
+
+
+@pytest.mark.parametrize(
+    "member",
+    [
+        # The PoC (ml-checkpoint-tar-filter-cpython-3133): both link types used to be extracted without error.
+        ("hard.json", tarfile.LNKTYPE, "adapter_config.json"),
+        ("soft.json", tarfile.SYMTYPE, "adapter_config.json"),
+        # Link chains such as the published CVE-2025-4517 archive start with a link out of the folder.
+        ("escape", tarfile.SYMTYPE, ".."),
+        ("abs", tarfile.SYMTYPE, "/etc"),
+        ("dev", tarfile.CHRTYPE, b""),
+        ("blk", tarfile.BLKTYPE, b""),
+        ("pipe", tarfile.FIFOTYPE, b""),
+    ],
+    ids=lambda m: f"{m[0]}-{m[1]!r}",
+)
+def test_safe_extract_tgz_rejects_links_and_special_members(tmp_path, member):
+    archive = _tar(tmp_path / "ckpt.tgz", [CONFIG, member])
+    with pytest.raises(UnsafeArchiveError, match="not allowed"):
+        safe_extract_tgz(archive, tmp_path / "out")
+    # Nothing at all is written: every member is checked before extraction starts.
+    assert list((tmp_path / "out").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["/etc/evil.json", "C:/evil.json", "C:evil.json", "\\\\server\\share\\evil.json", "\\evil.json",
+     "a/../../evil.json", "a\\..\\..\\evil.json", "..", "adapter.json:stream"],
+)
+def test_safe_extract_tgz_rejects_unsafe_names(tmp_path, name):
+    archive = tmp_path / "ckpt.tgz"
+    with tarfile.open(archive, "w:gz") as tf:
+        for member_name, data in ((CONFIG[0], b"{}"), (name, b"x")):
+            info = tarfile.TarInfo(member_name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    with pytest.raises(tarfile.FilterError):
+        safe_extract_tgz(archive, tmp_path / "out")
+    assert list((tmp_path / "out").iterdir()) == []
+    assert not list(tmp_path.glob("evil*"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="reserved device names exist on Windows only")
+@pytest.mark.parametrize("name", ["CON", "nul.json", "checkpoint/COM1", "LPT9.txt"])
+def test_check_member_rejects_windows_device_names(tmp_path, name):
+    with pytest.raises(UnsafeArchiveError, match="reserved"):
+        check_member(tarfile.TarInfo(name), tmp_path / "out")
+
+
+def test_check_member_rejects_names_that_resolve_outside_dest(tmp_path):
+    info = tarfile.TarInfo("ok/../../outside.json")
+    with pytest.raises(UnsafeArchiveError):
+        check_member(info, tmp_path / "out")
+    # A NUL cannot travel in a tar header (it ends the name), but a crafted TarInfo is refused too.
+    with pytest.raises(UnsafeArchiveError):
+        check_member(tarfile.TarInfo("adapter\x00.json"), tmp_path / "out")
+    # A plain relative name inside the folder passes.
+    check_member(tarfile.TarInfo("ok/inside.json"), tmp_path / "out")
+
+
+def test_safe_extract_tgz_extracts_plain_files_and_folders(tmp_path):
+    archive = tmp_path / "ckpt.tgz"
+    with tarfile.open(archive, "w:gz") as tf:
+        folder = tarfile.TarInfo("./checkpoint")
+        folder.type = tarfile.DIRTYPE
+        tf.addfile(folder)
+        for name, data in (("./checkpoint/adapter_config.json", b"{}"), ("./checkpoint/adapter_model.safetensors", b"w")):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    files = safe_extract_tgz(archive, tmp_path / "out")
+    assert files == ["./checkpoint/adapter_config.json", "./checkpoint/adapter_model.safetensors"]
+    assert (tmp_path / "out" / "checkpoint" / "adapter_model.safetensors").read_bytes() == b"w"
+
+
 def test_secrets_parser_and_no_values_in_description(tmp_path, monkeypatch):
     env = tmp_path / "moveguard.env"
     env.write_text('# comment\nexport ADAPTION_API_KEY="pt_live_secret"\nEMPTY=\nOTHER=\'v\'\n', encoding="utf-8")
@@ -99,6 +194,23 @@ def test_safe_extract_handles_zstd_checkpoint(tmp_path):
     assert files == ["./adapter_config.json", "./adapter_model.safetensors"]
     assert (tmp_path / "out" / "adapter_config.json").read_bytes() == b"{}"
     assert not list(tmp_path.glob("*.unpacked.tar"))  # temporary plain tar is cleaned up
+
+
+def test_safe_extract_zstd_rejects_links(tmp_path):
+    import subprocess
+
+    from uiprmd_adaption.adaption_client import _bsdtar
+
+    tar = _bsdtar()
+    if not tar:
+        pytest.skip("bsdtar not available")
+    plain = _tar(tmp_path / "plain.tgz", [CONFIG, ("soft.json", tarfile.SYMTYPE, "adapter_config.json")])
+    archive = tmp_path / "best-checkpoint.tar.zst"
+    subprocess.run([tar, "--zstd", "-cf", str(archive), f"@{plain}"], check=True, capture_output=True)
+    with pytest.raises(UnsafeArchiveError):
+        safe_extract_tgz(archive, tmp_path / "out")
+    assert list((tmp_path / "out").iterdir()) == []
+    assert not list(tmp_path.glob("*.unpacked.tar"))
 
 
 def test_safe_extract_zstd_still_blocks_traversal(tmp_path):

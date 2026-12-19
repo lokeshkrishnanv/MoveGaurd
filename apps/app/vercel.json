@@ -5,9 +5,103 @@
       "maxDuration": 30
     }
   },
+  "cleanUrls": false,
+  "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|models/|mediapipe/|voice/).*)",
+      "source": "/welcome",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sign-in",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sign-up",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/reset-password",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/onboarding",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/consent",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/settings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/assess",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/assess/recover",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/assess/:type",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/assess/:type/capture",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/assess/session/:clientSessionId/processing",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/results/:assessmentId",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/routine",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/routine/play",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/exercises",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/exercises/:exerciseId",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/progress",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/passport",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/passport/report",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/shared",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/clinician",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/clinician/athletes/:grantId",
       "destination": "/index.html"
     }
   ],
@@ -17,7 +111,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; media-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
         {
           "key": "X-Content-Type-Options",
@@ -46,6 +140,24 @@
       ]
     },
     {
+      "source": "/((?!og-image\\.png).*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Resource-Policy",
+          "value": "same-origin"
+        }
+      ]
+    },
+    {
+      "source": "/og-image.png",
+      "headers": [
+        {
+          "key": "Cross-Origin-Resource-Policy",
+          "value": "cross-origin"
+        }
+      ]
+    },
+    {
       "source": "/assets/(.*)",
       "headers": [
         {
@@ -55,38 +167,11 @@
       ]
     },
     {
-      "source": "/models/(.*)",
+      "source": "/((?!assets/|api/|_vercel/).*)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=86400"
-        }
-      ]
-    },
-    {
-      "source": "/mediapipe/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=604800, stale-while-revalidate=86400"
-        }
-      ]
-    },
-    {
-      "source": "/voice/:voice/:file",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=86400, stale-while-revalidate=604800"
-        }
-      ]
-    },
-    {
-      "source": "/voice/manifest.json",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
+          "value": "no-cache"
         }
       ]
     },

@@ -9,7 +9,10 @@ description = "MoveGuard dataset preparation, training, evaluation and export pi
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 license = { text = "Proprietary (MoveGuard project). Third-party datasets keep their own licences; see moveguard_ml/registry/datasets.yaml." }
-# Compatible-release pins. The exact resolved set is recorded in requirements.lock.txt.
+# Compatible-release pins only: there is no lock file yet, so transitive versions float. For reproducible,
+# hash-checked installs, recreate the environment on Python 3.13.4 or newer (tarfile security fixes), then
+# generate one, e.g. `uv pip compile pyproject.toml --generate-hashes -o requirements.lock.txt`, and install
+# with `pip install --require-hashes -r requirements.lock.txt`.
 # torch is installed from the PyTorch CPU index (see README.md, "Environment"); the pin below accepts
 # both the CPU build (2.15.0+cpu) and a CUDA build (2.15.0+cu1xx) installed from the matching index.
 dependencies = [

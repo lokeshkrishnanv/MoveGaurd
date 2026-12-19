@@ -19,12 +19,17 @@
  *
  * Strict-Transport-Security is sent only for requests with X-Forwarded-Proto: https, exactly as nginx
  * does behind Cloud Run. Only GET and HEAD are served. Query strings are never logged.
+ *
+ * Hidden files are never served, also not through a link, a junction or a Windows 8.3 short name (ENV~1.LOC for
+ * .env.local): the real path of every file is checked. Requests must be addressed to localhost, an IP address or
+ * the --host name, so a web page cannot read the server through DNS rebinding (other Host values get 403).
  */
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isAppName, loadHeaderConfig, normalizeApiOrigin, resolveHeaders, routeFor } from '../infra/headers.mjs';
+import { CACHE, CORP_HEADER, isAppName, loadHeaderConfig, normalizeApiOrigin, resolveHeaders, routeFor } from '../infra/headers.mjs';
 
 /** @typedef {import('../infra/headers.mjs').AppName} AppName */
 
@@ -95,21 +100,69 @@ export function normalizeRequestPath(target) {
 }
 
 /**
- * @param {string} root absolute site root
+ * Looks up a file. The hidden-file rule in routeFor() only sees the request path, so the file's real path is
+ * checked again: on Windows every dotfile also has an 8.3 short name without the dot (.env.local is reachable as
+ * ENV~1.LOC), and a link or junction inside the folder can point at a hidden folder or outside the root.
+ * fs.promises.realpath (the native implementation) expands short names and follows links.
+ * @param {string} root real path of the site root
  * @param {string} pathname normalised request path
- * @returns {Promise<{ file: string, stat: fs.Stats } | null>} a regular file inside root, or null
+ * @returns {Promise<{ file: string, stat: fs.Stats } | 'denied' | null>} a regular file inside root, 'denied' for a
+ *   hidden or escaping path (answered like a hidden file), or null when there is no such file
  */
 async function findFile(root, pathname) {
-  // On Windows a colon would address an NTFS alternate data stream or a drive; never a dist file.
-  if (process.platform === 'win32' && pathname.includes(':')) return null;
+  if (process.platform === 'win32') {
+    // A colon would address an NTFS alternate data stream or a drive; never a dist file.
+    if (pathname.includes(':')) return null;
+    // "~" only occurs in 8.3 short names here (build output and public files never use it).
+    if (pathname.includes('~')) return 'denied';
+  }
   const file = path.resolve(root, `.${pathname}`);
   if (file !== root && !file.startsWith(root + path.sep)) return null;
+  let real;
   try {
-    const stat = await fs.promises.stat(file);
-    return stat.isFile() ? { file, stat } : null;
+    real = await fs.promises.realpath(file);
   } catch {
     return null;
   }
+  const relative = path.relative(root, real);
+  if (relative === '') return null;
+  if (path.isAbsolute(relative) || relative.split(path.sep).some((segment) => segment.startsWith('.'))) return 'denied';
+  try {
+    const stat = await fs.promises.stat(real);
+    return stat.isFile() ? { file: real, stat } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {http.ServerResponse} res
+ * @param {string} file
+ */
+function streamTo(res, file) {
+  const stream = fs.createReadStream(file);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
+
+const HOST_HEADER = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::\d{1,5})?$/i;
+
+/**
+ * DNS-rebinding guard: a web page can make the browser send requests to this server under the page's own domain
+ * name, so only requests addressed to localhost, an IP address or the name given with --host are answered.
+ * (Requests without a Host header do not come from browsers and are allowed.)
+ * @param {string | undefined} hostHeader
+ * @param {string} [boundHost] the --host value
+ * @returns {boolean}
+ */
+export function isAllowedHost(hostHeader, boundHost = '') {
+  if (hostHeader === undefined) return true;
+  const match = HOST_HEADER.exec(hostHeader.trim());
+  if (!match) return false;
+  const hostname = match[1].toLowerCase();
+  if (hostname === 'localhost') return true;
+  if (net.isIP(hostname.replace(/^\[(.*)\]$/, '$1')) !== 0) return true;
+  return boundHost !== '' && hostname === boundHost.toLowerCase();
 }
 
 /**
@@ -117,6 +170,7 @@ async function findFile(root, pathname) {
  * @property {AppName} app
  * @property {string} dir
  * @property {string} [apiOrigin]
+ * @property {string} [host] the interface name given with --host; requests may also be addressed to it
  * @property {(line: string) => void} [log]
  */
 
@@ -125,20 +179,22 @@ async function findFile(root, pathname) {
  * @param {StaticServerOptions} options
  * @returns {http.Server}
  */
-export function createStaticServer({ app, dir, apiOrigin = '', log = () => {} }) {
+export function createStaticServer({ app, dir, apiOrigin = '', host = '', log = () => {} }) {
   if (!isAppName(app)) throw new Error(`--app must be "landing" or "app" (got "${String(app)}")`);
-  const root = path.resolve(dir);
-  if (!fs.existsSync(path.join(root, 'index.html'))) {
-    throw new Error(`${root} has no index.html. Build the site first (npm run build:${app}).`);
+  const resolved = path.resolve(dir);
+  if (!fs.existsSync(path.join(resolved, 'index.html'))) {
+    throw new Error(`${resolved} has no index.html. Build the site first (npm run build:${app}).`);
   }
+  const root = fs.realpathSync.native(resolved);
   const config = loadHeaderConfig();
   const origin = normalizeApiOrigin(apiOrigin);
   const plainHeaders = resolveHeaders(config, app, { apiOrigin: origin, https: false });
   const httpsHeaders = resolveHeaders(config, app, { apiOrigin: origin, https: true });
+  const embeddable = new Set(config.apps[app].crossOriginResourcePaths ?? []);
 
   return http.createServer((req, res) => {
     const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase();
-    const security = forwardedProto === 'https' ? httpsHeaders : plainHeaders;
+    let security = forwardedProto === 'https' ? httpsHeaders : plainHeaders;
     /** @type {string} */
     let logPath = '-';
 
@@ -160,6 +216,10 @@ export function createStaticServer({ app, dir, apiOrigin = '', log = () => {} })
     };
 
     const handle = async () => {
+      if (!isAllowedHost(req.headers.host, host)) {
+        sendText(403, {}, 'Forbidden: unexpected Host header\n');
+        return;
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         sendText(405, { Allow: 'GET, HEAD' }, 'Method not allowed\n');
         return;
@@ -170,17 +230,45 @@ export function createStaticServer({ app, dir, apiOrigin = '', log = () => {} })
         return;
       }
       logPath = pathname;
+      if (embeddable.has(pathname)) security = { ...security, [CORP_HEADER]: 'cross-origin' };
       const route = routeFor(app, pathname);
       if (route.kind === 'hidden') {
         sendText(404, { 'Cache-Control': route.cacheControl }, 'Not found\n');
         return;
       }
       let found = await findFile(root, pathname);
+      if (found === 'denied') {
+        sendText(404, { 'Cache-Control': CACHE.none }, 'Not found\n');
+        return;
+      }
       let cacheControl = route.cacheControl;
-      if (!found && route.spaFallback) {
-        // Same as nginx `try_files $uri /index.html`: client routes get the SPA shell.
-        found = await findFile(root, '/index.html');
+      if (!found && (route.spaFallback || route.notFoundShell)) {
+        // Client routes, like nginx `try_files $uri $uri.html /index.html`: a page of that name or the SPA shell.
+        // Any other path, like nginx `error_page 404 /404.html` and Vercel: status 404 with the build's own
+        // 404.html (the landing build writes one) or else the SPA shell, so the app renders its not-found page.
+        const bare = pathname.replace(/\/$/, '');
+        const candidates = route.spaFallback
+          ? [...(bare !== '' ? [`${bare}.html`] : []), '/index.html']
+          : ['/404.html', '/index.html'];
+        for (const candidate of candidates) {
+          const shell = await findFile(root, candidate);
+          if (shell && shell !== 'denied') {
+            found = shell;
+            break;
+          }
+        }
         cacheControl = routeFor(app, '/index.html').cacheControl;
+        if (found && route.notFoundShell) {
+          res.writeHead(404, {
+            ...security,
+            'Content-Type': MIME_TYPES[path.extname(found.file).toLowerCase()] ?? DEFAULT_MIME,
+            'Content-Length': found.stat.size,
+          });
+          log(`${req.method} ${logPath} 404`);
+          if (req.method === 'HEAD') res.end();
+          else streamTo(res, found.file);
+          return;
+        }
       }
       if (!found) {
         sendText(404, {}, 'Not found\n');
@@ -212,9 +300,7 @@ export function createStaticServer({ app, dir, apiOrigin = '', log = () => {} })
         res.end();
         return;
       }
-      const stream = fs.createReadStream(file);
-      stream.on('error', () => res.destroy());
-      stream.pipe(res);
+      streamTo(res, file);
     };
 
     handle().catch(() => {
@@ -299,6 +385,7 @@ function main() {
       app: /** @type {AppName} */ (options.app),
       dir: options.dir,
       apiOrigin: options.app === 'app' ? options.apiOrigin : '',
+      host: options.host,
       log: options.quiet ? () => {} : (line) => console.log(`[serve-static] ${line}`),
     });
   } catch (error) {

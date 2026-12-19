@@ -15,7 +15,7 @@
     "build": "npm run build -w @moveguard/landing && npm run build -w @moveguard/app",
     "build:landing": "npm run build -w @moveguard/landing",
     "build:app": "npm run build -w @moveguard/app",
-    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/ui --noEmit && tsc -p apps/landing --noEmit && tsc -p apps/app --noEmit && tsc -p apps/annotate --noEmit",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/ui --noEmit && tsc -p apps/landing --noEmit && tsc -p apps/app --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "fetch:models": "node scripts/fetch-models.mjs",

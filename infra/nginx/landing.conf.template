@@ -52,6 +52,7 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
         add_header Strict-Transport-Security $mg_https_strict_transport_security always;
         add_header Cache-Control "no-store" always;
     }
@@ -65,6 +66,7 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
         add_header Strict-Transport-Security $mg_https_strict_transport_security always;
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
@@ -80,6 +82,21 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Strict-Transport-Security $mg_https_strict_transport_security always;
+        add_header Cache-Control "no-cache";
+    }
+
+    # Other sites may embed /og-image.png (link previews), so it is not limited to this origin.
+    location = /og-image.png {
+        try_files $uri =404;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "cross-origin" always;
         add_header Strict-Transport-Security $mg_https_strict_transport_security always;
         add_header Cache-Control "no-cache";
     }
@@ -92,12 +109,14 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
         add_header Strict-Transport-Security $mg_https_strict_transport_security always;
         add_header Cache-Control "no-cache";
     }
 
-    # Real files (favicon, theme-init.js, robots.txt) or the SPA shell for client routes such as /privacy and /terms.
-    location / {
+    # Body of the 404 for unknown paths (error_page below): the build's own 404.html if it has one, otherwise
+    # the SPA shell. The status stays 404 either way, and the SPA renders its not-found page.
+    location = /404.html {
         try_files $uri /index.html;
         add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -105,6 +124,37 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Strict-Transport-Security $mg_https_strict_transport_security always;
+        add_header Cache-Control "no-cache";
+    }
+
+    # Client routes of the single-page app (CLIENT_ROUTES.landing in infra/headers.mjs): a pre-rendered page of
+    # that name if the build has one, otherwise the SPA shell, with status 200.
+    location ~ "^(?:/|/privacy|/terms)/?$" {
+        try_files $uri $uri.html /index.html;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Strict-Transport-Security $mg_https_strict_transport_security always;
+        add_header Cache-Control "no-cache";
+    }
+
+    # Real files (favicon, theme-init.js, robots.txt). Any other path is a real 404 (body: the 404 page above).
+    location / {
+        try_files $uri =404;
+        error_page 404 /404.html;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
         add_header Strict-Transport-Security $mg_https_strict_transport_security always;
         add_header Cache-Control "no-cache";
     }

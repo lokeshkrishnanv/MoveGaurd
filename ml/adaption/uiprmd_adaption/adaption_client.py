@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import re
 import tarfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from .constants import DEFAULT_RUNS_DIR
@@ -105,15 +107,56 @@ def _zstd_to_tar(archive: Path) -> Path:
     return out
 
 
+class UnsafeArchiveError(tarfile.FilterError):
+    """A checkpoint archive member that is not a plain file or folder inside the destination."""
+
+
+def check_member(member: tarfile.TarInfo, dest: Path) -> None:
+    """Accept only a regular file or a folder whose relative name stays inside ``dest``.
+
+    The archive comes from a third party. The stdlib 'data' filter alone is not enough: CPython 3.13.3, which the
+    local virtual environments use, lacks the 2025 tarfile fixes (CVE-2025-4517, CVE-2025-4330, CVE-2025-4138,
+    CVE-2024-12718, CVE-2025-4435), whose exploits need link members. So links, devices and every other special
+    member are refused, as are absolute names, drive or stream names (":"), ".." segments (either separator) and,
+    on Windows, reserved device names; the resolved target path must lie inside ``dest``.
+    """
+    name = member.name
+    if not (member.isreg() or member.isdir()):
+        raise UnsafeArchiveError(f"{name!r}: links, devices and other special members are not allowed")
+    segments = re.split(r"[\\/]", name)
+    if (
+        not name
+        or "\x00" in name
+        or ":" in name
+        or PurePosixPath(name).is_absolute()
+        or PureWindowsPath(name).anchor
+        or ".." in segments
+    ):
+        raise UnsafeArchiveError(f"{name!r}: absolute names, drive or stream names and '..' are not allowed")
+    if os.name == "nt" and any(segment and os.path.isreserved(segment) for segment in segments):
+        # CON, NUL, COM1 and friends would address a device instead of creating a file.
+        raise UnsafeArchiveError(f"{name!r}: reserved Windows device names are not allowed")
+    root = dest.resolve()
+    target = (root / name).resolve()
+    if target != root and root not in target.parents:
+        raise UnsafeArchiveError(f"{name!r}: resolves outside the destination folder")
+
+
 def safe_extract_tgz(archive: Path, dest: Path) -> list[str]:
-    """Extract a checkpoint archive (gzip/bz2/xz/plain tar or zstd tar) with the stdlib 'data' filter
-    (blocks path traversal, absolute paths, links outside dest and device files)."""
+    """Extract a checkpoint archive (gzip/bz2/xz/plain tar or zstd tar).
+
+    Every member is checked first (``check_member``); one unsafe member rejects the whole archive before anything
+    is written. The checked members are then extracted with the stdlib 'data' filter as a second line of defence.
+    """
     dest.mkdir(parents=True, exist_ok=True)
     source = _zstd_to_tar(archive) if _is_zstd(archive) else archive
     try:
         with tarfile.open(source, "r:*") as tf:
-            tf.extractall(dest, filter="data")
-            return sorted(m.name for m in tf.getmembers() if m.isfile())
+            members = tf.getmembers()
+            for member in members:
+                check_member(member, dest)
+            tf.extractall(dest, members=members, filter="data")
+            return sorted(m.name for m in members if m.isfile())
     finally:
         if source != archive:
             source.unlink(missing_ok=True)

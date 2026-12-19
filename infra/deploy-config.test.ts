@@ -32,6 +32,14 @@ describe('Dockerfiles', () => {
         expect(source).toContain(`npm run build -w @moveguard/${app}`);
       });
 
+      it('pins both base images by digest and pulls no remote Dockerfile frontend', () => {
+        expect(source).toMatch(/^ARG NODE_IMAGE=node:24-slim@sha256:[0-9a-f]{64}$/m);
+        expect(source).toMatch(/^ARG NGINX_IMAGE=nginxinc\/nginx-unprivileged:stable-alpine@sha256:[0-9a-f]{64}$/m);
+        expect(source).not.toMatch(/^# *syntax=/m);
+        // Every FROM uses one of the pinned arguments.
+        for (const [, image] of source.matchAll(/^FROM (\S+)/gm)) expect(['${NODE_IMAGE}', '${NGINX_IMAGE}']).toContain(image);
+      });
+
       it('ends as the non-root nginx user', () => {
         const users = [...source.matchAll(/^USER (\S+)$/gm)].map((m) => m[1]);
         expect(users.at(-1)).toBe('101');
@@ -101,8 +109,13 @@ describe('Cloud Build config', () => {
 describe('deploy scripts', () => {
   for (const [name, source] of Object.entries({ 'deploy.sh': deploySh, 'deploy.ps1': deployPs1 })) {
     it(`${name}: least-privilege identities, pinned secrets, shared build config`, () => {
-      for (const role of ['roles/datastore.user', 'roles/firebaseauth.admin', 'roles/secretmanager.secretAccessor']) {
+      // The API reads and deletes users through a custom role (moveguardApiAuthUsers), never roles/firebaseauth.admin.
+      for (const role of ['roles/datastore.user', 'moveguardApiAuthUsers', 'roles/secretmanager.secretAccessor']) {
         expect(source, role).toContain(role);
+      }
+      const commands = source.replace(/[\\`]\r?\n/g, ' ').split(/\r?\n/);
+      for (const command of commands.filter((c) => c.includes('add-iam-policy-binding'))) {
+        expect(command).not.toContain('roles/firebaseauth.admin');
       }
       expect(source).not.toMatch(/roles\/(owner|editor)\b/);
       for (const svc of ['moveguard-api', 'moveguard-app', 'moveguard-landing', 'moveguard-web']) expect(source, svc).toContain(svc);

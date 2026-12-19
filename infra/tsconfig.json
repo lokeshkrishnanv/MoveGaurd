@@ -5,5 +5,5 @@
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["*.ts", "*.mjs", "../scripts/serve-static.mjs"]
+  "include": ["*.ts", "*.mjs", "../scripts/serve-static.mjs", "../scripts/deploy-vercel.mjs", "../scripts/fetch-models.mjs"]
 }

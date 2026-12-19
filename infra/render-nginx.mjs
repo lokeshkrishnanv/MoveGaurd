@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { APP_NAMES, CACHE, STRICT_PREFIXES, loadHeaderConfig } from './headers.mjs';
+import { APP_NAMES, CACHE, CORP_HEADER, STRICT_PREFIXES, clientRoutesRegexSource, loadHeaderConfig } from './headers.mjs';
 
 /** @typedef {import('./headers.mjs').AppName} AppName */
 /** @typedef {import('./headers.mjs').HeaderConfig} HeaderConfig */
@@ -44,12 +44,13 @@ const INDENT = '    ';
  * @param {AppName} app
  * @param {string} cacheControl
  * @param {boolean} errorsOnly
+ * @param {Record<string, string>} overrides header values that differ in this location
  * @returns {string[]}
  */
-function headerLines(config, app, cacheControl, errorsOnly) {
+function headerLines(config, app, cacheControl, errorsOnly, overrides) {
   const spec = config.apps[app];
   const lines = [`add_header Content-Security-Policy "${spec.contentSecurityPolicy}" always;`];
-  for (const [name, value] of Object.entries(spec.headers)) lines.push(`add_header ${name} "${value}" always;`);
+  for (const [name, value] of Object.entries({ ...spec.headers, ...overrides })) lines.push(`add_header ${name} "${value}" always;`);
   // httpsOnlyHeaders are emitted through maps defined at the top of the file (empty value = no header).
   for (const name of Object.keys(spec.httpsOnlyHeaders)) lines.push(`add_header ${name} $${httpsVariable(name)} always;`);
   lines.push(`add_header Cache-Control "${cacheControl}"${errorsOnly ? ' always' : ''};`);
@@ -64,15 +65,15 @@ function httpsVariable(headerName) {
 /**
  * @param {HeaderConfig} config
  * @param {AppName} app
- * @param {{ comment: string[], selector: string, directives: string[], cacheControl: string, errorsOnly?: boolean }} block
+ * @param {{ comment: string[], selector: string, directives: string[], cacheControl: string, errorsOnly?: boolean, overrides?: Record<string, string> }} block
  * @returns {string[]}
  */
-function location(config, app, { comment, selector, directives, cacheControl, errorsOnly = false }) {
+function location(config, app, { comment, selector, directives, cacheControl, errorsOnly = false, overrides = {} }) {
   return [
     ...comment.map((c) => `${INDENT}# ${c}`),
     `${INDENT}location ${selector} {`,
     ...directives.map((d) => `${INDENT}${INDENT}${d}`),
-    ...headerLines(config, app, cacheControl, errorsOnly).map((h) => `${INDENT}${INDENT}${h}`),
+    ...headerLines(config, app, cacheControl, errorsOnly, overrides).map((h) => `${INDENT}${INDENT}${h}`),
     `${INDENT}}`,
     '',
   ];
@@ -183,6 +184,18 @@ export function renderNginxTemplate(app, config = loadHeaderConfig()) {
     );
   }
 
+  for (const resource of spec.crossOriginResourcePaths ?? []) {
+    out.push(
+      ...location(config, app, {
+        comment: [`Other sites may embed ${resource} (link previews), so it is not limited to this origin.`],
+        selector: `= ${resource}`,
+        directives: ['try_files $uri =404;'],
+        cacheControl: CACHE.revalidate,
+        overrides: { [CORP_HEADER]: 'cross-origin' },
+      }),
+    );
+  }
+
   out.push(
     ...location(config, app, {
       comment: ['The SPA shell is revalidated on every load so a new deployment is picked up at once.'],
@@ -192,12 +205,30 @@ export function renderNginxTemplate(app, config = loadHeaderConfig()) {
     }),
     ...location(config, app, {
       comment: [
+        "Body of the 404 for unknown paths (error_page below): the build's own 404.html if it has one, otherwise",
+        'the SPA shell. The status stays 404 either way, and the SPA renders its not-found page.',
+      ],
+      selector: '= /404.html',
+      directives: ['try_files $uri /index.html;'],
+      cacheControl: CACHE.revalidate,
+    }),
+    ...location(config, app, {
+      comment: [
+        `Client routes of the single-page app (CLIENT_ROUTES.${app} in infra/headers.mjs): a pre-rendered page of`,
+        'that name if the build has one, otherwise the SPA shell, with status 200.',
+      ],
+      selector: `~ "${clientRoutesRegexSource(app)}"`,
+      directives: ['try_files $uri $uri.html /index.html;'],
+      cacheControl: CACHE.revalidate,
+    }),
+    ...location(config, app, {
+      comment: [
         app === 'landing'
-          ? 'Real files (favicon, theme-init.js, robots.txt) or the SPA shell for client routes such as /privacy and /terms.'
-          : 'Real files (favicon, theme-init.js) or the SPA shell for client routes.',
+          ? 'Real files (favicon, theme-init.js, robots.txt). Any other path is a real 404 (body: the 404 page above).'
+          : 'Real files (favicon, theme-init.js, voice cues). Any other path is a real 404 (body: the 404 page above).',
       ],
       selector: '/',
-      directives: ['try_files $uri /index.html;'],
+      directives: ['try_files $uri =404;', 'error_page 404 /404.html;'],
       cacheControl: CACHE.revalidate,
     }),
   );

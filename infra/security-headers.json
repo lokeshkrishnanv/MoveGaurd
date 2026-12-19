@@ -1,5 +1,5 @@
 {
-  "$comment": "Single source of truth for the HTTP security headers of the two static sites. Consumed by infra/render-nginx.mjs (generates infra/nginx/*.conf.template), scripts/serve-static.mjs (local production preview) and infra/security-headers.test.ts. ${API_ORIGIN} is filled in at container start by the nginx image's envsubst step, or by serve-static --api-origin. httpsOnlyHeaders are sent only when the request arrived over HTTPS (X-Forwarded-Proto: https, set by Cloud Run).",
+  "$comment": "Single source of truth for the HTTP security headers of the two static sites. Consumed by infra/render-nginx.mjs (generates infra/nginx/*.conf.template), infra/render-vercel.mjs (generates the Vercel configuration, apps/app/vercel.json), scripts/serve-static.mjs (local production preview) and the infra tests. ${API_ORIGIN} is filled in at container start by the nginx image's envsubst step, or by serve-static --api-origin; the Vercel deployment has no API. cloudOnlySources are removed from the policy when there is no API origin: only cloud mode (Firebase Auth plus the API) needs them, and the device-only build never contacts them. crossOriginResourcePaths are files that other sites may embed (each site's social preview image); they are sent with Cross-Origin-Resource-Policy: cross-origin instead of same-origin. httpsOnlyHeaders are sent only when the request arrived over HTTPS (X-Forwarded-Proto: https, set by Cloud Run; Vercel is HTTPS only).",
   "placeholders": {
     "API_ORIGIN": "Browser-visible origin of the MoveGuard API: scheme://host[:port], no path, e.g. https://api.example.com. Must equal the origin of VITE_API_BASE_URL. Empty when the app is built without an API."
   },
@@ -11,24 +11,29 @@
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-Frame-Options": "DENY",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-        "Cross-Origin-Opener-Policy": "same-origin"
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin"
       },
       "httpsOnlyHeaders": {
         "Strict-Transport-Security": "max-age=63072000; includeSubDomains"
-      }
+      },
+      "crossOriginResourcePaths": ["/og-image.png"]
     },
     "app": {
       "contentSecurityPolicy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${API_ORIGIN} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
+      "cloudOnlySources": ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"],
       "headers": {
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-Frame-Options": "DENY",
         "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
-        "Cross-Origin-Opener-Policy": "same-origin"
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin"
       },
       "httpsOnlyHeaders": {
         "Strict-Transport-Security": "max-age=63072000; includeSubDomains"
-      }
+      },
+      "crossOriginResourcePaths": ["/og-image.png"]
     }
   }
 }

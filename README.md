@@ -148,10 +148,10 @@ Static assets (no key, cacheable, work offline once loaded):
 
 | Protocol | Camera view | Task | Principal measurements |
 |---|---|---|---|
-| Jump landing | Front | 3 landings from a low box or in place | Knee-in angle at landing, knee flexion, time to stabilise, trunk lean, left/right asymmetry |
+| Jump landing | Front | 3 landings from a low box or in place | Knee-in angle at landing, knee flexion, time to stabilise, trunk lean, left/right asymmetry, consistency across landings, knee-in change from the first landing to the last |
 | Bodyweight squat | Front | 8 squats at a controlled pace | Knee alignment, depth, trunk lean, repetition consistency, form drift across the set |
-| Single-leg squat | Front | 5 squats on each leg, with a support nearby | Standing-knee alignment, pelvic drop, depth, lateral trunk lean, left/right difference |
-| Treadmill running | Side | 30–45 s at a comfortable pace | Cadence, overstride, vertical oscillation, knee flexion at foot strike, trunk lean, step-timing asymmetry |
+| Single-leg squat | Front | 5 squats on each leg, with a support nearby | Standing-knee alignment, pelvic drop, depth, lateral trunk lean, left/right difference, consistency and form drift for each leg |
+| Treadmill running | Side | 30–45 s at a comfortable pace | Cadence, overstride, vertical oscillation, knee flexion at foot strike, trunk lean, step-timing asymmetry, stride consistency, overstride change over the run |
 
 The camera is placed 2.5–3.5 m away at about hip height for every protocol.
 
@@ -184,10 +184,10 @@ Every failed check comes with a specific instruction, shown on screen and spoken
 
 ### 3.4 Repetition detection and measurement
 
-A protocol-specific state machine segments the recording into repetitions, landings or foot strikes as they happen, and drives live cues such as repetition counts and form reminders.
+A protocol-specific state machine segments the recording into repetitions, landings or foot strikes as they happen, and drives live cues such as repetition counts and form reminders: knee alignment and softer landings, a steady trunk in squats, level hips in single-leg squats and quicker steps when running cadence stays low ([ANALYSIS_SPEC §12.1](docs/ANALYSIS_SPEC.md#121-live-form-cues); development thresholds, checked on synthetic data only).
 
 - **Per-repetition metrics:** knee-in angle, knee flexion, knee-to-ankle separation ratio, squat depth, trunk lean, lateral weight shift, time to stabilise after landing, pelvic drop, cadence, overstride and vertical oscillation.
-- **Derived metrics:** left/right asymmetry, repetition consistency and form drift across the set.
+- **Derived metrics:** left/right asymmetry, movement consistency (across repetitions, landings, each leg or strides) and form drift across the set.
 - **Aggregation:** each metric is the median across valid repetitions, which makes it robust to a single poor repetition.
 
 The formulas, landmark definitions and validity rules are specified in [docs/ANALYSIS_SPEC.md](docs/ANALYSIS_SPEC.md).
@@ -210,7 +210,7 @@ A deterministic rule set maps movement tags to exercises from a curated library 
 
 ### 3.7 Progress and Risk Passport
 
-Each new assessment is compared with the user's own baseline, using a minimal detectable change for each metric, never a population norm. The Risk Passport summarises assessment history in a printable format that can be saved as a PDF.
+Each new assessment is compared with the user's own baseline, using a minimal detectable change for each metric, never a population norm. Consistency and form drift are compared too. The Risk Passport summarises assessment history in a printable format that can be saved as a PDF.
 
 ---
 
@@ -270,7 +270,8 @@ Camera ──> MediaPipe (on device) ──> measurements (angles, landing, symm
 The integration has two layers.
 
 **Layer 1: pre-generated cue pack.**
-- The build script `scripts/generate-voice-cues.mjs` synthesised every line in the cue catalogue once: **59 cues** covering setup guidance, the countdown, repetition counts, form cues ("Keep your knees aligned", "Try a softer landing"), rest timers, safety reminders and completion.
+- The build script `scripts/generate-voice-cues.mjs` synthesised every recorded line in the cue catalogue once: **59 cues** covering setup guidance, the countdown, repetition counts, form cues ("Keep your knees aligned", "Try a softer landing", "Keep your hips level", "Keep your chest up and your trunk steady", "Try slightly quicker, lighter steps"), rest timers, safety reminders and completion.
+- The catalogue has one more cue, "Rest over. Start the next set." (`rest_over`), marked `"pack": false`: it is always spoken by the device voice, so adding it needed no new recordings. The generator skips such cues unless they are named with `--only`.
 - There are **two voices**: Sarah (calm) and George (warm), selectable in Settings. Model: `eleven_flash_v2_5`.
 - The cues ship as static MP3 files (`apps/app/public/voice/`) with a manifest. They play instantly, work offline once loaded, need no API key in the browser and use no credits at runtime.
 
@@ -467,6 +468,8 @@ ml/adaption/.venv/Scripts/python -m pytest ml/adaption/tests -q
 
 Setup and reproduction steps are in [§9 of the Adaption report](docs/ml/ADAPTION_MODEL.md#9-reproduce).
 
+**Phones.** The app has been exercised in desktop Chrome with phone emulation and a fake camera fed by real recordings, not yet on real phones. [docs/TESTING-PHONES.md](docs/TESTING-PHONES.md) is the checklist for a real iPhone (Safari) and Android phone (Chrome): camera, voice cues, screen lock, interruptions, offline and touch.
+
 ---
 
 ## 9. Deployment
@@ -492,21 +495,22 @@ Deploying never stages, commits or pushes anything to git. The procedure, option
 
 | Area | Status |
 |---|---|
-| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. The screen stays on during setup, countdown and recording (Screen Wake Lock), a body-position guide shows how to stand, the camera screen shows when the microphone is listening and offers *Resume coaching* when voice coaching was interrupted, and large movement or a moving camera holds the countdown. |
+| Camera assessment (on-device pose, quality gate, repetition detection, features), 4 protocols | **Working.** Measurements come from a single 2D camera and are estimates. The screen stays on during setup, countdown and recording (Screen Wake Lock), a body-position guide shows how to stand, the camera screen shows when the microphone is listening and offers *Resume coaching* when voice coaching was interrupted, and large movement or a moving camera holds the countdown. A camera that stops sending frames pauses the assessment with the completed reps kept, and reloading during recording reopens that session. On touch screens every button is at least 44 px. |
 | Front/back camera switching | **Working.** |
 | Risk score | **Development heuristic, not validated.** Labelled as such everywhere; no accuracy is claimed. |
 | Results page | **Working.** *Copy summary* copies a plain-text summary of the assessment (no names, identifiers or links). |
 | Exercise library and planner | **Working.** 19 exercises, all `pending_clinical_review`. |
-| Routine player with voice cues | **Working.** ElevenLabs cue pack (2 voices × 59 cues), with a device-voice fallback. Spoken cues can be switched off and the volume set from the player. |
+| Routine player with voice cues | **Working.** ElevenLabs cue pack (2 voices × 59 cues), with a device-voice fallback. Spoken cues can be switched off and the volume set from the player. When a rest between sets ends, the device voice says "Rest over. Start the next set." |
 | Gemini AI coach (*Explain* / *Ask*) | **Working** in production, with server-side grounding verification, safety rules and a daily request cap. A notice shows what is sent, and to whom, before the first request. |
 | ElevenLabs live speech (*Listen*) | **Working** in production, for the signed explanation summary only (at most 300 characters), with a daily character budget. |
 | Progress, baseline comparison, Risk Passport (print/PDF) | **Working** in device-only mode. Routine adherence is counted by the device's local calendar day. |
+| Offline use | **Working** in production builds (service worker). After one visit online, the app opens and changes pages without a connection; assessments work offline once one has been started online, because the camera model is then stored on the device. The AI coach and *Listen* need a connection. |
 | Onboarding, privacy notice and consent | **Working.** Onboarding has three screens: a welcome with the list of assessments, an optional activity step (experience level and activities) and camera and privacy. The privacy statements in the app, on the landing site and in the privacy policy describe the optional AI coach. When the Terms or the Privacy Policy change, people accept the new version before continuing. |
 | Security hardening (December 2026 review) | **Done** for the serverless functions, browser code, hosting and the cloud API; each fix has a regression test. Function rate limits and daily caps are per instance. Residual risks: [docs/SECURITY.md](docs/SECURITY.md). |
 | Adaption movement-quality model | **Trained** (run `8e691965`: win rate 0.89, evaluation loss 0.143). Held-out evaluation pending; serving not enabled, so the block is hidden. |
 | Trained risk model (ONNX contract, server loader) | **Planned.** The contract and loader exist; no model yet ([docs/MODEL.md](docs/MODEL.md)). |
 | General ML pipeline (`ml/moveguard_ml`) | **Partially built.** Four dataset dossiers reviewed (UI-PRMD, KIMORE, BioCV, Stanford FAIR); UI-PRMD is in use. |
-| Cloud accounts, passport sharing, clinician dashboard | **Partly built, not deployed.** Sign-up, sign-in and the API's account, storage, sharing and clinician endpoints exist and were hardened in the security review (the Firestore rules deny all client access, sharing and clinician access need a verified email address, and stored data and listings are bounded). Not built yet: server-side assessment processing, replay data and the routine planner (`services/api/app/analysis` and `planner` are stubs that answer 503), and an app screen to create, list and revoke share links. Firestore emulator tests and the Cloud Run deployment have not been run. |
+| Cloud accounts, passport sharing, clinician dashboard | **Partly built, not deployed.** Sign-up, sign-in and the API's account, storage, sharing and clinician endpoints exist and were hardened in the security review (the Firestore rules deny all client access, sharing and clinician access need a verified email address, and stored data and listings are bounded). The Risk Passport page has a share screen in cloud mode: choose up to 10 assessments and which identifying details to include (off by default), confirm exactly what is shared, see the one-time link once with Copy and its expiry, list links with their status, and revoke one or all (tested against a mocked repository). Not built yet: server-side assessment processing, replay data and the routine planner (`services/api/app/analysis` and `planner` are stubs that answer 503), and `GET /v1/routines/logs`, which the cloud-mode passport preview needs. Firestore emulator tests and the Cloud Run deployment have not been run. |
 | Landing site | **Live.** The interactive assessment uses simulated demonstration data. |
 
 ---
@@ -516,6 +520,7 @@ Deploying never stages, commits or pushes anything to git. The procedure, option
 **Limitations.**
 - **Single-camera estimates.** Measurements from one 2D camera are approximations of 3D joint angles and are sensitive to camera placement.
 - **Unvalidated score.** The heuristic thresholds are development defaults. They have not been validated against clinician ratings or injury outcomes.
+- **Live cues.** The thresholds for the live form cues are development defaults, checked only on synthetic data and in a desktop browser.
 - **Adaption model scope.**
   - The training cohort is small and healthy, and the incorrect movements were performed deliberately.
   - The model learned from laboratory motion capture, not phone video, so there is a domain gap between training and deployment.
@@ -555,3 +560,4 @@ Deploying never stages, commits or pushes anything to git. The procedure, option
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Design tokens, typography, components and accessibility |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Build and deployment procedure |
 | [docs/SECURITY.md](docs/SECURITY.md) | Security model, the December 2026 review (findings and fixes), residual risks and owner actions |
+| [docs/TESTING-PHONES.md](docs/TESTING-PHONES.md) | Real-phone test checklist (iPhone Safari, Android Chrome) with expected results |

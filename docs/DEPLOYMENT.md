@@ -309,6 +309,10 @@ node scripts/deploy-vercel.mjs --landing-only   # landing site only
 node scripts/deploy-vercel.mjs --skip-build     # deploy the existing dist folders (see below)
 ```
 
+**Before a release** that changes capture, audio or layout, run the real-phone checklist in [TESTING-PHONES.md](TESTING-PHONES.md) on an iPhone and an Android phone.
+
+**Service worker.** The app build writes `dist/sw.js` (offline support, see [ARCHITECTURE §7](ARCHITECTURE.md#7-cross-destination-behaviour)), and staging copies it like every other file. `/sw.js` is unhashed, so it is served `no-cache` like every unhashed file and needs no special rule. After a deploy, open pages keep the version they started with; the new version takes over once one of its pages is the only MoveGuard tab, or once all tabs are closed. A production preview on `localhost` registers the worker for that port: unregister it in the browser's developer tools before using the same port for the Vite dev server.
+
 What [`scripts/deploy-vercel.mjs`](../scripts/deploy-vercel.mjs) does:
 
 1. **Builds** both sites with the projects' own production URLs (`PRODUCTION_URLS` in the script). The URLs are never taken from `state.json`, the shell environment or the Vercel CLI output, so a hostname the project does not own can never end up in the links. To move to other domains, change `PRODUCTION_URLS` and deploy again. The build sets these values:

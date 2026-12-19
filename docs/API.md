@@ -96,11 +96,11 @@ Server processing of `POST /v1/assessments`:
 |---|---|---|---|
 | POST | `/v1/passports` | `PassportCreate` | `201 PassportGrant` **including the one-time `token`**. Needs a verified email address (`403 email_verification_required`) and a sign-in less than 10 minutes old (`401 reauth_required`). At most 20 a day per user. |
 | GET | `/v1/passports?limit=50&cursor=` | | `{"items": PassportGrant[], "nextCursor": str\|null}` (no tokens; newest first; `limit` 1–50, default 50) |
-| GET | `/v1/passports/{id}/report` | | `PassportReport` (exactly what a clinician would see) |
+| GET | `/v1/passports/{id}/report` | | `PassportReport` (the report a clinician sees for this share; the clinician can also open each shared assessment, including its replay and whether pain was reported) |
 | POST | `/v1/passports/{id}/revoke` | | `PassportGrant` with `status: "revoked"`. The share's clinician notes are deleted. |
 | POST | `/v1/passports/revoke-all` | | `{"revoked": n}`, the number of shares that were active. Revokes every share of the owner and deletes their clinician notes. Needs no recent sign-in, because it only removes access (for example after recovering an account). |
 
-`PassportCreate`: `{"scope": "selected"|"all", "assessmentIds": string[] (1–10 when selected), "include": {"displayName": bool, "activityContexts": bool, "experienceLevel": bool}, "expiresInDays": 1–90, "label"?: string ≤ 60}`.
+`PassportCreate`: `{"scope": "selected"|"all", "assessmentIds": string[] (1–10 when selected), "include": {"displayName": bool, "activityContexts": bool, "experienceLevel": bool}, "expiresInDays": 1–90, "label"?: one line of plain text ≤ 60 characters}`. A recent sign-in and a verified email are checked before the daily share limit is charged, so a refused attempt does not use it up.
 Tokens are 32 random bytes (base64url); only `sha256(token)` is stored. The share link is built by the client: `${MOVEGUARD_APP_URL}/shared#<token>` (fragment, so it never reaches server logs; the app moves it into memory and out of the address bar at start-up).
 
 Share caps (env-configurable): at most 20 active shares per owner (`PASSPORT_MAX_ACTIVE`; revoked and expired ones do not count; beyond it `409 conflict`) and at most 50 kept per owner (`PASSPORT_MAX_STORED`). Creating a share deletes, with their notes, the owner's revoked or expired shares that ended more than 30 days ago (`PASSPORT_RETENTION_DAYS`) and the oldest inactive ones beyond the kept cap.

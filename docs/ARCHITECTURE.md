@@ -24,7 +24,9 @@ MoveGaurd/                      (folder name kept as created; product name is Mo
 │  │  └─ src/
 │  │     ├─ main.tsx, Root.tsx, App.tsx   shell, error boundary, analytics, routes (/, /privacy, /terms, *)
 │  │     ├─ config.ts           app URL builder, support contact, feature flags
-│  │     ├─ hero/               pendulum physics, wipe, variations, hero scene
+│  │     ├─ hero/               pendulum physics, wipe, variations, hero scene; pointer and touch input through the
+│  │     │                      anime.js Draggable (drag.ts): only presses on the projected object grab it, and the
+│  │     │                      pendulum alone moves the object (a release keeps the pendulum's momentum)
 │  │     ├─ models/             procedural 3D models (knee joint, limbs, figures, passport)
 │  │     ├─ transform/          scroll-driven phone → pipeline → product 3D experience
 │  │     ├─ sections/           nav, why, capabilities, demo, how, privacy, cta, faq, footer
@@ -43,7 +45,9 @@ MoveGaurd/                      (folder name kept as created; product name is Mo
 │        │  ├─ pose/            PoseEngine (MediaPipe PoseLandmarker), model loader with real progress
 │        │  ├─ session/         SessionStore (IndexedDB checkpoints), recovery, outbox
 │        │  ├─ risk/            RiskService (remote model → dev heuristic fallback)
-│        │  └─ audio/           AudioCoach (queue/priority), TTS providers, VoiceCommands
+│        │  ├─ audio/           AudioCoach (queue/priority), TTS providers, VoiceCommands
+│        │  └─ offline/         service worker registration, update hand-over, offline status
+│        ├─ sw/                 service worker source (built to /sw.js with the precache manifest)
 │        ├─ features/           route-level UI, one folder per area
 │        │  ├─ auth/ onboarding/ dashboard/ assessment/ exercises/ progress/ passport/ clinician/ settings/
 │        └─ components/         app-specific shared UI (layout, skeleton overlay, measurement blocks)
@@ -126,7 +130,8 @@ Separation required by the brief (camera, pose, features, scoring, explanation, 
 
 `setup → ready → recording ⇄ paused → processing → completed`; side exits `interrupted` (camera lost, tab hidden, track ended, device change, low power suspension), `failed` (analysis or storing failed; can be retried), `abandoned` (user discarded or > 72 h old). Rules:
 
-- Visibility hidden, `track.onended`, `track.onmute`, `devicechange` removing the active camera, or `pagehide` → immediate transition to `interrupted`, freeze recording, checkpoint.
+- Visibility hidden, `track.onended`, `track.onmute`, `devicechange` removing the active camera, or `pagehide` → immediate transition to `interrupted`, freeze recording, checkpoint. A camera that stops delivering frames without any event is caught by a watchdog: about 3 s without a new video frame during the countdown or recording, with the page visible, counts as `camera_ended` (never while paused, hidden or loading the model; a late timer caused by a busy page is not counted as a stall).
+- **Reload.** From the first stored checkpoint, the capture address carries `?resume=<clientSessionId>` (written with `history.replaceState`, keeping `history.state`), so a reload opens the resume flow for that session; discarding the session removes the parameter, and a finished session's address offers no resume.
 - No frames are ever synthesised for the interrupted interval. Completed reps are preserved; the in-progress rep is discarded.
 - Resume requires: camera re-acquired → pose model ready → quality gate passes again → user confirms. Running is recorded as one continuous take, so resuming a run restarts the take (the pain answer is kept) instead of stitching two runs together.
 - Sessions older than 72 h, or with protocol version changes, must restart (explained to the user).
@@ -135,7 +140,9 @@ Separation required by the brief (camera, pose, features, scoring, explanation, 
 - **Failures.** A recording becomes `failed` when on-device analysis throws, when the repository rejects it as invalid (`400`/`422`), or after 3 failed attempts to store it. The recovery list (`/assess/recover`) offers *Try analysis again*, *Start fresh* and *Discard*.
 - **Retention.** Completed, discarded and expired session records keep no pose frames. (A completed assessment's movement replay is part of the assessment record in the Repository.)
 - **Accounts on a shared browser (cloud mode).** Every unfinished session and outbox entry records the account that created it (`ownerUid`). Only the signed-in account's own are listed, resumed or submitted, and none while nobody is signed in. Signing in deletes the sessions and outbox entries of other accounts and those stored without an owner; an explicit sign-out deletes all of them. Device-only mode has one profile per browser, so every session is visible.
-- **Screen Wake Lock.** The capture screen asks the browser to keep the screen on while the camera starts, during setup and the checks, the countdown and recording, and during an automatic tracking-lost pause. A user pause, an interruption, an error or finishing releases it. When the browser cannot keep the screen on, the screen asks the person to turn off auto-lock.
+- **Screen Wake Lock.** The capture screen asks the browser to keep the screen on while the camera starts, during setup and the checks, the countdown and recording, and during an automatic tracking-lost pause. A user pause, an interruption, an error or finishing releases it. When the browser cannot keep the screen on, the screen asks the person to turn off auto-lock. A refused request is not repeated on every phase change; it is tried once more when the page becomes visible again.
+- **Persistent storage.** In device-only mode, onboarding asks the browser once to keep MoveGuard's data (`navigator.storage.persist()`), so Safari's 7-day eviction of unused site data is less likely; Settings > Data shows the current answer.
+- **Slow devices.** The quality gate's grace period is the larger of 400 ms and 1.5 times the recent update interval, so one late frame on a slow phone does not cancel the countdown. Below about 2 frames per second the gate never opens (the live window holds too few frames for the checks), which is intended: measurements at that rate are not reliable, and the screen reports that tracking is running slowly.
 - Submission is idempotent: `clientSessionId` is the idempotency key (server and local repository).
 - Outbox (cloud mode): a recording that cannot be submitted while offline stays in the session store with status `processing`, and its ID is queued in `localStorage` (`mg-outbox`) until the device is back online.
 
@@ -155,6 +162,7 @@ Separation required by the brief (camera, pose, features, scoring, explanation, 
 - **Terms and Privacy Policy versions**: the app's `TERMS_VERSION` and `PRIVACY_VERSION` (`apps/app/src/config.ts`) equal the dates of the landing site's legal pages (`LEGAL_UPDATED` in `apps/landing/src/config.ts`). When either changes, an onboarded profile that accepted an older version is sent to `/consent` (both modes) and accepts the new version before it continues; Settings stays reachable so the person can download or delete their data instead.
 - **AI coach notice**: nothing goes to the AI services until the person presses a coach button on a results page (*Explain*, *Ask*, *Listen* or the squat-model check). Before the first request a notice says what is sent and to whom. *Continue* is stored in `localStorage` under `mg-ai-coach-ack` together with the Privacy Policy version, so a new policy version shows the notice again. Settings can forget the choice, and "Delete all my data" removes it.
 - **Risk Passport links (cloud mode)**: the token travels in the URL fragment (`/shared#<token>`). At start-up, before the router or any route guard reads the URL, `main.tsx` moves it into memory and clears the fragment. Return paths remembered by route guards keep only path and query, never a fragment. The claim page takes the token from memory once and claims only after the clinician confirms; the token is never stored or logged, and an unused one is forgotten after 30 minutes.
+- **Offline use (app)**: a hand-written service worker (`apps/app/src/sw/`, built by a Vite plugin to an unhashed `/sw.js` with the build's precache list injected) is registered by `services/offline` only in production builds, in secure contexts, after load. It precaches the shell, every hashed `/assets/` file, `theme-init.js`, icons and the manifest (cache `mg-sw-shell-<build>`); page loads go to the network first and fall back to the cached shell offline; `/assets/` is cache-first; `/mediapipe/` and `/voice/` are cached on first use (`mg-sw-files-<content hash>`; the voice manifest is network-first). The pose models keep their own cache (`mg-pose-models-v1`, `services/pose`), which the worker leaves alone. `/api/`, `/_vercel/`, non-GET, cross-origin and Range requests are never handled, and only complete 200 responses are stored. There is no automatic `skipWaiting`: a waiting worker takes over only when a page of its own build asks and is the only MoveGuard window, otherwise when all tabs close, so files never change under a running page. Activation deletes only the worker's own old caches.
 - **Page-view statistics**: Vercel Web Analytics (`@vercel/analytics`, cookieless), mounted in the app's `main.tsx` and the landing site's `Root.tsx` only when the build sets `VITE_VERCEL_ANALYTICS=true`. `scripts/deploy-vercel.mjs` sets it, because only Vercel serves the script; nginx images and local previews leave it out. Its `beforeSend` reduces every address to origin and path (`apps/landing/src/lib/analytics.ts`); the app also replaces assessment, session and grant IDs with `[id]` (`apps/app/src/services/analytics`). The script is served from the site's own origin (`/_vercel/insights/`), so the CSP is unchanged.
 
 ## 8. Security model (summary; details in docs/SECURITY.md)

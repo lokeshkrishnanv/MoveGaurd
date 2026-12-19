@@ -123,7 +123,8 @@ describe('exercise demos (synthetic rig)', () => {
       expect(Math.max(hi.x - lo.x, hi.y - lo.y), `${ex.id} figure size`).toBeGreaterThan(0.25);
       expect(motion, `${ex.id} visible motion`).toBeGreaterThan(0.04);
     }
-  });
+    // Pure CPU (every landmark of every sampled frame of every demo): about 3 s alone, over 5 s in a full parallel run.
+  }, 20_000);
 
   it('keep joint angles within human ranges (keyframes and measured from landmarks)', () => {
     for (const ex of exercises) {

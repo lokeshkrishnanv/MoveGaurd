@@ -394,6 +394,30 @@
   font-weight: 650;
 }
 
+/* Touch screens: header links are at least 44 px to touch ("Exit routine" as a 44 px tall link; the small logo link
+   gets an invisible 44 px hit area). Mouse and trackpad layouts are unchanged. */
+@media (pointer: coarse) {
+  .app-focus__exit {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .app-topbar .app-brand {
+    position: relative;
+  }
+
+  .app-topbar .app-brand::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
 .app-focus__main,
 .app-minimal__main {
   flex: 1;

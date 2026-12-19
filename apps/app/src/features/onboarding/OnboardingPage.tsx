@@ -7,6 +7,7 @@ import { safeReturnPath, useAuth } from '../../services/auth';
 import { useRepository } from '../../services/data';
 import { clearAttribution, readAttribution } from '../../services/data/attribution';
 import { ACTIVITY_CONTEXTS, DISPLAY_NAME_MAX, MAX_ACTIVITY_CONTEXTS } from '../../services/data/profile';
+import { requestPersistentStorage } from '../../services/data/storagePersistence';
 import { userMessage } from '../../services/data/userMessage';
 import { durationLine, viewLabel } from '../assessment/select/selectModel';
 import { ACTIVITY_LABELS, EXPERIENCE_OPTIONS } from '../settings/profileOptions';
@@ -133,6 +134,8 @@ export default function OnboardingPage() {
         now: new Date(),
       });
       const saved = await repo.saveProfile(profile);
+      // Device-only data lives in this browser: ask once that the browser keeps it (Safari clears unused site data).
+      if (isLocal) void requestPersistentStorage();
       clearAttribution();
       clearDraft();
       if (auth.applyProfile) auth.applyProfile(saved);

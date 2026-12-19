@@ -560,6 +560,42 @@
   height: 16px;
 }
 
+/* Touch screens: radio and checkbox rows and segmented options are at least 44 px tall, and the switch gets an
+   invisible hit area 44 px tall around its track. A checkbox row's label also covers the box beside it and the row's
+   height (padding cancelled by negative margins, so the text does not move; the label toggles the box). Mouse and
+   trackpad layouts are unchanged. */
+@media (pointer: coarse) {
+  .mg-radio,
+  .mg-check {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  .mg-check__label {
+    margin: -10.5px 0 -10.5px -32px;
+    padding: 10.5px 0 10.5px 32px;
+  }
+
+  .mg-segmented__option,
+  .mg-segmented--sm .mg-segmented__option {
+    min-height: 44px;
+  }
+
+  .mg-switch__button {
+    position: relative;
+  }
+
+  .mg-switch__button::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mg-input,
   .mg-check__input,

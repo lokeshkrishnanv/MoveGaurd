@@ -225,6 +225,13 @@ section[tabindex='-1']:focus,
   border-radius: var(--mg-radius-2);
   cursor: pointer;
 }
+/* Touch screens: at least 44 × 44 CSS px to touch. */
+@media (pointer: coarse) {
+  .lp-menu-button {
+    width: 44px;
+    height: 44px;
+  }
+}
 .lp-menu {
   pointer-events: auto;
   position: fixed;

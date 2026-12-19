@@ -26,6 +26,7 @@ import { clearAiCoachAck, readAiCoachAck } from '../../services/data/aiCoachCons
 import { noteDeviceDataDeleted } from '../../services/data/deviceData';
 import { downloadBlob, exportFileName } from '../../services/data/download';
 import { ACTIVITY_CONTEXTS, MAX_ACTIVITY_CONTEXTS, displayNameError, normalizeDisplayName } from '../../services/data/profile';
+import { storagePersistence, storagePersistenceText, type StoragePersistence } from '../../services/data/storagePersistence';
 import { userMessage } from '../../services/data/userMessage';
 import AudioSettingsPanel from './AudioSettingsPanel';
 import { ACTIVITY_LABELS, EXPERIENCE_OPTIONS } from './profileOptions';
@@ -219,6 +220,27 @@ function AiCoachFact() {
   );
 }
 
+/** Device-only mode: whether the browser keeps this data until it is deleted (asked once after onboarding). */
+function StorageFact() {
+  const [state, setState] = useState<StoragePersistence | null>(null);
+  useEffect(() => {
+    let live = true;
+    void storagePersistence().then((s) => {
+      if (live) setState(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!state) return null;
+  return (
+    <div>
+      <dt>Storage in this browser</dt>
+      <dd>{storagePersistenceText(state)}</dd>
+    </div>
+  );
+}
+
 function DataSection() {
   const auth = useAuth();
   const repo = useRepository();
@@ -276,6 +298,7 @@ function DataSection() {
               : 'Stored with your MoveGuard account on the MoveGuard server, together with body keypoints (not video).'}
           </dd>
         </div>
+        {isLocal && <StorageFact />}
         <div>
           <dt>AI coach (optional)</dt>
           <dd>

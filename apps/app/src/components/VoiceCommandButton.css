@@ -114,6 +114,23 @@
   outline-offset: 2px;
 }
 
+/* Touch screens: an invisible hit area 44 px tall around the link-style button; the sentence does not move. */
+@media (pointer: coarse) {
+  .vc__link {
+    position: relative;
+  }
+
+  .vc__link::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
 .vc--compact .vc__button {
   width: 48px;
   height: 48px;

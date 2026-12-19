@@ -194,6 +194,22 @@
   box-shadow: inset 0 0 0 1px var(--mg-line-strong);
 }
 
+/* ── Touch screens ──
+   A finger (coarse pointer) gets at least 44 × 44 CSS px for every size; mouse and trackpad layouts keep the compact
+   sizes. The height is --mg-btn-h (32, 40 or 48 px), so only the minimums change here. */
+@media (pointer: coarse) {
+  .mg-button {
+    min-width: 44px;
+    min-height: max(var(--mg-btn-h), 44px);
+  }
+
+  .mg-icon-button {
+    width: max(var(--mg-btn-h), 44px);
+    min-width: max(var(--mg-btn-h), 44px);
+    height: max(var(--mg-btn-h), 44px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mg-button {
     transition: none;

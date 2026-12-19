@@ -54,6 +54,11 @@
 .lp-legal__print:hover {
   border-color: var(--mg-text);
 }
+@media (pointer: coarse) {
+  .lp-legal__print {
+    height: 44px;
+  }
+}
 .lp-legal__toc {
   position: sticky;
   top: calc(var(--lp-header-h) + 24px);

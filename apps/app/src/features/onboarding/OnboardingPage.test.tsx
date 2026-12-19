@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listProtocols } from '@moveguard/core';
 import { ToastProvider } from '@moveguard/ui';
 import { PRIVACY_VERSION } from '../../config';
@@ -99,6 +99,30 @@ describe('onboarding: your activity (optional)', () => {
 
     await waitFor(async () => expect((await repository.peek()).profile).not.toBeNull());
     expect((await repository.peek()).profile).toMatchObject({ experienceLevel: 'new', activityContexts: [] });
+  });
+
+  it('asks the browser once to keep the device data after the profile is saved, and copes with a refusal', async () => {
+    for (const answer of [true, false, 'throws'] as const) {
+      const persist = vi.fn(async () => {
+        if (answer === 'throws') throw new Error('not allowed');
+        return answer;
+      });
+      Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist } });
+      try {
+        const { repository } = renderAtStep(2);
+        await screen.findByRole('heading', { name: 'Your camera, your data.' });
+        expect(persist).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+        await waitFor(async () => expect((await repository.peek()).profile).not.toBeNull());
+        await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+        expect(screen.queryByRole('alert')).toBeNull();
+      } finally {
+        delete (navigator as { storage?: unknown }).storage;
+        cleanup();
+        globalThis.indexedDB = new IDBFactory();
+        sessionStorage.clear();
+      }
+    }
   });
 
   it('allows at most five activities', async () => {

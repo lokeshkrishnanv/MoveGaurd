@@ -10,6 +10,7 @@ import App from './App';
 import { captureShareLink } from './features/clinician/claimToken';
 import { analyticsBeforeSend } from './services/analytics';
 import { captureAttribution } from './services/data/attribution';
+import { registerServiceWorker } from './services/offline';
 
 // utm_* parameters from the landing page: recorded in sessionStorage only when the landing site marked them as
 // consented (mg_attr=1), and removed from the address bar together with the marker before the router reads the URL
@@ -37,3 +38,7 @@ createRoot(document.getElementById('root')!).render(
     {import.meta.env.VITE_VERCEL_ANALYTICS === 'true' && <Analytics mode="production" beforeSend={analyticsBeforeSend} />}
   </StrictMode>,
 );
+
+// Offline use after the first visit (src/sw): production builds in secure contexts only, never the Vite dev server.
+// Registers after the page has loaded and never throws.
+void registerServiceWorker();

@@ -62,6 +62,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
         'Audio preferences and, where used, cached spoken cues.',
       ),
       p('Technical storage used: the IndexedDB databases “moveguard-local”, “moveguard-sessions” and “moveguard-audio”, and keys starting with “mg-” in local and session storage, for example “mg-theme” (light or dark theme), “mg-consent” (your cookie preferences on this website), “mg-ai-coach-ack” (that you have read the AI coach notice), “mg-passport-report-options” (your Risk Passport report choices, for this visit only) and “mg-attribution” (campaign parameters, for this visit only and only with your consent). A device profile never keeps campaign parameters.'),
+      p('So that MoveGuard opens without a connection, the app’s own files (its pages, fonts and icons and, after your first assessment, the camera model, its runtime and the voice cues) are kept in this browser’s cache storage. They contain no personal data, are replaced when the app updates, and are removed when you clear this site’s data in your browser.'),
     ],
   },
   {

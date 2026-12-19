@@ -1,12 +1,13 @@
 /**
  * Error fallbacks (p16-copy-button, p16-offline): both the route boundary and the root fallback offer "Copy error
- * details" (the message only), and a page that cannot load while offline says so instead of blaming an update.
+ * details" (the message only), and a page that cannot load while offline says so instead of blaming an update, and
+ * says whether a reload with a connection will store every page for offline use.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppErrorFallback } from '../../App';
-import { RouteBoundary, errorDetailsText, isChunkLoadError } from './RouteBoundary';
+import { OFFLINE_PAGE_NOT_DOWNLOADED, OFFLINE_PAGE_NOT_STORED, RouteBoundary, errorDetailsText, isChunkLoadError } from './RouteBoundary';
 
 const writeText = vi.fn(async (_text: string) => undefined);
 
@@ -40,8 +41,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  delete (window as { isSecureContext?: boolean }).isSecureContext;
+  delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   setOnline(true);
 });
+
+/** A production build in a secure context of a browser with service workers: the app can be stored for offline use. */
+function inBrowserThatStoresTheApp() {
+  vi.stubEnv('PROD', true);
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: Object.assign(new EventTarget(), { controller: null }) });
+}
 
 const CHUNK = new TypeError('Failed to fetch dynamically imported module: https://moveguard-app.vercel.app/assets/ProgressPage-abc123.js');
 
@@ -66,6 +77,23 @@ describe('route error fallback', () => {
     setOnline(true);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'You are back online' })).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Reload the app' })).toBeTruthy();
+  });
+
+  it('says a reload with a connection stores every page where the browser can keep the app offline', () => {
+    inBrowserThatStoresTheApp();
+    setOnline(false);
+    renderFailingPage(CHUNK);
+    expect(screen.getByRole('heading', { name: 'You are offline' })).toBeTruthy();
+    expect(screen.getByText(OFFLINE_PAGE_NOT_STORED)).toBeTruthy();
+    expect(screen.queryByText(OFFLINE_PAGE_NOT_DOWNLOADED)).toBeNull();
+  });
+
+  it('promises nothing about offline use where the app cannot be stored', () => {
+    setOnline(false);
+    renderFailingPage(CHUNK);
+    expect(screen.getByText(OFFLINE_PAGE_NOT_DOWNLOADED)).toBeTruthy();
+    expect(OFFLINE_PAGE_NOT_DOWNLOADED).not.toMatch(/offline use/);
+    for (const text of [OFFLINE_PAGE_NOT_STORED, OFFLINE_PAGE_NOT_DOWNLOADED]) expect(text).not.toMatch(/\u2014/);
   });
 
   it('suggests an update or a dropped connection when online', () => {

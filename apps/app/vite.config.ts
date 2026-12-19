@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { serviceWorkerPlugin } from './src/sw/vitePlugin';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -37,7 +38,8 @@ export default defineConfig(({ mode }) => {
   const appUrl = env.MOVEGUARD_APP_URL || 'http://localhost:5174';
   return {
     envDir: repoRoot,
-    plugins: [react(), appMeta(appUrl)],
+    // serviceWorkerPlugin runs on `vite build` only: it writes /sw.js with the build's precache manifest (src/sw).
+    plugins: [react(), appMeta(appUrl), serviceWorkerPlugin()],
     cacheDir: process.env.MG_VITE_CACHE_DIR ?? 'node_modules/.vite',
     define: {
       __MG_LANDING_URL__: JSON.stringify(env.MOVEGUARD_LANDING_URL || 'http://localhost:5173'),

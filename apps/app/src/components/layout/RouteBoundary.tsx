@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { Button, CopyButton, ErrorBoundary, ErrorState, useOnlineStatus } from '@moveguard/ui';
+import { canWorkOffline } from '../../services/offline';
 
 /** True for a failed lazy-chunk load (a new version was deployed while the tab was open, or the connection is gone). */
 export function isChunkLoadError(error: unknown): boolean {
@@ -24,6 +25,16 @@ function reload() {
 }
 
 /**
+ * Why a page cannot open offline. Where the service worker can store the app (production builds in browsers with
+ * service workers), this page was not stored yet: usually the first visit had not finished storing the app, and a
+ * reload with a connection stores every page. Elsewhere only the pages already opened work offline.
+ */
+export const OFFLINE_PAGE_NOT_STORED =
+  'This page is not stored on this device yet, so it cannot open without a connection. Pages you have already opened still work, and your saved data is safe. Connect to the internet and reload, and MoveGuard will keep every page on this device for offline use.';
+export const OFFLINE_PAGE_NOT_DOWNLOADED =
+  'This page has not been downloaded to this device yet, so it cannot open without a connection. Pages you have already opened still work, and your saved data is safe. Connect to the internet, then reload.';
+
+/**
  * A page whose code could not be downloaded. React keeps the failed import, so only a reload can retry it. When the
  * browser is offline the screen says so plainly instead of suggesting an update, and changes once the connection
  * returns.
@@ -41,12 +52,7 @@ function ChunkErrorState({ details }: { details: string }) {
       <ErrorState
         className="app-route-error"
         title="You are offline"
-        body={
-          <p>
-            This page has not been downloaded to this device yet, so it cannot open without a connection. Pages you have
-            already opened still work, and your saved data is safe. Connect to the internet, then reload.
-          </p>
-        }
+        body={<p>{canWorkOffline() ? OFFLINE_PAGE_NOT_STORED : OFFLINE_PAGE_NOT_DOWNLOADED}</p>}
         onRetry={reload}
         retryLabel="Reload the app"
         secondaryAction={copy}

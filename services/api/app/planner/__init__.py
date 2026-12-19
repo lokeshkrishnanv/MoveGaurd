@@ -1,1 +1,1 @@
-"""Rule-based routine planner (mirrors packages/core/src/exercises). Implemented by api-parity."""
+"""Rule-based routine planner, clinician-assigned routines and adherence (port of packages/core/src/exercises)."""

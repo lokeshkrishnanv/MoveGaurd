@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -100,13 +101,36 @@ def _parse_error_tags(data: Any) -> Mapping[str, dict[str, Any]]:
     return MappingProxyType({item["id"]: item for item in items})
 
 
+def _parse_comparisons(value: Any) -> list[dict[str, Any]]:
+    """The comparison-only entries (ANALYSIS_SPEC §8): baseline polarity and mdc for measurements that are never
+    scored. Optional; each entry needs a list of types, a polarity and a non-negative mdc."""
+    if value is None:
+        return []
+    items = _require_list_of_objects(value, "metricId")
+    for item in items:
+        types = item.get("types")
+        mdc = item.get("mdc")
+        if not isinstance(types, list) or not all(isinstance(t, str) for t in types):
+            raise CoreDataInvalid("comparison without a list of types")
+        if item.get("polarity") not in ("higher_is_worse", "lower_is_worse"):
+            raise CoreDataInvalid("comparison without a polarity")
+        if isinstance(mdc, bool) or not isinstance(mdc, (int, float)) or not math.isfinite(mdc) or mdc < 0:
+            raise CoreDataInvalid("comparison without a valid mdc")
+    return items
+
+
 def _parse_thresholds(data: Any) -> dict[str, Any]:
     if isinstance(data, list):
         data = {"version": "unknown", "thresholds": data}
     if not isinstance(data, dict):
         raise CoreDataInvalid("expected an object")
     items = _require_list_of_objects(data.get("thresholds"), "metricId")
-    return {"version": str(data.get("version", "unknown")), "status": data.get("status"), "thresholds": items}
+    return {
+        "version": str(data.get("version", "unknown")),
+        "status": data.get("status"),
+        "thresholds": items,
+        "comparisons": _parse_comparisons(data.get("comparisons")),
+    }
 
 
 _PARSERS: dict[str, Callable[[Any], Any]] = {
@@ -183,3 +207,34 @@ class CoreData:
             except NotConfigured:
                 result[key] = False
         return result
+
+
+# ------------------------------------------------------------------------------------ process-wide instance
+
+_shared_lock = threading.Lock()
+_shared: CoreData | None = None
+
+
+def shared_core_data() -> CoreData:
+    """Process-wide `CoreData` for the configured `CORE_DATA_DIR` (created on first use).
+
+    For functions that run without the application container because `app.parity` calls them with fixed
+    signatures (for example `analysis.baseline.compare_to_baseline`); they read the same directory as the container.
+    """
+    global _shared
+    current = _shared
+    if current is None:
+        from app.config import Settings  # local import: settings are read only when shared data is first needed
+
+        with _shared_lock:
+            if _shared is None:
+                _shared = CoreData(Settings().core_data_dir)
+            current = _shared
+    return current
+
+
+def use_shared_core_data(data: CoreData | None) -> None:
+    """Serve `shared_core_data()` from `data` from now on (None: the configured directory again). Used by tests."""
+    global _shared
+    with _shared_lock:
+        _shared = data

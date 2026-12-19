@@ -1,8 +1,9 @@
-"""Calls into the analysis/risk/explanation/planner modules implemented by api-parity.
+"""Calls into the analysis, risk, explanation and planner modules (Python ports of packages/core).
 
 Callers pass the function looked up through its module at call time (e.g. `pipeline.analyze`), so tests can
-monkeypatch the module attribute. Until api-parity lands, those modules raise `NotImplementedError`; that becomes
-an honest `503 not_configured` instead of a crash or a fabricated result.
+monkeypatch the module attribute. The modules are implemented; `call_parity` remains a guard: should a function
+raise `NotImplementedError` (for example in a partial build), the request gets an honest `503 not_configured`
+instead of a crash or a fabricated result.
 """
 
 from __future__ import annotations

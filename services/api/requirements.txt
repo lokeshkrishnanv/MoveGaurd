@@ -9,4 +9,7 @@ scipy==1.18.1
 google-genai==3.9.0
 # firebase-admin 7.8 pins httpx[http2]==0.28.1; keep the same version here.
 httpx==0.28.1
+# IANA time zone data for adherence by the user's calendar day (zoneinfo); pure Python, so it does not depend on
+# the image or OS shipping zone files.
+tzdata==2026.6
 # Optional, not installed by default: onnxruntime (only needed when RISK_MODEL_PATH points to a trained model).

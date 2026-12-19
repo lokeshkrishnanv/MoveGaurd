@@ -61,7 +61,10 @@ app/
   routes/            thin HTTP layer
   store/             Store protocol, InMemoryStore (tests), FirestoreStore (Admin SDK)
   analysis/ risk/heuristic.py explain/templates.py planner/   NumPy/SciPy analysis, heuristic, templates and
-                     planner in parity with packages/core (api-parity; stubs answer 503 until implemented)
+                     planner in parity with packages/core (tests/test_parity_*.py). Refresh the TypeScript oracles
+                     after changing packages/core: `.venv/Scripts/python -m tests.test_parity_analysis_variants
+                     --regenerate` (analysis) and, from the repository root, `MG_WRITE_PARITY=1 npx vitest run
+                     --root services/api/tests/data/planner` (risk, templates, planner, adherence)
   risk/model.py      RiskModel protocol + optional ONNX loader (ANALYSIS_SPEC §10); no model ships
   explain/           Gemini client, §11 validator, orchestration with template fallback
   tts/elevenlabs.py  cue-id + voice allow-listed proxy with LRU cache

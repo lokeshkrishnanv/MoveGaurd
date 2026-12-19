@@ -5,9 +5,12 @@
 import type { AssessmentType, BodyScale, CameraView, DetectedView, MetricId, MetricReason, MetricUnit, MetricValue, RepSegment, Side } from '../types';
 import { SIDE_LANDMARKS } from '../pose/landmarks';
 import {
+  ANALYSIS_FPS,
   CONSISTENCY_CV_FULL,
   CONSISTENCY_MIN_REPS,
+  DRIFT_BLOCK_MIN_SINGLE_LEG,
   DRIFT_MIN_REPS_JUMP,
+  DRIFT_MIN_REPS_SINGLE_LEG,
   DRIFT_MIN_REPS_SQUAT,
   GRID_DT_S,
   JUMP_DECEL_WINDOW,
@@ -18,6 +21,9 @@ import {
   STABILIZE_DELAY,
   STABILIZE_HOLD,
   STABILIZE_SPEED_TL,
+  STRIDE_TIME_MAX_RATIO,
+  STRIDE_TIME_MIN_RATIO,
+  STRIKE_PEAK_HALF,
 } from './constants';
 import type { AnalysisGrid } from './preprocess';
 import { type StanceContext, type JumpRep, type SquatRep, depthSignal, detectStrikes, runningDirection, segmentJump, segmentSquat, stanceSide, worldStanceContext } from './segment';
@@ -249,6 +255,16 @@ function squatFamily(ctx: MetricContext, singleLeg: boolean): MetricsResult {
     metrics.push(driftKneeIn(metrics, n, DRIFT_MIN_REPS_SQUAT));
     metrics.push(driftOf(find(metrics, 'squat_depth'), 'form_drift_depth', 'll', n, DRIFT_MIN_REPS_SQUAT, 'first_minus_last'));
     metrics.push(driftOf(find(metrics, S.sagittal ? 'trunk_forward_lean_peak' : 'trunk_lateral_lean_peak'), 'form_drift_trunk', 'deg', n, DRIFT_MIN_REPS_SQUAT, 'last_minus_first'));
+  } else {
+    // Per leg (§7, §15 note 10): each stance side's valid reps in time order.
+    const onLeg = (s: Side, arr: PerRep): PerRep => valid.flatMap((r, i) => (r.side === s ? [arr[i]!] : []));
+    for (const s of SIDES) {
+      const flexOnLeg = find(metrics, 'knee_flexion_peak', s)?.perRep ?? [];
+      metrics.push(consistencyOf([flexOnLeg, onLeg(s, depth)], valid.filter((r) => r.side === s).length, s));
+    }
+    for (const s of SIDES) metrics.push(legDrift('form_drift_knee_in', 'deg', perSide(s, kneeIn), 'last_minus_first', s, S.frontal));
+    for (const s of SIDES) metrics.push(legDrift('form_drift_depth', 'll', onLeg(s, depth), 'first_minus_last', s, true));
+    for (const s of SIDES) metrics.push(legDrift('form_drift_trunk', 'deg', onLeg(s, lean), 'last_minus_first', s, S.frontal));
   }
   return { metrics, reps, validReps: valid.length };
 }
@@ -382,6 +398,30 @@ function jumpMetrics(ctx: MetricContext): MetricsResult {
 
 // ───────────────────────────── Running ─────────────────────────────
 
+/**
+ * Inputs of running stride consistency for one foot (§7, §15 note 8), per stride [k0, k1] (sample indices of two
+ * consecutive strikes of that foot): its knee_flexion_peak (`flexPeak`, aligned with `spans`) and its time in seconds.
+ * A stride counts only when it was tracked throughout, including each strike's ±4-sample detection window: the foot's
+ * ankle Y and (when available) knee flexion are finite on every sample, so strikes found at the edge of a tracking gap
+ * do not count. Its time also needs 0.5–1.5 × the median stride of that foot (a missed or extra strike otherwise),
+ * checked on whole sample counts so both implementations decide boundary cases identically.
+ */
+export function strideSeries(spans: readonly (readonly [number, number])[], ankleY: Series, flex: Series | null, flexPeak: PerRep): { flex: PerRep; time: PerRep } {
+  const med = medianOf(spans.map(([k0, k1]) => k1 - k0));
+  const out: { flex: PerRep; time: PerRep } = { flex: [], time: [] };
+  spans.forEach(([k0, k1], i) => {
+    let tracked = true;
+    const hi = Math.min(ankleY.length - 1, k1 + STRIKE_PEAK_HALF);
+    for (let k = Math.max(0, k0 - STRIKE_PEAK_HALF); k <= hi && tracked; k++) {
+      tracked = Number.isFinite(ankleY[k]!) && (!flex || Number.isFinite(flex[k]!));
+    }
+    const d = k1 - k0;
+    out.flex.push(tracked ? (flexPeak[i] ?? null) : null);
+    out.time.push(tracked && d >= STRIDE_TIME_MIN_RATIO * med && d <= STRIDE_TIME_MAX_RATIO * med ? d / ANALYSIS_FPS : null);
+  });
+  return out;
+}
+
 function runningMetrics(ctx: MetricContext): MetricsResult {
   const g = ctx.grid;
   const S = buildSeries(ctx);
@@ -410,6 +450,7 @@ function runningMetrics(ctx: MetricContext): MetricsResult {
     for (const s of SIDES) metrics.push(S.flex ? none('knee_flexion_at_strike', 'deg', s) : unavailable('knee_flexion_at_strike', 'deg', 'not_applicable_for_view', s));
     metrics.push(none('step_time_asymmetry', 'percent'));
     metrics.push(asymmetry(metrics, 'knee_flexion_peak', 'knee_flexion_asymmetry', false));
+    metrics.push(none('movement_consistency', 'percent'));
     metrics.push(none('form_drift_overstride', 'll', undefined, 'sagittal'));
     return { metrics, reps, validReps: 0 };
   }
@@ -463,6 +504,12 @@ function runningMetrics(ctx: MetricContext): MetricsResult {
   metrics.push(single('step_time_asymmetry', 'percent', Number.isFinite(a) && Number.isFinite(b) && a + b > 0 ? (100 * Math.abs(a - b)) / ((a + b) / 2) : null));
   metrics.push(asymmetry(metrics, 'knee_flexion_peak', 'knee_flexion_asymmetry', false));
 
+  // Stride consistency (§7, §15 note 8)
+  const strideOf = (s: Side) => strideSeries(strides(s), g.Y[SIDE_LANDMARKS[s].ankle]!, S.flex?.[s] ?? null, find(metrics, 'knee_flexion_peak', s)?.perRep ?? []);
+  const L = strideOf('left');
+  const R = strideOf('right');
+  metrics.push(consistencyOf([L.flex, R.flex, L.time, R.time], merged.length));
+
   if (!S.sagittal) metrics.push(unavailable('form_drift_overstride', 'll', 'not_applicable_for_view'));
   else if (dir === 0) metrics.push(unavailable('form_drift_overstride', 'll', 'not_detected'));
   else {
@@ -490,36 +537,59 @@ function asymmetry(ms: MetricValue[], base: MetricId, id: MetricId, aligned: boo
   return m;
 }
 
-/** movement_consistency: 100 · (1 − min(1, meanCV / 0.25)) over knee_flexion_peak L/R and the type's series. */
+/**
+ * movement_consistency from per-rep series (§7): 100 · (1 − min(1, meanCV / 0.25)), meanCV = mean of std/|mean| over
+ * the series with ≥ 3 values and a non-zero mean. `reps` is the count the minimum applies to (single-leg: that leg).
+ */
+function consistencyOf(series: readonly PerRep[], reps: number, side?: Side): MetricValue {
+  if (reps < CONSISTENCY_MIN_REPS) return unavailable('movement_consistency', 'percent', 'insufficient_reps', side);
+  const cvs: number[] = [];
+  for (const per of series) {
+    const vals = per.filter((v): v is number => v !== null);
+    if (vals.length < CONSISTENCY_MIN_REPS) continue;
+    const mu = meanOf(vals);
+    if (!(Math.abs(mu) > 0)) continue;
+    cvs.push(stdOf(vals) / Math.abs(mu));
+  }
+  if (cvs.length === 0) return unavailable('movement_consistency', 'percent', 'insufficient_tracking', side);
+  const m: MetricValue = { id: 'movement_consistency', value: 100 * (1 - Math.min(1, meanOf(cvs) / CONSISTENCY_CV_FULL)), unit: 'percent' };
+  if (side) m.side = side;
+  return m;
+}
+
+/** movement_consistency over knee_flexion_peak L/R and the type's metrics (both sides of a per-side metric). */
 function consistency(ms: MetricValue[], validReps: number, extra: MetricId[]): MetricValue {
-  if (validReps < CONSISTENCY_MIN_REPS) return unavailable('movement_consistency', 'percent', 'insufficient_reps');
   const series: (MetricValue | undefined)[] = [find(ms, 'knee_flexion_peak', 'left'), find(ms, 'knee_flexion_peak', 'right')];
   for (const id of extra) {
     const sided = ms.filter((m) => m.id === id && m.side);
     if (sided.length) series.push(...sided);
     else series.push(find(ms, id));
   }
-  const cvs: number[] = [];
-  for (const m of series) {
-    const vals = (m?.perRep ?? []).filter((v): v is number => v !== null);
-    if (vals.length < CONSISTENCY_MIN_REPS) continue;
-    const mu = meanOf(vals);
-    if (!(Math.abs(mu) > 0)) continue;
-    cvs.push(stdOf(vals) / Math.abs(mu));
-  }
-  if (cvs.length === 0) return unavailable('movement_consistency', 'percent', 'insufficient_tracking');
-  return { id: 'movement_consistency', value: 100 * (1 - Math.min(1, meanOf(cvs) / CONSISTENCY_CV_FULL)), unit: 'percent' };
+  return consistencyOf(series.map((m) => m?.perRep ?? []), validReps);
 }
 
-/** First/last third of reps (floor(n / 3) reps each); null when a block has no value. */
-function thirds(per: PerRep): { first: number; last: number } | null {
-  const t = Math.floor(per.length / 3);
-  if (t < 1) return null;
+/** Means of the first and the last `size` per-rep values (non-null values only); null when a block has no value. */
+function blockMeans(per: PerRep, size: number): { first: number; last: number } | null {
+  if (size < 1 || per.length < size) return null;
   const mean = (arr: PerRep) => meanOf(arr.filter((v): v is number => v !== null));
-  const first = mean(per.slice(0, t));
-  const last = mean(per.slice(per.length - t));
+  const first = mean(per.slice(0, size));
+  const last = mean(per.slice(per.length - size));
   return Number.isFinite(first) && Number.isFinite(last) ? { first, last } : null;
 }
+
+type DriftMode = 'first_minus_last' | 'last_minus_first';
+
+/** A form_drift value from blocks of `size` reps; insufficient_tracking when a block has no value. */
+function driftFrom(id: MetricId, unit: MetricUnit, per: PerRep, size: number, mode: DriftMode, side?: Side): MetricValue {
+  const b = blockMeans(per, size);
+  if (!b) return unavailable(id, unit, 'insufficient_tracking', side);
+  const m: MetricValue = { id, value: mode === 'first_minus_last' ? b.first - b.last : b.last - b.first, unit };
+  if (side) m.side = side;
+  return m;
+}
+
+/** First and last third of the reps (floor(n / 3) reps each). */
+const driftThirds = (id: MetricId, unit: MetricUnit, per: PerRep, mode: DriftMode) => driftFrom(id, unit, per, Math.floor(per.length / 3), mode);
 
 /** form_drift_knee_in: per-rep max(L, R) knee-in, last third minus first third. */
 function driftKneeIn(ms: MetricValue[], validReps: number, minReps: number): MetricValue {
@@ -531,16 +601,23 @@ function driftKneeIn(ms: MetricValue[], validReps: number, minReps: number): Met
     const r = R?.perRep?.[i] ?? null;
     return l === null ? r : r === null ? l : Math.max(l, r);
   });
-  const th = thirds(per);
-  return th ? { id: 'form_drift_knee_in', value: th.last - th.first, unit: 'deg' } : unavailable('form_drift_knee_in', 'deg', 'insufficient_tracking');
+  return driftThirds('form_drift_knee_in', 'deg', per, 'last_minus_first');
 }
 
-function driftOf(base: MetricValue | undefined, id: MetricId, unit: MetricUnit, validReps: number, minReps: number, mode: 'first_minus_last' | 'last_minus_first'): MetricValue {
+function driftOf(base: MetricValue | undefined, id: MetricId, unit: MetricUnit, validReps: number, minReps: number, mode: DriftMode): MetricValue {
   if (base?.reason === 'not_applicable_for_view') return unavailable(id, unit, 'not_applicable_for_view');
   if (validReps < minReps) return unavailable(id, unit, 'insufficient_reps');
-  const th = thirds(base?.perRep ?? []);
-  if (!th) return unavailable(id, unit, 'insufficient_tracking');
-  return { id, value: mode === 'first_minus_last' ? th.first - th.last : th.last - th.first, unit };
+  return driftThirds(id, unit, base?.perRep ?? [], mode);
+}
+
+/**
+ * Single-leg squat drift for one leg (§7, §15 note 10): that leg's per-rep values in time order, blocks of
+ * max(2, floor(n / 3)) reps, at least 4 valid reps on the leg.
+ */
+function legDrift(id: MetricId, unit: MetricUnit, per: PerRep, mode: DriftMode, side: Side, viewOk: boolean): MetricValue {
+  if (!viewOk) return unavailable(id, unit, 'not_applicable_for_view', side);
+  if (per.length < DRIFT_MIN_REPS_SINGLE_LEG) return unavailable(id, unit, 'insufficient_reps', side);
+  return driftFrom(id, unit, per, Math.max(DRIFT_BLOCK_MIN_SINGLE_LEG, Math.floor(per.length / 3)), mode, side);
 }
 
 // ───────────────────────────── Entry points ─────────────────────────────
@@ -565,12 +642,14 @@ export const METRIC_LAYOUT: Readonly<Record<AssessmentType, readonly (readonly [
   single_leg_squat: [
     ['knee_in_angle_peak', 'deg', true], ['knee_flexion_peak', 'deg', true], ['knee_medial_offset', 'ratio', true],
     ['trunk_lateral_lean_peak', 'deg', false], ['squat_depth', 'll', false], ['pelvic_drop_peak', 'deg', true],
-    ['knee_flexion_asymmetry', 'deg', false],
+    ['knee_flexion_asymmetry', 'deg', false], ['movement_consistency', 'percent', true], ['form_drift_knee_in', 'deg', true],
+    ['form_drift_depth', 'll', true], ['form_drift_trunk', 'deg', true],
   ],
   running: [
     ['knee_flexion_peak', 'deg', true], ['trunk_forward_lean_mean', 'deg', false], ['cadence', 'spm', false],
     ['vertical_oscillation', 'll', false], ['overstride', 'll', true], ['knee_flexion_at_strike', 'deg', true],
-    ['step_time_asymmetry', 'percent', false], ['knee_flexion_asymmetry', 'deg', false], ['form_drift_overstride', 'll', false],
+    ['step_time_asymmetry', 'percent', false], ['knee_flexion_asymmetry', 'deg', false], ['movement_consistency', 'percent', false],
+    ['form_drift_overstride', 'll', false],
   ],
 };
 

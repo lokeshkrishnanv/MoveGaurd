@@ -98,6 +98,14 @@ export const MIN_STRIKES_PER_SIDE = 8;
 
 // §7 derived metrics
 export const CONSISTENCY_CV_FULL = 0.25;
+/** movement_consistency: minimum valid reps (single-leg squat: per leg); a series also needs this many values */
 export const CONSISTENCY_MIN_REPS = 3;
+/** running stride consistency: stride times outside [0.5, 1.5] × that foot's median are missed or extra strikes (§15 note 8) */
+export const STRIDE_TIME_MIN_RATIO = 0.5;
+export const STRIDE_TIME_MAX_RATIO = 1.5;
 export const DRIFT_MIN_REPS_SQUAT = 6;
-export const DRIFT_MIN_REPS_JUMP = 4;
+/** v2: the protocol's three landings; each third holds one landing (§15 note 9) */
+export const DRIFT_MIN_REPS_JUMP = 3;
+/** single-leg squat drift per leg: ≥ 4 valid reps on that leg, blocks of max(2, floor(n/3)) reps (§15 note 10) */
+export const DRIFT_MIN_REPS_SINGLE_LEG = 4;
+export const DRIFT_BLOCK_MIN_SINGLE_LEG = 2;

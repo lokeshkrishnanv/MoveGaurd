@@ -11,7 +11,7 @@
         "overstride": 0.3
       }
     },
-    "analysisVersion": "analysis-v1",
+    "analysisVersion": "analysis-v2",
     "thresholdsVersion": "thresholds-dev-1"
   },
   "metrics": [
@@ -214,6 +214,11 @@
       "value": 0.06892,
       "unit": "deg",
       "method": "3d"
+    },
+    {
+      "id": "movement_consistency",
+      "value": 94.98966,
+      "unit": "percent"
     },
     {
       "id": "form_drift_overstride",

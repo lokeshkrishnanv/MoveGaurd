@@ -359,6 +359,41 @@
       ],
       "polarity": "lower_is_worse",
       "mdc": 5
+    },
+    {
+      "metricId": "movement_consistency",
+      "types": [
+        "single_leg_squat",
+        "running"
+      ],
+      "polarity": "lower_is_worse",
+      "mdc": 8
+    },
+    {
+      "metricId": "form_drift_knee_in",
+      "types": [
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "mdc": 2
+    },
+    {
+      "metricId": "form_drift_depth",
+      "types": [
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "mdc": 0.03
+    },
+    {
+      "metricId": "form_drift_trunk",
+      "types": [
+        "jump_landing",
+        "squat",
+        "single_leg_squat"
+      ],
+      "polarity": "higher_is_worse",
+      "mdc": 2
     }
   ]
 }

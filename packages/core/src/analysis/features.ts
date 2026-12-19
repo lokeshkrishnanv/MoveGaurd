@@ -6,7 +6,8 @@ import { type PreparedSession, prepareFrames } from './preprocess';
 import { computeTrackingSummary } from './tracking';
 import { detectView } from './view';
 
-export const ANALYSIS_VERSION = 'analysis-v1';
+/** Bumped with ANALYSIS_SPEC: v2 adds consistency and form drift for every assessment type. */
+export const ANALYSIS_VERSION = 'analysis-v2';
 
 const FAILURE_MESSAGES = {
   insufficient_tracking: 'Your body was not tracked clearly enough to analyse this recording.',

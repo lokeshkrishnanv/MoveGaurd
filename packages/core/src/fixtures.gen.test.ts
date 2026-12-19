@@ -71,6 +71,10 @@ const SCENARIOS: Scenario[] = [
     check: (e) => {
       expect(e.risk.status).toBe('scored');
       expect(hasTag(e, 'stiff_landing')).toBe(false);
+      // v2: drift comes from the protocol's three landings (last landing minus the first).
+      expect(val(e, 'form_drift_knee_in')).not.toBeNull();
+      expect(val(e, 'form_drift_trunk')).not.toBeNull();
+      expect(val(e, 'movement_consistency')).not.toBeNull();
     },
   },
   {
@@ -88,6 +92,30 @@ const SCENARIOS: Scenario[] = [
     check: (e) => {
       expect(hasTag(e, 'knee_valgus', 'left')).toBe(true);
       expect(val(e, 'knee_in_angle_peak', 'left')!).toBeGreaterThan(val(e, 'knee_in_angle_peak', 'right')! + 5);
+      // Two reps per leg: too few for per-leg consistency (3) and drift (4); nothing is invented.
+      for (const side of ['left', 'right']) {
+        expect(e.metrics.find((m) => m.id === 'movement_consistency' && m.side === side)).toMatchObject({ value: null, reason: 'insufficient_reps' });
+        expect(e.metrics.find((m) => m.id === 'form_drift_knee_in' && m.side === side)).toMatchObject({ value: null, reason: 'insufficient_reps' });
+      }
+    },
+  },
+  {
+    // The protocol's five reps on one leg (all on the left, to stay within the size limit): per-leg consistency and
+    // drift with blocks of the first two and last two reps; the right leg has no reps.
+    name: 'single_leg_drift_left',
+    spec: { type: 'single_leg_squat', reps: 5, seed: 1009, leadOutSec: 0.5, params: { stanceSide: 'left', fatigueDrift: 1, kneeValgusL: 4 } },
+    check: (e) => {
+      expect(e.risk.status).toBe('scored');
+      expect(val(e, 'movement_consistency', 'left')).not.toBeNull();
+      expect(val(e, 'form_drift_knee_in', 'left')!).toBeGreaterThan(0);
+      expect(val(e, 'form_drift_depth', 'left')!).toBeGreaterThan(0.01);
+      expect(val(e, 'form_drift_trunk', 'left')).not.toBeNull();
+      for (const id of ['movement_consistency', 'form_drift_knee_in', 'form_drift_depth', 'form_drift_trunk']) {
+        expect(e.metrics.find((m) => m.id === id && m.side === 'right')).toMatchObject({ value: null, reason: 'insufficient_reps' });
+      }
+      // Report-only for this type: no form_drift or inconsistent_movement tag.
+      expect(hasTag(e, 'form_drift')).toBe(false);
+      expect(hasTag(e, 'inconsistent_movement')).toBe(false);
     },
   },
   {
@@ -96,6 +124,7 @@ const SCENARIOS: Scenario[] = [
     check: (e) => {
       expect(e.risk.status).toBe('scored');
       expect(val(e, 'cadence')!).toBeGreaterThan(165);
+      expect(val(e, 'movement_consistency')!).toBeGreaterThan(80);
       // Symmetric rig gait with 0.30 LL overstride at the strike: both sides tagged, no step-time asymmetry tag.
       expect(hasTag(e, 'overstride', 'left')).toBe(true);
       expect(hasTag(e, 'overstride', 'right')).toBe(true);

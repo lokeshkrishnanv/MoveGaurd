@@ -1,0 +1,207 @@
+{
+  "meta": {
+    "name": "single_leg_drift_left",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "spec": {
+      "type": "single_leg_squat",
+      "reps": 5,
+      "seed": 1009,
+      "leadOutSec": 0.5,
+      "params": {
+        "stanceSide": "left",
+        "fatigueDrift": 1,
+        "kneeValgusL": 4
+      }
+    },
+    "analysisVersion": "analysis-v2",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": 8.632465,
+      "unit": "deg",
+      "perRep": [
+        7.816369,
+        8.632465,
+        5.05088,
+        9.753758,
+        10.067753
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 79.720463,
+      "unit": "deg",
+      "perRep": [
+        82.278419,
+        80.562979,
+        78.81678,
+        79.720463,
+        77.895481
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.036672,
+      "unit": "ratio",
+      "perRep": [
+        0.033704,
+        0.036672,
+        0.021649,
+        0.041831,
+        0.043449
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": null,
+      "unit": "ratio",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": 1.776607,
+      "unit": "deg",
+      "perRep": [
+        1.854624,
+        1.791826,
+        1.09764,
+        1.628742,
+        1.776607
+      ]
+    },
+    {
+      "id": "squat_depth",
+      "value": 0.265857,
+      "unit": "ll",
+      "perRep": [
+        0.282167,
+        0.278237,
+        0.264433,
+        0.265857,
+        0.253658
+      ]
+    },
+    {
+      "id": "pelvic_drop_peak",
+      "value": 5.25887,
+      "unit": "deg",
+      "perRep": [
+        5.25887,
+        5.22823,
+        5.35485,
+        5.805104,
+        4.078746
+      ],
+      "side": "left"
+    },
+    {
+      "id": "pelvic_drop_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "movement_consistency",
+      "value": 88.61291,
+      "unit": "percent",
+      "side": "left"
+    },
+    {
+      "id": "movement_consistency",
+      "value": null,
+      "unit": "percent",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": 1.686339,
+      "unit": "deg",
+      "side": "left"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": 0.020445,
+      "unit": "ll",
+      "side": "left"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": null,
+      "unit": "ll",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": -0.12055,
+      "unit": "deg",
+      "side": "left"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    }
+  ],
+  "tracking": {
+    "frameCount": 511,
+    "durationMs": 17001.104,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.974657,
+    "lowerLimbVisibility": 0.973022,
+    "longestGapMs": 0,
+    "jitter": 0.015738,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 5,
+    "requiredReps": 10,
+    "confidence": 0.89754,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [],
+    "tags": [],
+    "score": 4,
+    "category": "low"
+  }
+}

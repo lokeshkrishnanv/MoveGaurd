@@ -13,7 +13,7 @@
         "kneeValgusR": 14
       }
     },
-    "analysisVersion": "analysis-v1",
+    "analysisVersion": "analysis-v2",
     "thresholdsVersion": "thresholds-dev-1"
   },
   "metrics": [
@@ -246,15 +246,13 @@
     },
     {
       "id": "form_drift_knee_in",
-      "value": null,
-      "unit": "deg",
-      "reason": "insufficient_reps"
+      "value": -2.032509,
+      "unit": "deg"
     },
     {
       "id": "form_drift_trunk",
-      "value": null,
-      "unit": "deg",
-      "reason": "insufficient_reps"
+      "value": -0.660629,
+      "unit": "deg"
     }
   ],
   "tracking": {
@@ -304,7 +302,7 @@
         "severity": 0.660262
       }
     ],
-    "score": 44,
+    "score": 40,
     "category": "moderate"
   }
 }

@@ -4,6 +4,7 @@
  */
 import {
   compareToBaseline,
+  findThreshold,
   formatMetricValue,
   getErrorTag,
   getProtocol,
@@ -114,8 +115,39 @@ export const METRIC_HELP: Readonly<Record<MetricId, string>> = {
   form_drift_overstride: 'Change in overstride from the start to the end of the run.',
 };
 
+/** Help that depends on the assessment: landings, strides, or each leg of the single-leg squat (ANALYSIS_SPEC §7). */
+const TYPE_HELP: Readonly<Partial<Record<AssessmentType, Readonly<Partial<Record<MetricId, string>>>>>> = {
+  jump_landing: {
+    movement_consistency: 'How similar your landings were to each other, from how far your knees bent. 100% means very consistent.',
+    form_drift_knee_in:
+      'Change in knee-in angle from your first landing to your last. Because it compares two single landings, it also reflects ordinary differences between landings.',
+    form_drift_trunk: 'Change in sideways trunk lean from your first landing to your last.',
+  },
+  single_leg_squat: {
+    movement_consistency: 'How similar your repetitions on each leg were to each other, from knee bend and depth. 100% means very consistent.',
+    form_drift_knee_in: 'Change in knee-in angle on each leg, from your first repetitions on that leg to your last. Positive means more inward by the end.',
+    form_drift_depth: 'Change in depth on each leg, from your first repetitions on that leg to your last. Positive means shallower by the end.',
+    form_drift_trunk: 'Change in sideways trunk lean on each leg, from your first repetitions on that leg to your last.',
+  },
+  running: {
+    movement_consistency: 'How similar your strides were to each other, from knee bend and stride timing. 100% means very consistent.',
+  },
+};
+
+export function metricHelp(id: MetricId, type: AssessmentType): string {
+  return TYPE_HELP[type]?.[id] ?? METRIC_HELP[id];
+}
+
 /** Measured, shown for context, never scored (ANALYSIS_SPEC §7). */
 const REPORTED_ONLY = new Set<MetricId>(['landing_deceleration']);
+
+/**
+ * Consistency and drift count toward the score only where thresholds.json scores them for the type (ANALYSIS_SPEC §9);
+ * the others (for example the single-leg squat's per-leg values) are reported and compared with the baseline only.
+ */
+function isReportedOnly(id: MetricId, group: MetricGroupId, type: AssessmentType): boolean {
+  return REPORTED_ONLY.has(id) || (group === 'consistency' && !findThreshold(id, type));
+}
 
 // ───────────────────────────── Metric groups ─────────────────────────────
 
@@ -201,6 +233,15 @@ const GROUPS: readonly { id: MetricGroupId; title: string; intro: string; metric
   },
 ];
 
+/** Group wording that depends on the assessment. */
+const TYPE_GROUP_TEXT: Readonly<Partial<Record<AssessmentType, Readonly<Partial<Record<MetricGroupId, { title?: string; intro: string }>>>>>> = {
+  jump_landing: { consistency: { intro: 'How similar your landings were, and whether they changed from the first landing to the last.' } },
+  single_leg_squat: { consistency: { intro: 'Whether your movement stayed the same from the first repetition to the last, shown for each leg.' } },
+  running: {
+    consistency: { title: 'Consistency over the run', intro: 'How similar your strides were, and whether your running changed from the start of the run to the end.' },
+  },
+};
+
 const sideOrder = (m: MetricValue): number => (m.side === 'left' ? 0 : m.side === 'right' ? 1 : 2);
 
 function isFlagged(tags: readonly MovementTag[], id: MetricId, side?: Side): boolean {
@@ -225,7 +266,8 @@ function toCell(m: MetricValue, tags: readonly MovementTag[]): MetricCell {
 
 /** Measurements grouped for display. Only metrics the analysis produced for this assessment type appear. */
 export function buildMetricGroups(features: Pick<FeatureSet, 'metrics' | 'assessmentType'>, tags: readonly MovementTag[] = []): MetricGroup[] {
-  const order = features.assessmentType === 'running' ? GROUPS : GROUPS.filter((g) => g.id !== 'running').concat(GROUPS.filter((g) => g.id === 'running'));
+  const type = features.assessmentType;
+  const order = type === 'running' ? GROUPS : GROUPS.filter((g) => g.id !== 'running').concat(GROUPS.filter((g) => g.id === 'running'));
   const groups: MetricGroup[] = [];
   for (const g of order) {
     const rows: MetricRow[] = [];
@@ -236,15 +278,16 @@ export function buildMetricGroups(features: Pick<FeatureSet, 'metrics' | 'assess
       rows.push({
         id,
         label: metricLabel(id),
-        help: METRIC_HELP[id],
+        help: metricHelp(id, type),
         unit: values[0]!.unit,
         cells,
         available: cells.some((c) => c.value !== null),
         flagged: cells.some((c) => c.flagged),
-        reportedOnly: REPORTED_ONLY.has(id),
+        reportedOnly: isReportedOnly(id, g.id, type),
       });
     }
-    if (rows.length) groups.push({ id: g.id, title: g.title, intro: g.intro, rows });
+    const text = TYPE_GROUP_TEXT[type]?.[g.id];
+    if (rows.length) groups.push({ id: g.id, title: text?.title ?? g.title, intro: text?.intro ?? g.intro, rows });
   }
   return groups;
 }

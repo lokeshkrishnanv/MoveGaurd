@@ -71,6 +71,39 @@ describe('measurement trends', () => {
     expect(metricOptions('squat', never).map((o) => o.id)).not.toContain('form_drift_knee_in');
   });
 
+  it('charts single-leg consistency and drift per leg, and running stride consistency as one series', () => {
+    const perLeg = (cons: number, drift: number | null): MetricValue[] => [
+      { id: 'movement_consistency', side: 'left', value: cons, unit: 'percent' },
+      { id: 'movement_consistency', side: 'right', value: cons - 4, unit: 'percent' },
+      { id: 'form_drift_knee_in', side: 'left', value: drift, unit: 'deg', ...(drift === null ? { reason: 'insufficient_reps' as const } : {}) },
+      { id: 'form_drift_knee_in', side: 'right', value: 1, unit: 'deg' },
+    ];
+    const single = [
+      record({ id: 's1', type: 'single_leg_squat', createdAt: '2026-11-01T12:00:00Z', score: 30, metrics: perLeg(90, 3) }),
+      record({ id: 's2', type: 'single_leg_squat', createdAt: '2026-12-01T12:00:00Z', score: 25, metrics: perLeg(80, null) }),
+    ];
+    const options = metricOptions('single_leg_squat', single);
+    expect(options.map((o) => [o.id, o.sided])).toEqual([
+      ['movement_consistency', true],
+      ['form_drift_knee_in', true],
+    ]);
+    const cons = measurementTrend(single, 'single_leg_squat', options[0]!);
+    expect(cons.series.map((s) => [s.label, s.points.map((p) => p.value)])).toEqual([
+      ['Left', [90, 80]],
+      ['Right', [86, 76]],
+    ]);
+    const drift = measurementTrend(single, 'single_leg_squat', options[1]!);
+    expect(drift.series[0]!.points[1]).toEqual({ date: '2026-12-01T12:00:00Z', value: null, note: 'Not measured: too few repetitions' });
+
+    const runs = [
+      record({ id: 'r1', type: 'running', createdAt: '2026-11-01T12:00:00Z', score: 20, metrics: [{ id: 'movement_consistency', value: 93, unit: 'percent' }] }),
+      record({ id: 'r2', type: 'running', createdAt: '2026-12-01T12:00:00Z', score: 18, metrics: [{ id: 'movement_consistency', value: 95, unit: 'percent' }] }),
+    ];
+    const run = metricOptions('running', runs);
+    expect(run).toEqual([{ id: 'movement_consistency', unit: 'percent', sided: false, label: 'Movement consistency' }]);
+    expect(measurementTrend(runs, 'running', run[0]!).series.map((s) => s.points.map((p) => p.value))).toEqual([[93, 95]]);
+  });
+
   it('builds left/right series with labelled gaps and without retakes', () => {
     const option = metricOptions('squat', records)[0];
     expect(option.sided).toBe(true);
@@ -105,6 +138,24 @@ describe('baseline comparison', () => {
     expect(view.scoreDelta).toBe(-12);
     const left = view.items.find((i) => i.id === 'knee_in_angle_peak-left');
     expect(left).toMatchObject({ baseline: 14, current: 6, direction: 'improved' });
+  });
+
+  it('compares per-leg consistency and drift with the baseline, using the comparison-only minimal detectable change', () => {
+    const legs = (cons: number, knee: number, trunk: number): MetricValue[] => [
+      { id: 'movement_consistency', side: 'left', value: cons, unit: 'percent' },
+      { id: 'form_drift_knee_in', side: 'left', value: knee, unit: 'deg' },
+      { id: 'form_drift_trunk', side: 'left', value: trunk, unit: 'deg' },
+    ];
+    const base = record({ id: 'b', type: 'single_leg_squat', createdAt: '2026-11-01T12:00:00Z', score: 30, metrics: legs(78, 4, 1) });
+    const later = record({ id: 'l', type: 'single_leg_squat', createdAt: '2026-12-01T12:00:00Z', score: 25, metrics: legs(90, 1.5, 2.5) });
+    const items = baselineView(base, [base, later]).items;
+    expect(items.map((i) => [i.id, i.direction])).toEqual([
+      ['movement_consistency-left', 'improved'], // +12 points, mdc 8
+      ['form_drift_knee_in-left', 'improved'], // −2.5°, mdc 2
+      ['form_drift_trunk-left', 'stable'], // +1.5°, mdc 2
+    ]);
+    expect(items[0]).toMatchObject({ side: 'left', label: 'Movement consistency' });
+    expect(items[0]!.formatValue?.(90)).toBe('90%');
   });
 
   it('has nothing to compare when the baseline is the latest', () => {

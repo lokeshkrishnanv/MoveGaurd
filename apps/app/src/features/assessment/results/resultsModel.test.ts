@@ -102,6 +102,45 @@ describe('metric grouping', () => {
     expect(ws.side).toBeUndefined();
   });
 
+  it('shows consistency and drift for each leg of the single-leg squat, marked as not scored', () => {
+    const single = recordFor({ type: 'single_leg_squat', reps: 10, seed: 14, noise: 0.001, params: { fatigueDrift: 1 } }, 'sl1');
+    const group = buildMetricGroups(single.features, single.risk.tags).find((g) => g.id === 'consistency')!;
+    expect(group.intro).toMatch(/each leg/);
+    expect(group.rows.map((r) => r.id)).toEqual(['movement_consistency', 'form_drift_knee_in', 'form_drift_depth', 'form_drift_trunk']);
+    for (const row of group.rows) {
+      expect(row.cells.map((c) => c.side)).toEqual(['left', 'right']);
+      expect(row.cells.every((c) => c.value !== null)).toBe(true);
+      expect(row.reportedOnly).toBe(true);
+      expect(row.help).toMatch(/each leg/);
+    }
+    expect(group.rows[0]!.cells[0]!.text).toMatch(/^\d+%$/);
+  });
+
+  it('shows stride consistency for running and marks what is not scored per assessment type', () => {
+    const group = buildMetricGroups(running.features, running.risk.tags).find((g) => g.id === 'consistency')!;
+    expect(group.title).toBe('Consistency over the run');
+    const consistency = group.rows.find((r) => r.id === 'movement_consistency')!;
+    expect(consistency.cells).toHaveLength(1);
+    expect(consistency.cells[0]!.value).not.toBeNull();
+    expect(consistency.help).toMatch(/strides/);
+    expect(consistency.reportedOnly).toBe(true);
+    expect(group.rows.find((r) => r.id === 'form_drift_overstride')!.reportedOnly).toBe(false);
+    // The squat scores consistency and knee-in drift but not trunk drift.
+    const squat = buildMetricGroups(squatValgus.features, squatValgus.risk.tags).find((g) => g.id === 'consistency')!;
+    expect(squat.title).toBe('Consistency over the set');
+    expect(squat.rows.filter((r) => r.reportedOnly).map((r) => r.id)).toEqual(['form_drift_trunk']);
+  });
+
+  it('describes jump-landing drift as a change between single landings', () => {
+    const jump = recordFor({ type: 'jump_landing', reps: 3, seed: 1004, leadOutSec: 0.5, params: { landingFlexion: 70 } }, 'j1');
+    const group = buildMetricGroups(jump.features, jump.risk.tags).find((g) => g.id === 'consistency')!;
+    const knee = group.rows.find((r) => r.id === 'form_drift_knee_in')!;
+    expect(knee.available).toBe(true);
+    expect(knee.reportedOnly).toBe(false);
+    expect(knee.help).toMatch(/first landing to your last/);
+    expect(group.rows.find((r) => r.id === 'form_drift_trunk')!.reportedOnly).toBe(true);
+  });
+
   it('builds left/right bars from per-side measurements only', () => {
     const items = buildSymmetryItems(squatValgus.features);
     expect(items.length).toBeGreaterThan(0);
@@ -176,6 +215,23 @@ describe('baseline display', () => {
     for (const r of view.rows) expect(r.formatValue(Math.abs(r.delta))).toBe(r.formatValue(Math.abs(r.current - r.baseline)));
     for (const r of view.rows.filter((x) => x.formatValue(1).endsWith('°'))) expect(Number.isInteger(r.delta)).toBe(true);
     expect(typeof view.scoreDelta).toBe('number');
+  });
+
+  it('compares per-leg consistency and drift with a single-leg squat baseline, leg by leg', () => {
+    const base = recordFor({ type: 'single_leg_squat', reps: 10, seed: 14, noise: 0.001 }, 'slb');
+    const later = recordFor({ type: 'single_leg_squat', reps: 10, seed: 15, noise: 0.001, params: { fatigueDrift: 1 } }, 'sll', base);
+    const view = buildBaselineView(later, [baselineFor(base)]);
+    expect(view.kind).toBe('comparison');
+    if (view.kind !== 'comparison') return;
+    for (const id of ['movement_consistency', 'form_drift_knee_in', 'form_drift_depth', 'form_drift_trunk']) {
+      expect(view.rows.filter((r) => r.id.startsWith(`${id}-`)).map((r) => r.side)).toEqual(['left', 'right']);
+    }
+    const row = (id: string) => view.rows.find((r) => r.id === id)!;
+    // Fatigue drift lowers consistency by about 15 points (mdc 8) and adds about 3° of knee-in drift (mdc 2).
+    expect(row('movement_consistency-left').direction).toBe('worsened');
+    expect(row('form_drift_knee_in-left').direction).toBe('worsened');
+    expect(row('movement_consistency-left').label).toBe('Movement consistency');
+    for (const r of view.rows) expect(['improved', 'worsened', 'stable']).toContain(r.direction);
   });
 
   it('never offers a baseline for retake records', () => {

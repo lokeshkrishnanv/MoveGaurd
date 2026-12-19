@@ -98,8 +98,9 @@ const REASON_TEXT: Record<MetricReason, string> = {
 const usable = (r: AssessmentRecord) => r.status === 'completed' && r.risk.status !== 'retake_required';
 
 /**
- * Measurements available for a type, only those measured at least once. Form drift over the set (fatigue-related
- * form breakdown) is included, so it can be followed across assessments too.
+ * Measurements available for a type, only those measured at least once. Movement consistency and form drift over the
+ * set (fatigue-related form breakdown) are included, so they can be followed across assessments too; the single-leg
+ * squat reports them per leg (left and right series), following the analysis metric layout.
  */
 export function metricOptions(type: AssessmentType, records: readonly AssessmentRecord[]): MetricOption[] {
   const ofType = records.filter((r) => r.type === type && usable(r));

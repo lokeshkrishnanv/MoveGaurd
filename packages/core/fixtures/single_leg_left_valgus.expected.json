@@ -12,7 +12,7 @@
         "kneeValgusL": 15
       }
     },
-    "analysisVersion": "analysis-v1",
+    "analysisVersion": "analysis-v2",
     "thresholdsVersion": "thresholds-dev-1"
   },
   "metrics": [
@@ -125,6 +125,62 @@
       "value": 1.329244,
       "unit": "deg",
       "method": "3d"
+    },
+    {
+      "id": "movement_consistency",
+      "value": null,
+      "unit": "percent",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "movement_consistency",
+      "value": null,
+      "unit": "percent",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": null,
+      "unit": "ll",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": null,
+      "unit": "ll",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
     }
   ],
   "tracking": {

@@ -12,7 +12,7 @@
         "fatigueDrift": 1
       }
     },
-    "analysisVersion": "analysis-v1",
+    "analysisVersion": "analysis-v2",
     "thresholdsVersion": "thresholds-dev-1"
   },
   "metrics": [

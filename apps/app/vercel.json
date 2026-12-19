@@ -103,6 +103,10 @@
     {
       "source": "/clinician/athletes/:grantId",
       "destination": "/index.html"
+    },
+    {
+      "source": "/clinician/athletes/:grantId/assessments/:assessmentId",
+      "destination": "/index.html"
     }
   ],
   "headers": [

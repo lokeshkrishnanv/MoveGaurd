@@ -155,6 +155,127 @@ def test_reviews_reach_the_athlete_without_internal_fields(harness):
         assert "clinician1" not in str(review)
 
 
+def test_the_owner_sees_when_a_link_was_opened(harness):
+    client = harness.client
+    grant, _, _ = setup_share(client)
+    assert "claimedAt" not in grant and grant["claimed"] is False
+    listed = client.get("/v1/passports", headers=auth("athlete_a")).json()["items"][0]
+    assert "claimedAt" not in listed and "lastViewedAt" not in listed
+
+    harness.clock.advance(hours=3)
+    assert client.post("/v1/shared/claim", json={"token": grant["token"]}, headers=auth("clinician_1")).status_code == 200
+    harness.clock.advance(hours=1)
+    client.post("/v1/shared/claim", json={"token": grant["token"]}, headers=auth("clinician_1"))  # repeat: unchanged
+    client.get(f"/v1/clinician/athletes/{grant['id']}/report", headers=auth("clinician_1"))
+
+    listed = client.get("/v1/passports", headers=auth("athlete_a")).json()["items"][0]
+    assert listed["claimed"] is True
+    assert listed["claimedAt"] == "2026-12-15T12:00:00.000Z"
+    assert listed["lastViewedAt"] == "2026-12-15T13:00:00.000Z"
+    assert "clinicianUid" not in listed and "clinician1" not in str(listed)
+
+
+# ------------------------------------------------------------- what a clinician sees of one assessment
+
+NO_SUBJECT = {"displayName": False, "activityContexts": False, "experienceLevel": False}
+
+
+def _share(client, assessment_id: str, include: dict) -> dict:
+    body = {"scope": "selected", "assessmentIds": [assessment_id], "include": include, "expiresInDays": 7}
+    created = client.post("/v1/passports", json=body, headers=auth("athlete_a"))
+    assert created.status_code == 201, created.text
+    grant = created.json()
+    assert client.post("/v1/shared/claim", json={"token": grant["token"]}, headers=auth("clinician_1")).status_code == 200
+    return grant
+
+
+def test_a_share_starts_without_the_replay_or_the_pain_answer(harness):
+    client = harness.client
+    # Recorded a few minutes before it was uploaded, so the exact recording times differ from createdAt.
+    recorded = {**submission(pain=True), "startedAt": "2026-12-15T08:51:07.250Z", "completedAt": "2026-12-15T08:51:41.500Z"}
+    record = client.post("/v1/assessments", json=recorded, headers=auth("athlete_a")).json()
+    grant = _share(client, record["id"], NO_SUBJECT)
+    # The stored and listed include flags are explicit: both new flags are off by default.
+    assert grant["include"] == {**NO_SUBJECT, "replay": False, "painReported": False}
+    assert harness.store.get_grant(grant["id"])["include"] == grant["include"]
+
+    response = client.get(f"/v1/clinician/athletes/{grant['id']}/assessments/{record['id']}", headers=auth("clinician_1"))
+    assert response.status_code == 200
+    seen = response.json()
+    assert set(seen) == {"id", "type", "view", "createdAt", "status", "features", "risk", "explanation"}
+    assert set(seen["features"]) == {"analysisVersion", "assessmentType", "view", "metrics", "tracking"}
+    assert set(seen["explanation"]) == {"source", "summary", "observations", "disclaimer"}
+    assert seen["risk"] == record["risk"] and seen["features"]["metrics"] == record["features"]["metrics"]
+    assert seen["createdAt"] == record["createdAt"]
+    # Nothing that identifies the session or reveals the pain answer, the exact recording times or the routine.
+    for private in (record["clientSessionId"], record["startedAt"], record["completedAt"], record["protocolVersion"]):
+        assert private not in response.text
+    assert "painReported" not in response.text and "professional" not in response.text
+    assert "routineId" not in seen and "replay" not in seen
+
+
+def test_the_owner_can_include_the_replay_and_the_pain_answer(harness):
+    client = harness.client
+    record = client.post("/v1/assessments", json=submission(pain=True), headers=auth("athlete_a")).json()
+    grant = _share(client, record["id"], {**NO_SUBJECT, "replay": True, "painReported": True})
+    assert grant["include"]["replay"] is True and grant["include"]["painReported"] is True
+
+    seen = client.get(f"/v1/clinician/athletes/{grant['id']}/assessments/{record['id']}", headers=auth("clinician_1")).json()
+    assert seen["replay"] == record["replay"]
+    assert seen["painReported"] is True
+    assert "clientSessionId" not in seen and "startedAt" not in seen and "completedAt" not in seen
+    # The report stays the same summary whatever the flags: no replay and no pain answer in it.
+    report = client.get(f"/v1/clinician/athletes/{grant['id']}/report", headers=auth("clinician_1")).text
+    assert "painReported" not in report and "landmarks" not in report
+
+    only_replay = _share(client, record["id"], {**NO_SUBJECT, "replay": True})
+    seen = client.get(f"/v1/clinician/athletes/{only_replay['id']}/assessments/{record['id']}", headers=auth("clinician_1")).json()
+    assert "replay" in seen and "painReported" not in seen
+
+
+def test_include_flags_must_be_booleans_and_old_grants_count_as_off(harness):
+    client = harness.client
+    record = client.post("/v1/assessments", json=submission(), headers=auth("athlete_a")).json()
+    for bad in ({**NO_SUBJECT, "replay": "yes"}, {**NO_SUBJECT, "painReported": 1}, {**NO_SUBJECT, "video": True}):
+        body = {"scope": "selected", "assessmentIds": [record["id"]], "include": bad, "expiresInDays": 7}
+        assert client.post("/v1/passports", json=body, headers=auth("athlete_a")).status_code == 422
+
+    grant = _share(client, record["id"], {**NO_SUBJECT, "replay": True, "painReported": True})
+    # A grant stored before the flags existed has only the three identifying details.
+    harness.store.update_grant(grant["id"], {"include": dict(NO_SUBJECT)})
+    listed = client.get("/v1/passports", headers=auth("athlete_a")).json()["items"][0]
+    assert listed["include"] == {**NO_SUBJECT, "replay": False, "painReported": False}
+    seen = client.get(f"/v1/clinician/athletes/{grant['id']}/assessments/{record['id']}", headers=auth("clinician_1")).json()
+    assert "replay" not in seen and "painReported" not in seen
+
+
+def test_the_clinician_sees_their_own_review_of_a_shared_assessment(harness):
+    client = harness.client
+    record = client.post("/v1/assessments", json=submission(), headers=auth("athlete_a")).json()
+    mine = _share(client, record["id"], NO_SUBJECT)
+    url = f"/v1/clinician/athletes/{mine['id']}/assessments/{record['id']}"
+    assert "review" not in client.get(url, headers=auth("clinician_1")).json()
+
+    # Another clinician reviews the same assessment through their own share.
+    body = {"scope": "selected", "assessmentIds": [record["id"]], "include": NO_SUBJECT, "expiresInDays": 7}
+    theirs = client.post("/v1/passports", json=body, headers=auth("athlete_a")).json()
+    client.post("/v1/shared/claim", json={"token": theirs["token"]}, headers=auth("clinician_2"))
+    other = {"decision": "agree", "rationale": "Fine by me."}
+    assert client.post(f"/v1/clinician/athletes/{theirs['id']}/assessments/{record['id']}/review", json=other, headers=auth("clinician_2")).status_code == 201
+    assert "review" not in client.get(url, headers=auth("clinician_1")).json()
+
+    harness.clock.advance(minutes=5)
+    own = {"decision": "override", "overrideCategory": "elevated", "rationale": "Knee control dropped late in the set."}
+    created = client.post(f"{url}/review", json=own, headers=auth("clinician_1")).json()
+    seen = client.get(url, headers=auth("clinician_1")).json()
+    assert seen["review"] == created
+    assert seen["review"]["reviewerLabel"] == "Your physiotherapist" and "grantId" not in seen["review"]
+    # The athlete sees the newest review with the API's reviewer label; the original result is unchanged.
+    athlete_view = client.get(f"/v1/assessments/{record['id']}", headers=auth("athlete_a")).json()
+    assert athlete_view["review"]["reviewerLabel"] == "Your physiotherapist"
+    assert athlete_view["review"]["overrideCategory"] == "elevated" and athlete_view["risk"]["category"] == "moderate"
+
+
 def test_active_grant_limit(make_harness, make_settings, parity_fakes):
     harness = make_harness(make_settings(passport_max_active=1))
     setup_share(harness.client)

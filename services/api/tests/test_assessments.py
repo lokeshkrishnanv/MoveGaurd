@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import logging
+
+from app.analysis import baseline, pipeline
 from app.risk.model import ModelPrediction
 from app.schemas.common import ERROR_TAG_IDS
+from app.services.assessments import _log_parity
+from tests import helpers
 from tests.helpers import auth, submission
 
 
@@ -113,12 +118,43 @@ def test_delete_removes_record_and_dependent_baseline(client):
     assert client.get("/v1/baselines", headers=auth("athlete_a")).json() == {"items": []}
 
 
-def test_analysis_unavailable_is_honest_503(make_harness):
-    harness = make_harness()  # no parity fakes: the stub modules raise NotImplementedError
+def test_analysis_unavailable_is_honest_503(make_harness, monkeypatch):
+    # A server without the analysis port: the module raises NotImplementedError, as the stub did.
+    def unavailable(_submission):
+        raise NotImplementedError
+
+    monkeypatch.setattr(pipeline, "analyze", unavailable)
+    harness = make_harness()
     response = harness.client.post("/v1/assessments", json=submission(), headers=auth("athlete_a"))
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "not_configured"
     assert harness.store.assessments["athleteA"] == {}
+
+
+def test_baseline_comparison_uses_the_configured_thresholds(harness, monkeypatch):
+    seen = []
+
+    def recording(current, current_score, reference, thresholds=None):
+        seen.append(thresholds)
+        return helpers.fake_compare(current, current_score, reference, thresholds)
+
+    monkeypatch.setattr(baseline, "compare_to_baseline", recording)
+    client = harness.client
+    first = create(client).json()
+    assert client.put("/v1/baselines/squat", json={"assessmentId": first["id"]}, headers=auth("athlete_a")).status_code == 200
+    harness.clock.advance(days=7)
+    assert create(client).json()["baselineComparison"]["baselineAssessmentId"] == first["id"]
+    assert seen == [harness.app.state.container.core_data.thresholds()]
+
+
+def test_parity_logging_uses_the_unit_tolerance_for_deceleration(caplog):
+    # tl_per_s2 has its own tolerance (0.01, like the other length units) instead of 5 % of the value.
+    client = {"metrics": [{"id": "landing_deceleration", "value": 2.05, "unit": "tl_per_s2"}]}
+    server = {"metrics": [{"id": "landing_deceleration", "value": 2.0, "unit": "tl_per_s2"}]}
+    with caplog.at_level(logging.INFO, logger="moveguard.assessments"):
+        _log_parity(client, server)
+    [record] = [r for r in caplog.records if r.getMessage() == "parity"]
+    assert (record.compared, record.mismatched) == (1, 1)
 
 
 def test_assessment_rate_limit(make_harness, make_settings, parity_fakes):

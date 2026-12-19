@@ -15,14 +15,14 @@ from app.auth import Principal
 from app.container import Container
 from app.errors import Conflict, Forbidden, Gone, NotFound, ValidationFailed
 from app.ids import derived_id, new_id
-from app.parity import call_parity
 from app.planner import planner
 from app.professions import assigned_by_label, reviewer_label
 from app.schemas.requests import AssignRoutineIn, NoteIn, ReviewIn
 from app.services import reports
-from app.services.assessments import public_review, with_review
-from app.services.passports import effective_status
+from app.services.assessments import MAX_REVIEWS_PER_ASSESSMENT, public_review
+from app.services.passports import effective_status, include_of
 from app.services.reports import build_report, in_scope, scoped_assessments, subject_of
+from app.services.routines import call_planner
 from app.store.base import Doc, summary_of
 from app.timeutil import iso
 
@@ -90,49 +90,66 @@ def athlete_report(container: Container, principal: Principal, grant_id: str) ->
     return report
 
 
-def _scoped_record(container: Container, grant: Doc, assessment_id: str) -> Doc:
+def _scoped_record(container: Container, grant: Doc, assessment_id: str, *, include_replay: bool = False) -> Doc:
+    """An in-scope record of the grant owner (the replay is read only when asked for)."""
     if not in_scope(grant, assessment_id):
         raise NotFound()
-    record = container.store.get_assessment(grant["ownerUid"], assessment_id)
+    record = container.store.get_assessment(grant["ownerUid"], assessment_id, include_replay=include_replay)
     if record is None:
         raise NotFound()
     return record
 
 
-CLINICIAN_RECORD_FIELDS = (
-    "id",
-    "clientSessionId",
-    "type",
-    "view",
-    "protocolVersion",
-    "createdAt",
-    "startedAt",
-    "completedAt",
-    "status",
-    "features",
-    "risk",
-    "explanation",
-    "replay",
-    "painReported",
-)
+CLINICIAN_RECORD_FIELDS = ("id", "type", "view", "createdAt", "status", "risk")
+CLINICIAN_FEATURE_FIELDS = ("analysisVersion", "assessmentType", "view", "metrics", "tracking", "failure")
+CLINICIAN_EXPLANATION_FIELDS = ("source", "summary", "observations", "disclaimer")
 
 
 def clinician_record(grant: Doc, record: Doc) -> Doc:
-    """What a clinician sees of one shared assessment: that assessment's own data (including its movement replay,
-    part of what the athlete shares). Nothing that refers to records outside the share: `routineId` (the athlete's
-    routine) is left out, and the baseline comparison is kept only when its baseline assessment is shared under the
-    same grant, because it carries the baseline's id, date, measurements and (through `scoreDelta`) its score."""
+    """What a clinician sees of one shared assessment (an allow-list): its date, type, view and status, the result
+    (`risk`), the measurements and tracking summary (`features.metrics`, `features.tracking`), and the explanation
+    without its next steps (they are the athlete's own instructions and say whether pain was reported).
+
+    The movement replay and the pain answer are added only when the share includes them (`include.replay`,
+    `include.painReported`, off by default). Never included: the record's client session id, the exact recording
+    start and end times, the protocol version, rep timings and body-scale measurements. Nothing that refers to
+    records outside the share either: `routineId` (the athlete's routine) is left out, and the baseline comparison
+    is kept only when its baseline assessment is shared under the same grant, because it carries the baseline's id,
+    date, measurements and (through `scoreDelta`) its score."""
+    include = include_of(grant)
     out = {k: record[k] for k in CLINICIAN_RECORD_FIELDS if k in record}
+    features = record.get("features") or {}
+    out["features"] = {k: features[k] for k in CLINICIAN_FEATURE_FIELDS if k in features}
+    explanation = record.get("explanation") or {}
+    out["explanation"] = {k: explanation[k] for k in CLINICIAN_EXPLANATION_FIELDS if k in explanation}
+    if include["replay"] and record.get("replay") is not None:
+        out["replay"] = record["replay"]
+    if include["painReported"] and "painReported" in record:
+        out["painReported"] = bool(record["painReported"])
     comparison = record.get("baselineComparison")
     if isinstance(comparison, dict) and in_scope(grant, str(comparison.get("baselineAssessmentId") or "")):
         out["baselineComparison"] = comparison
     return out
 
 
+def _grant_review(container: Container, grant: Doc, assessment_id: str) -> Doc | None:
+    """The review written under this grant (one per grant and assessment), if any. Bounded read."""
+    owner = grant["ownerUid"]
+    reviews = container.store.list_reviews(owner, assessment_ids=[assessment_id], limit=MAX_REVIEWS_PER_ASSESSMENT)
+    own = [r for r in reviews if r.get("grantId") == grant["id"]]
+    return public_review(own[-1]) if own else None
+
+
 def athlete_assessment(container: Container, principal: Principal, grant_id: str, assessment_id: str) -> Doc:
+    """One shared assessment for the bound clinician. `review` is the review written under this share (the caller's
+    own); every review of the shared assessments is listed in the report."""
     grant = bound_grant(container, principal, grant_id)
-    record = _scoped_record(container, grant, assessment_id)
-    return with_review(container, grant["ownerUid"], clinician_record(grant, record))
+    record = _scoped_record(container, grant, assessment_id, include_replay=include_of(grant)["replay"])
+    out = clinician_record(grant, record)
+    review = _grant_review(container, grant, assessment_id)
+    if review is not None:
+        out["review"] = review
+    return out
 
 
 def list_notes(container: Container, principal: Principal, grant_id: str) -> Doc:
@@ -151,14 +168,21 @@ def add_note(container: Container, principal: Principal, grant_id: str, body: No
 
 
 def assign_routine(container: Container, principal: Principal, grant_id: str, body: AssignRoutineIn) -> Doc:
+    """Access, scope and the exercise ids are checked first, so those answers do not depend on the planner. Until
+    the planner is available the answer is 503 `not_configured` and nothing is stored."""
     grant = bound_grant(container, principal, grant_id)
     library = container.core_data.exercises()
     for index, exercise_id in enumerate(body.exercise_ids):
         if exercise_id not in library.by_id:
             raise ValidationFailed.at(f"exerciseIds.{index}", "Unknown exercise.")
     try:
-        plan = call_parity(planner.build_assigned_routine, list(body.exercise_ids), body.note, container.now())
-    except ValueError:
+        # planner.build_assigned_routine(exercise_ids, note, now): 1 to 8 unique library ids in the clinician's
+        # order, the note already trimmed (None when there is none) and the server clock.
+        plan = call_planner(planner.build_assigned_routine, list(body.exercise_ids), body.note, container.now())
+    except ValueError as exc:
+        # The planner's input errors carry a `code`; the note limit counts UTF-16 units, like the app.
+        if getattr(exc, "code", None) == "note_too_long":
+            raise ValidationFailed.at("note", "Must be at most 500 characters.") from None
         raise ValidationFailed.at("exerciseIds", "Unknown exercise.") from None
     # One assigned routine per grant: a later assignment replaces the earlier one instead of adding another.
     plan["id"] = "assigned-" + derived_id("assigned-routine", grant["id"])

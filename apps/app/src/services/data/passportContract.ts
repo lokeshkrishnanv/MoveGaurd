@@ -46,6 +46,7 @@ export function labelIssue(label: string): string | null {
 }
 
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const isOptionalBoolean = (value: unknown): boolean => value === undefined || typeof value === 'boolean';
 
 /** Field problems the API would report for this share request (empty when it would accept it). */
 export function passportCreateIssues(input: PassportCreate): ApiErrorDetail[] {
@@ -72,6 +73,8 @@ export function passportCreateIssues(input: PassportCreate): ApiErrorDetail[] {
   const include = input.include as Partial<Record<keyof PassportCreate['include'], unknown>> | undefined;
   if (!include || !isBoolean(include.displayName) || !isBoolean(include.activityContexts) || !isBoolean(include.experienceLevel)) {
     issues.push({ path: 'include', issue: 'Choose which identifying details to include.' });
+  } else if (!isOptionalBoolean(include.replay) || !isOptionalBoolean(include.painReported)) {
+    issues.push({ path: 'include', issue: 'Choose whether the movement replay and the pain answer are shared.' });
   }
   if (input.label !== undefined) {
     const problem = typeof input.label === 'string' ? labelIssue(input.label) : 'Use one line of plain text.';
@@ -82,7 +85,8 @@ export function passportCreateIssues(input: PassportCreate): ApiErrorDetail[] {
 
 /**
  * The body for POST /v1/passports: only the documented fields (the API refuses unknown ones), the selection only
- * for scope "selected", and the label trimmed or left out when empty. Input the API would reject throws a 422
+ * for scope "selected", every include flag as an explicit boolean (the movement replay and the pain answer are off
+ * unless they are `true`), and the label trimmed or left out when empty. Input the API would reject throws a 422
  * `validation_error` ApiError here, before anything is sent.
  */
 export function passportCreateBody(input: PassportCreate): PassportCreate {
@@ -96,6 +100,8 @@ export function passportCreateBody(input: PassportCreate): PassportCreate {
       displayName: input.include.displayName,
       activityContexts: input.include.activityContexts,
       experienceLevel: input.include.experienceLevel,
+      replay: input.include.replay === true,
+      painReported: input.include.painReported === true,
     },
     expiresInDays: input.expiresInDays,
     ...(label ? { label } : {}),

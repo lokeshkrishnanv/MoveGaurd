@@ -1,4 +1,5 @@
-"""`PassportReport` builder: exactly what a clinician sees for a grant (the owner previews the same document).
+"""`PassportReport` builder: the report a clinician sees for a grant (the owner previews the same document). The
+clinician can also open each shared assessment, as narrowed by `services.clinician.clinician_record`.
 
 Built only from the owner's stored data and limited by the grant: assessments in scope, subject fields only as
 allowed by `include`, never the email or uid. Every read is bounded: at most `MAX_REPORT_ASSESSMENTS` assessments,

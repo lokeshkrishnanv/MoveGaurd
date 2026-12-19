@@ -81,7 +81,10 @@ Server processing of `POST /v1/assessments`:
 | GET | `/v1/routines/current` | | `RoutinePlan` or `404 not_found` |
 | POST | `/v1/routines` | `{"assessmentId"}` | `RoutinePlan` (planned from that assessment) |
 | POST | `/v1/routines/{routineId}/logs` | `RoutineLogInput` | `RoutineLog`. At most 30 a day per user. |
-| GET | `/v1/adherence?days=28` | | `AdherenceSummary` (`days` 1–365, counted in UTC days) |
+| GET | `/v1/routines/logs?days=&limit=100&cursor=` | | `{"items": RoutineLog[], "nextCursor": str\|null}`: the caller's own logs, newest first (`startedAt`, then id). `days` (optional, 1–365) keeps logs that started in the last `days` × 24 hours; without it, logs of any age. `limit` 1–200 (default 100); follow `nextCursor` for older logs. |
+| GET | `/v1/adherence?days=28&timeZone=` | | `AdherenceSummary` over the last `days` calendar days (`days` 1–365). `timeZone` (optional, at most 64 characters) is an IANA zone name such as `Europe/London` or a `±HH:MM` offset; days are then the person's own calendar days, so a late-evening session counts on the day it was done. Without it, or with a zone the server does not know, days are UTC days; any other value is `422 validation_error`. The app sends the device's zone. |
+
+Routine planning (`POST /v1/routines`, the routine planned with a new assessment), clinician-assigned routines and `GET /v1/adherence` come from the server's planner module, a port of `packages/core/src/exercises` with the same rules. When it cannot run on a server (a function not implemented there: "Routine planning is not available on this server yet.", or a missing exercise library), these answer `503 not_configured` and store nothing; access, scope and input checks are still answered first.
 
 ## Voice output (TTS proxy)
 
@@ -96,11 +99,13 @@ Server processing of `POST /v1/assessments`:
 |---|---|---|---|
 | POST | `/v1/passports` | `PassportCreate` | `201 PassportGrant` **including the one-time `token`**. Needs a verified email address (`403 email_verification_required`) and a sign-in less than 10 minutes old (`401 reauth_required`). At most 20 a day per user. |
 | GET | `/v1/passports?limit=50&cursor=` | | `{"items": PassportGrant[], "nextCursor": str\|null}` (no tokens; newest first; `limit` 1–50, default 50) |
-| GET | `/v1/passports/{id}/report` | | `PassportReport` (the report a clinician sees for this share; the clinician can also open each shared assessment, including its replay and whether pain was reported) |
+| GET | `/v1/passports/{id}/report` | | `PassportReport` (the report a clinician sees for this share; the clinician can also open each shared assessment, see [Shared access](#shared-access-clinician)) |
 | POST | `/v1/passports/{id}/revoke` | | `PassportGrant` with `status: "revoked"`. The share's clinician notes are deleted. |
 | POST | `/v1/passports/revoke-all` | | `{"revoked": n}`, the number of shares that were active. Revokes every share of the owner and deletes their clinician notes. Needs no recent sign-in, because it only removes access (for example after recovering an account). |
 
-`PassportCreate`: `{"scope": "selected"|"all", "assessmentIds": string[] (1–10 when selected), "include": {"displayName": bool, "activityContexts": bool, "experienceLevel": bool}, "expiresInDays": 1–90, "label"?: one line of plain text ≤ 60 characters}`. A recent sign-in and a verified email are checked before the daily share limit is charged, so a refused attempt does not use it up.
+`PassportCreate`: `{"scope": "selected"|"all", "assessmentIds": string[] (1–10 when selected), "include": {"displayName": bool, "activityContexts": bool, "experienceLevel": bool, "replay"?: bool, "painReported"?: bool}, "expiresInDays": 1–90, "label"?: one line of plain text ≤ 60 characters}`. `replay` (each shared assessment's movement replay: body keypoints, never video) and `painReported` (the answer to the pain question) default to `false`. A recent sign-in and a verified email are checked before the daily share limit is charged, so a refused attempt does not use it up.
+
+`PassportGrant`: `id`, `createdAt`, `expiresAt`, `status` (`active`, `revoked` or `expired`), `scope`, `assessmentIds`, `include` (always all five flags; a share created before a flag existed reports it as `false`), `label` when set, `claimed`, and for the owner's information `claimedAt` (when the first verified clinician opened the link) and `lastViewedAt` (when that clinician last opened the report), each only once it happened.
 Tokens are 32 random bytes (base64url); only `sha256(token)` is stored. The share link is built by the client: `${MOVEGUARD_APP_URL}/shared#<token>` (fragment, so it never reaches server logs; the app moves it into memory and out of the address bar at start-up).
 
 Share caps (env-configurable): at most 20 active shares per owner (`PASSPORT_MAX_ACTIVE`; revoked and expired ones do not count; beyond it `409 conflict`) and at most 50 kept per owner (`PASSPORT_MAX_STORED`). Creating a share deletes, with their notes, the owner's revoked or expired shares that ended more than 30 days ago (`PASSPORT_RETENTION_DAYS`) and the oldest inactive ones beyond the kept cap.
@@ -116,11 +121,13 @@ All endpoints require `role == "clinician"`, `clinicianVerified == true` and a v
 | POST | `/v1/shared/claim` | `{"token"}` | `{"grantId"}`. First verified clinician to claim binds the grant; others get `403`. Revoked/expired → `410 gone`. |
 | GET | `/v1/clinician/athletes` | | `{"items": ClinicianAthlete[]}` (active grants bound to the caller, at most 200) |
 | GET | `/v1/clinician/athletes/{grantId}/report` | | `PassportReport` |
-| GET | `/v1/clinician/athletes/{grantId}/assessments/{assessmentId}` | | A projection of `AssessmentRecord`, only within grant scope: no `routineId`, and `baselineComparison` only when its baseline assessment is shared under the same grant |
+| GET | `/v1/clinician/athletes/{grantId}/assessments/{assessmentId}` | | `ClinicianAssessment`, only within grant scope (below) |
 | GET | `/v1/clinician/athletes/{grantId}/notes` | | `{"items": ClinicianNote[]}` |
 | POST | `/v1/clinician/athletes/{grantId}/notes` | `{"text"}` (1–2000 chars, plain text) | `ClinicianNote`. At most 200 notes per grant (`409 conflict` beyond). |
 | POST | `/v1/clinician/athletes/{grantId}/routine` | `{"exerciseIds": string[] (1–8, library only), "note"?: string ≤ 500}` | `RoutinePlan` with `source: "clinician"` (becomes the athlete's current routine). One assigned routine per grant: a later assignment replaces the earlier one. |
-| POST | `/v1/clinician/athletes/{grantId}/assessments/{assessmentId}/review` | `{"decision": "agree"\|"override", "overrideCategory"?: RiskCategory, "rationale": string 1–1000}` | `ClinicianReview` (stored separately; the original result is never mutated). One review per grant and assessment: a later review replaces the earlier one. |
+| POST | `/v1/clinician/athletes/{grantId}/assessments/{assessmentId}/review` | `{"decision": "agree"\|"override", "overrideCategory"?: RiskCategory, "rationale": string 1–1000}` | `ClinicianReview` (stored separately; the original result is never mutated). One review per grant and assessment: a later review replaces the earlier one. The athlete sees the newest review of an assessment with its `reviewerLabel` (for example "Your physiotherapist"; a profession is named only when one was verified). |
+
+`ClinicianAssessment` (an allow-listed view of one shared `AssessmentRecord`): `id`, `type`, `view`, `createdAt`, `status`, `risk`, `features` (only `analysisVersion`, `assessmentType`, `view`, `metrics`, `tracking` and `failure`), `explanation` (only `source`, `summary`, `observations` and `disclaimer`: the next steps are the athlete's own instructions and would reveal the pain answer), `baselineComparison` only when its baseline assessment is shared under the same grant, and `review`, the review written under this share, if any (every review of the shared assessments is in the report). `replay` is included only when the share's `include.replay` is true and `painReported` only when `include.painReported` is true. Never included: `clientSessionId`, the exact recording times (`startedAt`, `completedAt`), `protocolVersion`, `routineId`, rep timings and body-scale measurements.
 
 ## Firestore layout (server-written)
 
@@ -135,7 +142,9 @@ users/{uid}/routineLogs/{logId}
 users/{uid}/reviews/{reviewId}                      ClinicianReview (+ internal grantId; id derived from grant and
                                                     assessment, so a later review replaces the earlier one)
 passports/{sha256(token)}                           grant: ownerUid, createdAt, expiresAt, status, scope, assessmentIds,
-                                                    include, label?, clinicianUid, claimedAt, lastViewedAt, revokedAt
+                                                    include (displayName, activityContexts, experienceLevel, replay,
+                                                    painReported), label?, clinicianUid, claimedAt, lastViewedAt,
+                                                    revokedAt
 passports/{grantHash}/notes/{noteId}                ClinicianNote
 ```
 Every timestamp (`createdAt`, `expiresAt`, `claimedAt`, …) is an ISO-8601 UTC string with millisecond precision and a trailing `Z`, which sorts in time order. Raw submission frames are never stored.

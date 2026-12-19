@@ -114,6 +114,13 @@ class Store(Protocol):
         """The newest `limit` logs that started at or after `since_iso`, returned oldest first."""
         ...
 
+    def list_routine_logs_page(
+        self, uid: str, *, since_iso: str | None = None, limit: int, after: tuple[str, str] | None = None
+    ) -> list[Doc]:
+        """One page of logs, newest first (`startedAt`, then id): at most `limit` logs that started at or after
+        `since_iso`, strictly after the cursor position `after` (`startedAt`, id)."""
+        ...
+
     def iter_routine_logs(self, uid: str, *, page_size: int = 500) -> Iterator[Doc]:
         """Every log, oldest first, read `page_size` at a time."""
         ...

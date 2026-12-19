@@ -13,6 +13,7 @@ import {
   type AssessmentType,
   type Baseline,
   type Capabilities,
+  type ClinicianAssessment,
   type ClinicianAthlete,
   type ClinicianNote,
   type ClinicianReview,
@@ -496,7 +497,7 @@ export class LocalRepository implements Repository {
   async getClinicianReport(_grantId: string): Promise<PassportReport> {
     throw clinicianUnavailable();
   }
-  async getClinicianAssessment(_grantId: string, _assessmentId: string): Promise<AssessmentRecord> {
+  async getClinicianAssessment(_grantId: string, _assessmentId: string): Promise<ClinicianAssessment> {
     throw clinicianUnavailable();
   }
   async listClinicianNotes(_grantId: string): Promise<ClinicianNote[]> {

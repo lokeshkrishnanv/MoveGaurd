@@ -28,6 +28,18 @@ def create_routine(
     return JSONResponse(routines.plan_from_assessment(container, principal, body.assessment_id), status_code=201)
 
 
+@router.get("/routines/logs")
+def routine_logs(
+    days: Annotated[int | None, Query(ge=1, le=routines.LOG_DAYS_MAX)] = None,
+    limit: Annotated[int, Query(ge=1, le=routines.LOG_PAGE_MAX)] = routines.LOG_PAGE_DEFAULT,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    principal: Principal = Depends(require_user),
+    container: Container = Depends(get_container),
+) -> JSONResponse:
+    """The caller's own routine logs, newest first, one bounded page at a time."""
+    return JSONResponse(routines.list_logs(container, principal, days=days, limit=limit, cursor=cursor))
+
+
 @router.post("/routines/{routine_id}/logs", dependencies=[Depends(user_rate_limit("routine_logs"))])
 def log_routine(
     routine_id: Annotated[str, Path(pattern=ID_PATTERN)],
@@ -42,10 +54,14 @@ def log_routine(
 @router.get("/adherence")
 def adherence(
     days: Annotated[int, Query(ge=1, le=365)] = 28,
+    time_zone: Annotated[
+        str | None, Query(alias="timeZone", max_length=routines.TIME_ZONE_MAX, pattern=routines.TIME_ZONE_PATTERN)
+    ] = None,
     principal: Principal = Depends(require_user),
     container: Container = Depends(get_container),
 ) -> JSONResponse:
-    return JSONResponse(routines.adherence(container, principal, days))
+    """Days are calendar days in `timeZone` (an IANA name or a ±HH:MM offset); UTC days without one."""
+    return JSONResponse(routines.adherence(container, principal, days, time_zone))
 
 
 @router.get("/tts/voices")

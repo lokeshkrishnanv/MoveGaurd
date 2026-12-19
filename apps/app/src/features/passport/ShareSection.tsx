@@ -1,11 +1,12 @@
 /**
  * Share with a clinician (cloud mode only; nothing at all is rendered in device-only mode).
  *
- * The owner chooses up to 10 assessments, the identifying details to include (off by default), how long the link
- * works and a private label. A confirmation lists exactly what will be shared before anything is sent. The one-time
- * link is shown once, with a Copy button and its expiry; the token lives only in the dialog's state and is gone when
- * it closes. Links are listed page by page with their status in words, and can be revoked one by one or all at once.
- * Nothing is shown as done before the API confirms it.
+ * The owner chooses up to 10 assessments, the identifying details to include, whether each assessment's movement
+ * replay and pain answer are shared (all off by default), how long the link works and a private label. A
+ * confirmation lists exactly what will be shared before anything is sent. The one-time link is shown once, with a
+ * Copy button and its expiry; the token lives only in the dialog's state and is gone when it closes. Links are
+ * listed page by page with their status in words (and when a clinician opened them), and can be revoked one by one
+ * or all at once. Nothing is shown as done before the API confirms it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AssessmentSummary, PassportCreate, PassportGrant, PassportInclude, UserProfile } from '@moveguard/core';
@@ -27,12 +28,15 @@ import {
   EXPIRY_OPTIONS,
   LINK_STATE_TEXT,
   REVOKE_ALL_CONSEQUENCE,
+  SHARED_RESULT_TEXT,
   activeCount,
+  assessmentExtras,
   canRetryCreate,
   classifyShareError,
   createProblemText,
   defaultShareDraft,
   expiryFrom,
+  extrasText,
   hasErrors,
   includedText,
   isActive,
@@ -311,9 +315,7 @@ function CloudShareSection({ repo, summaries }: { repo: Repository; summaries: A
             </div>
             <div>
               <dt>Shares</dt>
-              <dd>
-                {scopeText(revoking)}. {includedText(revoking.include)}.
-              </dd>
+              <dd>{sharesText(revoking)}</dd>
             </div>
             <div>
               <dt>Status</dt>
@@ -343,6 +345,11 @@ function linkName(grant: PassportGrant): string {
   return grant.label ? grant.label : `Link created ${formatDate(grant.createdAt)}`;
 }
 
+/** "2 assessments. Name. No movement replay or pain answer." */
+function sharesText(grant: PassportGrant): string {
+  return `${scopeText(grant)}. ${includedText(grant.include)}. ${extrasText(grant.include)}.`;
+}
+
 function LinkRow({ grant, onRevoke }: { grant: PassportGrant; onRevoke: () => void }) {
   const state = linkState(grant);
   const name = linkName(grant);
@@ -354,14 +361,18 @@ function LinkRow({ grant, onRevoke }: { grant: PassportGrant; onRevoke: () => vo
         <dl className="rec-share__facts">
           <div>
             <dt>Shares</dt>
-            <dd>
-              {scopeText(grant)}. {includedText(grant.include)}.
-            </dd>
+            <dd>{sharesText(grant)}</dd>
           </div>
           <div>
             <dt>Created</dt>
             <dd>{formatDateTime(grant.createdAt)}</dd>
           </div>
+          {grant.claimedAt && (
+            <div>
+              <dt>Opened</dt>
+              <dd>{formatDateTime(grant.claimedAt)}</dd>
+            </div>
+          )}
           {state !== 'revoked' && (
             <div>
               <dt>{state === 'expired' ? 'Expired' : 'Expires'}</dt>
@@ -481,6 +492,24 @@ function ShareForm({
             checked={draft.include.experienceLevel}
             disabled={!profile}
             onChange={(e) => setInclude('experienceLevel', e.target.checked)}
+          />
+        </fieldset>
+        <fieldset className="app-fieldset">
+          <legend className="mg-label">Also share for each assessment</legend>
+          <p className="mg-body-s mg-muted app-fieldset__hint">
+            Off by default. Without these, the clinician still sees each result, its measurements and its explanation.
+          </p>
+          <Checkbox
+            label="Movement replay"
+            hint="Your tracked skeleton during the assessment, never video."
+            checked={draft.include.replay === true}
+            onChange={(e) => setInclude('replay', e.target.checked)}
+          />
+          <Checkbox
+            label="Your answer about pain"
+            hint="Whether you said you had pain, swelling or an injury before the assessment."
+            checked={draft.include.painReported === true}
+            onChange={(e) => setInclude('painReported', e.target.checked)}
           />
         </fieldset>
         <Select
@@ -879,8 +908,14 @@ function ShareSummary({ request, chosen, profile, now }: { request: PassportCrea
       <div>
         <dt>For each assessment</dt>
         <dd>
-          Its date and time, result, score and confidence, measurements, movement tags and explanation, the movement replay (body
-          keypoints, never video), whether you reported pain, and the comparison with your baseline when that baseline is shared too.
+          {SHARED_RESULT_TEXT}
+          <ul className="rec-share__chosen">
+            {assessmentExtras(request.include).map((d) => (
+              <li key={d.label}>
+                {d.label}: {d.value}
+              </li>
+            ))}
+          </ul>
         </dd>
       </div>
       <div>

@@ -7,9 +7,11 @@ import { summary } from '../dashboard/testFixtures';
 import {
   EXPIRY_OPTIONS,
   activeCount,
+  assessmentExtras,
   classifyShareError,
   createProblemText,
   defaultShareDraft,
+  extrasText,
   includedText,
   linkEnding,
   linkState,
@@ -41,7 +43,7 @@ describe('share choices', () => {
   it('starts private: nothing chosen and no identifying details', () => {
     const draft = defaultShareDraft();
     expect(draft.assessmentIds).toEqual([]);
-    expect(draft.include).toEqual({ displayName: false, activityContexts: false, experienceLevel: false });
+    expect(draft.include).toEqual({ displayName: false, activityContexts: false, experienceLevel: false, replay: false, painReported: false });
     expect(draft.label).toBe('');
     expect(EXPIRY_OPTIONS.map((o) => o.days)).toContain(draft.expiresInDays);
   });
@@ -89,10 +91,12 @@ describe('share choices', () => {
     expect(req).toEqual({
       scope: 'selected',
       assessmentIds: ['a1', 'a2'],
-      include: { displayName: true, activityContexts: false, experienceLevel: false },
+      include: { displayName: true, activityContexts: false, experienceLevel: false, replay: false, painReported: false },
       expiresInDays: 30,
       label: 'Dr Lee',
     });
+    const withExtras = toPassportCreate({ ...defaultShareDraft(), assessmentIds: ['a1'], include: { ...defaultShareDraft().include, replay: true } });
+    expect(withExtras.include).toMatchObject({ replay: true, painReported: false });
     expect(passportCreateIssues(req)).toEqual([]);
     expect('label' in toPassportCreate({ ...defaultShareDraft(), assessmentIds: ['a1'], label: '   ' })).toBe(false);
   });
@@ -106,6 +110,23 @@ describe('what the confirmation lists', () => {
       { label: 'Activities', value: 'Running, Gym training' },
     ]);
     expect(sharedDetails({ displayName: true, activityContexts: true, experienceLevel: true }, null)).toEqual([]);
+  });
+
+  it('lists the replay and the pain answer with the owner\'s choice in words', () => {
+    expect(assessmentExtras({ displayName: false, activityContexts: false, experienceLevel: false })).toEqual([
+      { label: 'Movement replay', value: 'Not included' },
+      { label: 'Your answer about pain', value: 'Not included' },
+    ]);
+    expect(assessmentExtras({ displayName: false, activityContexts: false, experienceLevel: false, replay: true, painReported: true })).toEqual([
+      { label: 'Movement replay', value: 'Included. Your tracked skeleton, never video.' },
+      { label: 'Your answer about pain', value: 'Included' },
+    ]);
+    const none = { displayName: false, activityContexts: false, experienceLevel: false };
+    expect(extrasText(none)).toBe('No movement replay or pain answer');
+    expect(extrasText({ ...none, replay: true })).toBe('Movement replay included, pain answer not included');
+    expect(extrasText({ ...none, painReported: true })).toBe('Pain answer included, movement replay not included');
+    expect(extrasText({ ...none, replay: true, painReported: true })).toBe('Movement replay and pain answer included');
+    expect(extrasText(undefined)).toBe('No movement replay or pain answer');
   });
 
   it('describes a link in words', () => {

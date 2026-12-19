@@ -11,6 +11,7 @@ import type {
   AssessmentType,
   Baseline,
   Capabilities,
+  ClinicianAssessment,
   ClinicianAthlete,
   ClinicianNote,
   ClinicianReview,
@@ -68,6 +69,7 @@ export interface Repository {
   /** null when the planner withholds a routine (e.g. pain reported) */
   planRoutine(assessmentId: string): Promise<RoutinePlan | null>;
   logRoutine(routineId: string, log: RoutineLogInput): Promise<RoutineLog>;
+  /** Newest first. With `days`, only logs that started in the last `days` × 24 hours; otherwise logs of any age. */
   listRoutineLogs(opts?: { days?: number }): Promise<RoutineLog[]>;
   getAdherence(days: number): Promise<AdherenceSummary>;
   listExercises(): Promise<Exercise[]>;
@@ -92,9 +94,11 @@ export interface Repository {
   claimShared(token: string): Promise<{ grantId: string }>;
   listClinicianAthletes(): Promise<ClinicianAthlete[]>;
   getClinicianReport(grantId: string): Promise<PassportReport>;
-  getClinicianAssessment(grantId: string, assessmentId: string): Promise<AssessmentRecord>;
+  /** The allow-listed view of one shared assessment (replay and pain answer only when the share includes them). */
+  getClinicianAssessment(grantId: string, assessmentId: string): Promise<ClinicianAssessment>;
   listClinicianNotes(grantId: string): Promise<ClinicianNote[]>;
   addClinicianNote(grantId: string, text: string): Promise<ClinicianNote>;
+  /** Replaces the athlete's current routine. Cloud: 503 `not_configured` while the server has no routine planner. */
   assignRoutine(grantId: string, exerciseIds: string[], note?: string): Promise<RoutinePlan>;
   reviewAssessment(
     grantId: string,

@@ -40,6 +40,7 @@ const PassportReportPage = lazy(() => import('./features/passport/PassportReport
 const ClaimSharedPage = lazy(() => import('./features/clinician/ClaimSharedPage'));
 const ClinicianDashboardPage = lazy(() => import('./features/clinician/ClinicianDashboardPage'));
 const ClinicianAthletePage = lazy(() => import('./features/clinician/ClinicianAthletePage'));
+const ClinicianAssessmentPage = lazy(() => import('./features/clinician/ClinicianAssessmentPage'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 const NotFoundPage = lazy(() => import('./features/system/NotFoundPage'));
 // Developer simulation (app-results, QA only). Vite replaces the env expression at build time, so builds without
@@ -97,6 +98,7 @@ export function AppRoutes() {
             <Route path="shared" element={<Guard decide={cloudOnly}><ClaimSharedPage /></Guard>} />
             <Route path="clinician" element={<Guard decide={decideClinician}><ClinicianDashboardPage /></Guard>} />
             <Route path="clinician/athletes/:grantId" element={<Guard decide={decideClinician}><ClinicianAthletePage /></Guard>} />
+            <Route path="clinician/athletes/:grantId/assessments/:assessmentId" element={<Guard decide={decideClinician}><ClinicianAssessmentPage /></Guard>} />
             {SimulateSessionPage && <Route path="dev/simulate" element={<SimulateSessionPage />} />}
           </Route>
         </Route>

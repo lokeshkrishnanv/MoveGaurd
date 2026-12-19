@@ -268,3 +268,40 @@ def test_firestore_store_export_pages_through_assessments(firestore_app, monkeyp
     assert all("replay" in a for a in export["assessments"])
     pages = [q for q in db.queries if q.collection_path == "users/athleteA/assessments"]
     assert [q.limit_to for q in pages] == [2, 2, 2]
+
+
+def test_firestore_store_pages_through_routine_logs_with_bounded_queries(firestore_app):
+    import uuid
+
+    client, db, _clock, _settings = firestore_app
+    record = client.post("/v1/assessments", json=submission(), headers=auth("athlete_a")).json()
+    started = ["2026-12-01T08:00:00Z", "2026-12-02T08:00:00Z", "2026-12-02T08:00:00Z", "2026-12-14T08:00:00Z"]
+    for when in started:
+        log = {
+            "clientLogId": str(uuid.uuid4()),
+            "startedAt": when,
+            "completedAt": when,
+            "status": "completed",
+            "items": [{"exerciseId": "glute_bridge", "setsCompleted": 2, "skipped": False}],
+        }
+        assert client.post(f"/v1/routines/{record['routineId']}/logs", json=log, headers=auth("athlete_a")).status_code == 201
+
+    db.queries = []
+    seen, cursor = [], None
+    while True:
+        page = client.get("/v1/routines/logs?limit=3" + (f"&cursor={cursor}" if cursor else ""), headers=auth("athlete_a")).json()
+        seen += page["items"]
+        cursor = page["nextCursor"]
+        if cursor is None:
+            break
+    assert len(seen) == 4 and len({entry["id"] for entry in seen}) == 4
+    assert [entry["startedAt"] for entry in seen] == sorted((entry["startedAt"] for entry in seen), reverse=True)
+    queries = [q for q in db.queries if q.collection_path == "users/athleteA/routineLogs"]
+    assert [q.limit_to for q in queries] == [4, 4]  # limit + 1 per page, never the whole collection
+    assert all(q.orders == (("startedAt", "DESCENDING"), ("__name__", "DESCENDING")) for q in queries)
+
+    db.queries = []
+    week = client.get("/v1/routines/logs?days=7", headers=auth("athlete_a")).json()["items"]
+    assert [entry["startedAt"] for entry in week] == ["2026-12-14T08:00:00.000Z"]
+    [query] = [q for q in db.queries if q.collection_path == "users/athleteA/routineLogs"]
+    assert [(f.field_path, f.op_string) for f in query.filters] == [("startedAt", ">=")]

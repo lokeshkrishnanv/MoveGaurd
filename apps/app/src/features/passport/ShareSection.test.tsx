@@ -46,7 +46,13 @@ function grant(id: string, overrides: Partial<PassportGrant> = {}): PassportGran
 }
 
 const WAITING = grant('a1', { label: 'Dr Lee, knee' });
-const OPENED = grant('a2', { label: 'Clinic', claimed: true, lastViewedAt: '2026-12-12T08:00:00.000Z', include: { displayName: true, activityContexts: false, experienceLevel: false } });
+const OPENED = grant('a2', {
+  label: 'Clinic',
+  claimed: true,
+  claimedAt: '2026-12-11T15:30:00.000Z',
+  lastViewedAt: '2026-12-12T08:00:00.000Z',
+  include: { displayName: true, activityContexts: false, experienceLevel: false, replay: true, painReported: false },
+});
 const REVOKED = grant('a3', { label: 'Old physio', status: 'revoked', claimed: true });
 const EXPIRED = grant('a4', { label: 'Coach', status: 'expired' });
 
@@ -227,7 +233,10 @@ describe('creating a share link', () => {
     expect(within(dialog).getByText('Name: Priya')).toBeTruthy();
     expect(within(dialog).queryByText(/^Activities:/)).toBeNull();
     expect(within(dialog).getByText('Your email address is never shared.')).toBeTruthy();
-    expect(within(dialog).getByText(/movement replay \(body keypoints, never video\), whether you reported pain/)).toBeTruthy();
+    // Each assessment's result is always shared; the replay and the pain answer only when ticked (they were not).
+    expect(within(dialog).getByText(/^Its date and time, result, score and confidence, measurements/)).toBeTruthy();
+    expect(within(dialog).getByText('Movement replay: Not included')).toBeTruthy();
+    expect(within(dialog).getByText('Your answer about pain: Not included')).toBeTruthy();
     expect(within(dialog).getByText(/^30 days, until about/)).toBeTruthy();
     expect(within(dialog).getByText('Physio, March')).toBeTruthy();
     expect(repo.createPassport).not.toHaveBeenCalled();
@@ -239,7 +248,7 @@ describe('creating a share link', () => {
     expect(repo.createPassport).toHaveBeenCalledWith({
       scope: 'selected',
       assessmentIds: ['s0', 's1'],
-      include: { displayName: true, activityContexts: false, experienceLevel: false },
+      include: { displayName: true, activityContexts: false, experienceLevel: false, replay: false, painReported: false },
       expiresInDays: 30,
       label: 'Physio, March',
     });
@@ -267,6 +276,37 @@ describe('creating a share link', () => {
     expect(document.body.innerHTML).not.toContain(TOKEN);
     expect((within(form).getByRole('checkbox', { name: 'Name' }) as HTMLInputElement).checked).toBe(false);
     expect(within(picker).getAllByRole('checkbox').some((b) => (b as HTMLInputElement).checked)).toBe(false);
+  });
+
+  it('shares the movement replay and the pain answer only when they are ticked, and says so first', async () => {
+    const { repo, form, picker } = await openCloudPage();
+    const extras = within(form).getByRole('group', { name: 'Also share for each assessment' });
+    const replay = within(extras).getByRole('checkbox', { name: 'Movement replay' }) as HTMLInputElement;
+    const pain = within(extras).getByRole('checkbox', { name: 'Your answer about pain' }) as HTMLInputElement;
+    expect(replay.checked).toBe(false);
+    expect(pain.checked).toBe(false);
+    await click(replay);
+    await click(pain);
+
+    const dialog = await reviewShare(form, picker, 1);
+    expect(within(dialog).getByText('Movement replay: Included. Your tracked skeleton, never video.')).toBeTruthy();
+    expect(within(dialog).getByText('Your answer about pain: Included')).toBeTruthy();
+    expect(repo.createPassport).not.toHaveBeenCalled();
+    await click(within(dialog).getByRole('button', { name: 'Create link' }));
+    await screen.findByRole('textbox', { name: 'Share link' });
+    expect((repo.createPassport.mock.calls[0]![0] as PassportCreate).include).toEqual({
+      displayName: true,
+      activityContexts: false,
+      experienceLevel: false,
+      replay: true,
+      painReported: true,
+    });
+
+    // The next link starts private again.
+    await click(within(screen.getByRole('dialog', { name: 'Share link created' })).getByRole('button', { name: 'Copy link' }));
+    await click(within(screen.getByRole('dialog', { name: 'Share link created' })).getByRole('button', { name: 'Done' }));
+    expect((within(extras).getByRole('checkbox', { name: 'Movement replay' }) as HTMLInputElement).checked).toBe(false);
+    expect((within(extras).getByRole('checkbox', { name: 'Your answer about pain' }) as HTMLInputElement).checked).toBe(false);
   });
 
   it('sends nothing when the confirmation is cancelled', async () => {
@@ -411,6 +451,14 @@ describe('the list of share links', () => {
     expect(within(list).getByText('Active, opened by a clinician')).toBeTruthy();
     expect(within(list).getByText('Active: 2 of 20')).toBeTruthy();
     expect(repo.listPassports).toHaveBeenCalledWith();
+    // What each link shares, and when the clinician opened it.
+    const waiting = within(list).getByText('Dr Lee, knee').closest('li')!;
+    expect(within(waiting).getByText('2 assessments. No identifying details. No movement replay or pain answer.')).toBeTruthy();
+    expect(within(waiting).queryByText('Opened')).toBeNull();
+    const opened = within(list).getByText('Clinic').closest('li')!;
+    expect(within(opened).getByText('2 assessments. Name. Movement replay included, pain answer not included.')).toBeTruthy();
+    expect(within(opened).getByText('Opened')).toBeTruthy();
+    expect(within(opened).getByText('Last viewed')).toBeTruthy();
 
     await click(within(list).getByRole('button', { name: 'Show more links' }));
     expect(repo.listPassports).toHaveBeenLastCalledWith({ cursor: 'cursor-1' });

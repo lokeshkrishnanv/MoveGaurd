@@ -108,6 +108,7 @@ export const CLIENT_ROUTES = Object.freeze({
     '/shared',
     '/clinician',
     '/clinician/athletes/:grantId',
+    '/clinician/athletes/:grantId/assessments/:assessmentId',
   ]),
 });
 

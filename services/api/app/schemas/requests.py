@@ -95,9 +95,14 @@ class RoutineLogIn(InputModel):
 
 
 class PassportIncludeIn(InputModel):
+    """What a share includes beyond the shared assessments' results. The identifying details are required choices;
+    the movement replay and the pain answer of each shared assessment are off unless the owner turns them on."""
+
     display_name: StrictBoolean
     activity_contexts: StrictBoolean
     experience_level: StrictBoolean
+    replay: StrictBoolean = False
+    pain_reported: StrictBoolean = False
 
 
 class PassportCreateIn(InputModel):

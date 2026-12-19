@@ -161,7 +161,7 @@ server {
 
     # Client routes of the single-page app (CLIENT_ROUTES.app in infra/headers.mjs): a pre-rendered page of
     # that name if the build has one, otherwise the SPA shell, with status 200.
-    location ~ "^(?:/|/welcome|/sign-in|/sign-up|/reset-password|/onboarding|/consent|/settings|/dashboard|/assess|/assess/recover|/assess/[^/]+|/assess/[^/]+/capture|/assess/session/[^/]+/processing|/results/[^/]+|/routine|/routine/play|/exercises|/exercises/[^/]+|/progress|/passport|/passport/report|/shared|/clinician|/clinician/athletes/[^/]+)/?$" {
+    location ~ "^(?:/|/welcome|/sign-in|/sign-up|/reset-password|/onboarding|/consent|/settings|/dashboard|/assess|/assess/recover|/assess/[^/]+|/assess/[^/]+/capture|/assess/session/[^/]+/processing|/results/[^/]+|/routine|/routine/play|/exercises|/exercises/[^/]+|/progress|/passport|/passport/report|/shared|/clinician|/clinician/athletes/[^/]+|/clinician/athletes/[^/]+/assessments/[^/]+)/?$" {
         try_files $uri $uri.html /index.html;
         add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${API_ORIGIN} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
         add_header X-Content-Type-Options "nosniff" always;

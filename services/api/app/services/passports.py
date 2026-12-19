@@ -29,7 +29,9 @@ from app.timeutil import iso
 
 log = logging.getLogger("moveguard.passports")
 
-GRANT_PUBLIC_FIELDS = ("id", "createdAt", "expiresAt", "scope", "assessmentIds", "include", "label", "lastViewedAt")
+GRANT_PUBLIC_FIELDS = ("id", "createdAt", "expiresAt", "scope", "assessmentIds", "label", "claimedAt", "lastViewedAt")
+INCLUDE_FLAGS = ("displayName", "activityContexts", "experienceLevel", "replay", "painReported")
+"""`PassportInclude`. Grants stored before a flag existed lack it, which means it is off."""
 LIST_PAGE_MAX = 50
 
 
@@ -39,9 +41,17 @@ def effective_status(grant: Doc, now_iso: str) -> str:
     return "expired" if str(grant.get("expiresAt", "")) <= now_iso else "active"
 
 
+def include_of(grant: Doc) -> dict[str, bool]:
+    """Every include flag of a grant; only an explicit stored `true` counts as on."""
+    stored = grant.get("include") or {}
+    return {flag: stored.get(flag) is True for flag in INCLUDE_FLAGS}
+
+
 def public_grant(grant: Doc, now_iso: str, token: str | None = None) -> Doc:
-    """`PassportGrant` (never the owner or clinician uid; the token only at creation)."""
+    """`PassportGrant` (never the owner or clinician uid; the token only at creation). `claimedAt` and
+    `lastViewedAt` tell the owner when a clinician opened the link and last read the report."""
     out = {k: grant[k] for k in GRANT_PUBLIC_FIELDS if grant.get(k) is not None}
+    out["include"] = include_of(grant)
     out["status"] = effective_status(grant, now_iso)
     out["claimed"] = bool(grant.get("clinicianUid") or grant.get("claimedAt"))
     if token is not None:

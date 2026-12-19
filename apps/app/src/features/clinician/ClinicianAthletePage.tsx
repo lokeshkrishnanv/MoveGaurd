@@ -7,14 +7,20 @@ import { useRepository } from '../../services/data';
 import { userMessage } from '../../services/data/userMessage';
 import { formatDateTime } from '../dashboard/records';
 import { ReportView } from '../passport/ReportView';
+import { AssignRoutineSection } from './AssignRoutineForm';
+import { accessEnded, accessProblemText, sharedAssessmentPath } from './clinicianAssessmentModel';
+import { MovementTrends } from './MovementTrends';
 import '../dashboard/records.css';
 import './clinician.css';
 
 export const MAX_NOTE_CHARS = 2000;
 
-type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; report: PassportReport; notes: ClinicianNote[] };
+type State = { kind: 'loading' } | { kind: 'error'; message: string; ended: boolean } | { kind: 'ready'; report: PassportReport; notes: ClinicianNote[] };
 
-/** A shared passport for a verified clinician: the report (read-only) and private clinician notes. */
+/**
+ * A shared passport for a verified clinician: the report (read-only, each assessment opens in detail), movement
+ * trends, routine assignment and private clinician notes.
+ */
 export default function ClinicianAthletePage() {
   const { grantId = '' } = useParams();
   const auth = useAuth();
@@ -28,7 +34,10 @@ export default function ClinicianAthletePage() {
     let active = true;
     Promise.all([repo.getClinicianReport(grantId), repo.listClinicianNotes(grantId)])
       .then(([report, notes]) => active && setState({ kind: 'ready', report, notes }))
-      .catch((err) => active && setState({ kind: 'error', message: userMessage(err, 'This shared passport could not be loaded.') }));
+      .catch(
+        (err: unknown) =>
+          active && setState({ kind: 'error', message: accessProblemText(err, 'This shared passport could not be loaded.'), ended: accessEnded(err) }),
+      );
     return () => {
       active = false;
     };
@@ -43,7 +52,9 @@ export default function ClinicianAthletePage() {
       <header className="rec-page__header">
         <p className="mg-eyebrow">Shared passport</p>
         <h1 className="mg-display-m">Athlete passport</h1>
-        <p className="mg-body-l mg-muted">Read-only. The athlete can revoke access at any time.</p>
+        <p className="mg-body-l mg-muted">
+          The athlete&rsquo;s results are read-only. Open an assessment to see it in detail and review it. The athlete can revoke access at any time.
+        </p>
       </header>
       {!verified ? (
         <p className="mg-body-l">Clinician access requires manual verification. No athlete data is shown.</p>
@@ -55,14 +66,33 @@ export default function ClinicianAthletePage() {
         <ErrorState
           title="The shared passport could not load"
           body={<p>{state.message}</p>}
-          onRetry={() => {
-            setState({ kind: 'loading' });
-            setAttempt((n) => n + 1);
-          }}
+          onRetry={
+            state.ended
+              ? undefined
+              : () => {
+                  setState({ kind: 'loading' });
+                  setAttempt((n) => n + 1);
+                }
+          }
+          secondaryAction={
+            state.ended ? (
+              <Link className="rec-link" to="/clinician">
+                Shared athletes
+              </Link>
+            ) : undefined
+          }
         />
       ) : (
         <>
-          <ReportView report={state.report} headingLevel={2} showMark={false} />
+          <ReportView
+            report={state.report}
+            headingLevel={2}
+            showMark={false}
+            audience="clinician"
+            assessmentHref={(assessmentId) => sharedAssessmentPath(grantId, assessmentId)}
+          />
+          <MovementTrends report={state.report} />
+          <AssignRoutineSection grantId={grantId} />
           <Notes
             grantId={grantId}
             notes={state.notes}

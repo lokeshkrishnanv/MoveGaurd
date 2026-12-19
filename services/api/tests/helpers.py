@@ -193,7 +193,7 @@ def fake_template(features: dict, risk: dict, pain_reported: bool) -> dict:
     }
 
 
-def fake_compare(current: dict, current_score: int | None, baseline: dict) -> dict:
+def fake_compare(current: dict, current_score: int | None, baseline: dict, thresholds: dict | None = None) -> dict:
     out = {"baselineAssessmentId": baseline["assessmentId"], "baselineDate": baseline["date"], "items": []}
     if current_score is not None and baseline.get("score") is not None:
         out["scoreDelta"] = current_score - baseline["score"]
@@ -246,7 +246,7 @@ def fake_build_assigned_routine(exercise_ids, note, now) -> dict:
     return plan
 
 
-def fake_compute_adherence(logs, days, now) -> dict:
+def fake_compute_adherence(logs, days, now, time_zone=None) -> dict:
     completed = sum(1 for entry in logs if entry["status"] == "completed")
     partial = sum(1 for entry in logs if entry["status"] == "partial")
     return {"days": days, "plannedSessions": days, "completedSessions": completed, "partialSessions": partial, "streakDays": 0, "byDay": []}

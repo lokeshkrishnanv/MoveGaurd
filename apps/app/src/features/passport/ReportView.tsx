@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import type { ActivityContext, ExperienceLevel, PassportReport, RiskCategory } from '@moveguard/core';
 import { formatMetricValue, metricLabel } from '@moveguard/core';
 import { Logo, RiskBadge, riskSourceLabel } from '@moveguard/ui';
@@ -46,10 +47,25 @@ export interface ReportViewProps {
   headingLevel?: 1 | 2;
   /** Hides the MoveGuard mark (e.g. inside the clinician page) */
   showMark?: boolean;
+  /** Who reads it: the person it describes (default) or the clinician it was shared with. */
+  audience?: 'owner' | 'clinician';
+  /** When given, each assessment in the table links to its details (the clinician's drill-down). */
+  assessmentHref?: (assessmentId: string) => string;
+}
+
+/**
+ * The reviewer as the reader should see it. Reviews carry the athlete's view ("Your physiotherapist"); a clinician
+ * reads the profession alone ("Physiotherapist").
+ */
+export function reviewerName(label: string, audience: 'owner' | 'clinician' = 'owner'): string {
+  const text = label.trim() || 'Your clinician';
+  if (audience === 'owner') return text;
+  const role = text.replace(/^your\s+/i, '');
+  return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
 /** A professional, printable Movement Risk Passport. Only data present in the report is shown. */
-export function ReportView({ report, headingLevel = 1, showMark = true }: ReportViewProps) {
+export function ReportView({ report, headingLevel = 1, showMark = true, audience = 'owner', assessmentHref }: ReportViewProps) {
   const H = headingLevel === 1 ? 'h1' : 'h2';
   const S = headingLevel === 1 ? 'h2' : 'h3';
   const subject = report.subject;
@@ -133,7 +149,14 @@ export function ReportView({ report, headingLevel = 1, showMark = true }: Report
                     <tr key={a.id}>
                       <td>{formatDate(a.createdAt)}</td>
                       <th scope="row">
-                        {typeLabel(a.type)}
+                        {assessmentHref ? (
+                          <Link className="rec-link" to={assessmentHref(a.id)}>
+                            {typeLabel(a.type)}
+                            <span className="mg-visually-hidden">, {formatDate(a.createdAt)}, open details</span>
+                          </Link>
+                        ) : (
+                          typeLabel(a.type)
+                        )}
                         <span className="rec-report__sub">{a.view === 'frontal' ? 'Front view' : 'Side view'}</span>
                       </th>
                       <td>
@@ -221,7 +244,7 @@ export function ReportView({ report, headingLevel = 1, showMark = true }: Report
           </div>
           <div>
             <dt>Adherence, last 28 days</dt>
-            <dd>{typeof report.routines.adherence28d === 'number' ? `${Math.round(report.routines.adherence28d * 100)}%` : 'No sessions logged'}</dd>
+            <dd>{typeof report.routines.adherence28d === 'number' ? `${Math.round(report.routines.adherence28d * 100)}%` : 'Not available'}</dd>
           </div>
         </dl>
       </section>
@@ -237,7 +260,7 @@ export function ReportView({ report, headingLevel = 1, showMark = true }: Report
             {report.reviews.map((r) => (
               <li key={r.id}>
                 <p className="mg-label">
-                  {r.reviewerLabel}, {formatDate(r.createdAt)}
+                  {reviewerName(r.reviewerLabel, audience)}, {formatDate(r.createdAt)}
                 </p>
                 <p className="mg-body-s">
                   {r.decision === 'agree'

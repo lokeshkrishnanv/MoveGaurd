@@ -23,7 +23,9 @@ from tests.helpers import auth, submission
 NO_SUBJECT = {"displayName": False, "activityContexts": False, "experienceLevel": False}
 
 
-def compare_like_core(current: dict[str, Any], current_score: int | None, reference: dict[str, Any]) -> dict[str, Any]:
+def compare_like_core(
+    current: dict[str, Any], current_score: int | None, reference: dict[str, Any], thresholds: dict[str, Any] | None = None
+) -> dict[str, Any]:
     out: dict[str, Any] = {"baselineAssessmentId": reference["assessmentId"], "baselineDate": reference["date"], "items": []}
     previous = {(m["id"], m.get("side")): m for m in reference["features"]["metrics"]}
     for metric in current["metrics"]:
@@ -88,8 +90,9 @@ def test_an_unshared_baseline_never_reaches_the_clinician(baseline_and_later):
     record = response.json()
     assert private["id"] not in response.text
     assert "baselineComparison" not in record and "routineId" not in record
-    # The shared assessment itself is complete, replay included.
-    assert record["id"] == shared["id"] and record["risk"] == shared["risk"] and record["replay"] == shared["replay"]
+    # The shared assessment's own result is complete; its replay is shared only when the share includes it.
+    assert record["id"] == shared["id"] and record["risk"] == shared["risk"]
+    assert record["features"]["metrics"] == shared["features"]["metrics"] and "replay" not in record
     # The athlete's own view still has the comparison.
     owner_view = client.get(f"/v1/assessments/{shared['id']}", headers=auth("athlete_a")).json()
     assert owner_view["baselineComparison"]["baselineAssessmentId"] == private["id"]

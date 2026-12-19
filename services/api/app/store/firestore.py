@@ -334,6 +334,20 @@ class FirestoreStore:
         query = query.order_by("startedAt", direction=self._desc()).limit(limit)
         return [snap.to_dict() for snap in query.stream()][::-1]
 
+    @_guarded
+    def list_routine_logs_page(
+        self, uid: str, *, since_iso: str | None = None, limit: int, after: tuple[str, str] | None = None
+    ) -> list[Doc]:
+        # The single-field index on startedAt serves this query (range filter and order on the same field); the
+        # document name breaks ties in the same direction, so a page boundary never skips or repeats a log.
+        query = self._sub(uid, "routineLogs")
+        if since_iso is not None:
+            query = query.where(filter=self._cmp("startedAt", ">=", since_iso))
+        query = query.order_by("startedAt", direction=self._desc()).order_by("__name__", direction=self._desc())
+        if after is not None:
+            query = query.start_after({"startedAt": after[0], "__name__": after[1]})
+        return [snap.to_dict() for snap in query.limit(limit).stream()]
+
     @_guarded_iter
     def iter_routine_logs(self, uid: str, *, page_size: int = 500) -> Iterator[Doc]:
         for page in _pages(self._sub(uid, "routineLogs").order_by("startedAt"), page_size):

@@ -63,3 +63,162 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Focus targets that receive focus after an action (a saved review, an assigned routine). */
+.rec-clin__focus-target:focus {
+  outline: none;
+}
+
+.rec-clin__focus-target:focus-visible {
+  outline: 2px solid var(--mg-focus);
+  outline-offset: 2px;
+}
+
+.rec-clin__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-3);
+}
+
+.rec-clin__select,
+.rec-clin__search {
+  max-width: 22rem;
+}
+
+.rec-clin__quote {
+  margin: 0;
+  padding-left: var(--mg-space-4);
+  border-left: 2px solid var(--mg-line-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 44rem;
+}
+
+/* Shared assessment: score and confidence side by side on wide screens. */
+.rec-clin__result {
+  display: grid;
+  gap: var(--mg-space-6);
+  align-items: start;
+}
+
+@media (min-width: 800px) {
+  .rec-clin__result {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--mg-space-8);
+  }
+}
+
+.rec-clin__score,
+.rec-clin__confidence {
+  display: grid;
+  gap: var(--mg-space-3);
+  align-content: start;
+  min-width: 0;
+}
+
+.rec-clin__patterns {
+  display: grid;
+  gap: var(--mg-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 48rem;
+}
+
+.rec-clin__patterns > li {
+  display: grid;
+  gap: var(--mg-space-2);
+  padding-bottom: var(--mg-space-4);
+  border-bottom: 1px solid var(--mg-line);
+}
+
+.rec-clin__facts {
+  display: grid;
+  gap: var(--mg-space-1) var(--mg-space-5);
+  margin: 0;
+}
+
+@media (min-width: 640px) {
+  .rec-clin__facts > div {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) auto;
+    gap: var(--mg-space-4);
+  }
+}
+
+.rec-clin__facts dt {
+  font-weight: 650;
+}
+
+.rec-clin__facts dd {
+  margin: 0;
+}
+
+.rec-clin__caption {
+  padding-bottom: var(--mg-space-2);
+  text-align: start;
+}
+
+/* Review: the saved review and the override category. */
+.rec-clin__review,
+.rec-clin__done {
+  display: grid;
+  gap: var(--mg-space-3);
+  max-width: 44rem;
+  padding: var(--mg-space-4);
+  border: 1px solid var(--mg-line-strong);
+  border-radius: var(--mg-radius-2);
+  background: var(--mg-surface);
+}
+
+.rec-clin__override {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-2) var(--mg-space-3);
+  margin: 0;
+}
+
+/* Routine assignment. */
+.rec-clin__assign {
+  max-width: 48rem;
+}
+
+.rec-clin__exercises {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--mg-space-2) var(--mg-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-clin__order {
+  display: grid;
+  gap: var(--mg-space-2);
+}
+
+.rec-clin__chosen {
+  display: grid;
+  gap: var(--mg-space-1);
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+.rec-clin__chosen > li {
+  overflow-wrap: anywhere;
+}
+
+.rec-clin__order .rec-clin__chosen > li {
+  display: list-item;
+}
+
+.rec-clin__order .rec-clin__chosen > li > span:first-child {
+  margin-right: var(--mg-space-2);
+}
+
+.rec-clin__order-tools {
+  display: inline-flex;
+  gap: var(--mg-space-1);
+  vertical-align: middle;
+}

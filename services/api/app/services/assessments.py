@@ -27,7 +27,7 @@ from app.timeutil import iso
 log = logging.getLogger("moveguard.assessments")
 
 # ANALYSIS_SPEC §14 tolerances per unit, used only to count client/server mismatches for parity logging.
-_TOLERANCE = {"deg": 0.5, "ratio": 0.01, "ll": 0.01, "hw": 0.01, "s": 0.034, "percent": 1.0, "spm": 1.0}
+_TOLERANCE = {"deg": 0.5, "ratio": 0.01, "ll": 0.01, "hw": 0.01, "tl_per_s2": 0.01, "s": 0.034, "percent": 1.0, "spm": 1.0}
 
 REVIEW_PUBLIC_FIELDS = ("id", "assessmentId", "createdAt", "decision", "overrideCategory", "rationale", "reviewerLabel")
 MAX_REVIEWS_PER_ASSESSMENT = 50
@@ -85,7 +85,10 @@ def _baseline_comparison(container: Container, uid: str, features: dict[str, Any
         "features": base["features"],
         "score": (base.get("risk") or {}).get("score"),
     }
-    return call_parity(baseline_mod.compare_to_baseline, features, risk.get("score"), reference)
+    # The configured thresholds (scoring thresholds and the comparison-only list) give each metric's polarity and MDC.
+    return call_parity(
+        baseline_mod.compare_to_baseline, features, risk.get("score"), reference, thresholds=container.core_data.thresholds()
+    )
 
 
 def _plan(container: Container, uid: str, assessment_id: str, risk: dict[str, Any], pain: bool) -> Doc | None:

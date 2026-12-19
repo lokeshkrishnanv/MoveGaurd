@@ -46,11 +46,11 @@ export interface ShareDraft {
   label: string;
 }
 
-/** Nothing chosen and no identifying details: every share starts private. */
+/** Nothing chosen, no identifying details, no replay and no pain answer: every share starts private. */
 export function defaultShareDraft(): ShareDraft {
   return {
     assessmentIds: [],
-    include: { displayName: false, activityContexts: false, experienceLevel: false },
+    include: { displayName: false, activityContexts: false, experienceLevel: false, replay: false, painReported: false },
     expiresInDays: DEFAULT_EXPIRY_DAYS,
     label: '',
   };
@@ -86,6 +86,8 @@ export function toPassportCreate(draft: ShareDraft): PassportCreate {
       displayName: draft.include.displayName === true,
       activityContexts: draft.include.activityContexts === true,
       experienceLevel: draft.include.experienceLevel === true,
+      replay: draft.include.replay === true,
+      painReported: draft.include.painReported === true,
     },
     expiresInDays: draft.expiresInDays,
     ...(label ? { label } : {}),
@@ -129,6 +131,28 @@ export function includedText(include: PassportInclude | undefined): string {
   if (parts.length === 0) return 'No identifying details';
   const text = parts.join(', ');
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** What every shared assessment always includes (services/api/app/services/clinician.py `clinician_record`). */
+export const SHARED_RESULT_TEXT =
+  'Its date and time, result, score and confidence, measurements, tracking quality, movement patterns and explanation, and the comparison with your baseline when that baseline is shared too.';
+
+/** The optional parts of each shared assessment, with the owner's choice in words (never colour or icons alone). */
+export function assessmentExtras(include: PassportInclude | undefined): SharedDetail[] {
+  return [
+    { label: 'Movement replay', value: include?.replay === true ? 'Included. Your tracked skeleton, never video.' : 'Not included' },
+    { label: 'Your answer about pain', value: include?.painReported === true ? 'Included' : 'Not included' },
+  ];
+}
+
+/** Short text for the list of links: whether the replay and the pain answer are shared. */
+export function extrasText(include: PassportInclude | undefined): string {
+  const replay = include?.replay === true;
+  const pain = include?.painReported === true;
+  if (replay && pain) return 'Movement replay and pain answer included';
+  if (replay) return 'Movement replay included, pain answer not included';
+  if (pain) return 'Pain answer included, movement replay not included';
+  return 'No movement replay or pain answer';
 }
 
 export function scopeText(grant: Pick<PassportGrant, 'scope' | 'assessmentIds'>): string {

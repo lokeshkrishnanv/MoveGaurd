@@ -9,6 +9,7 @@ import type {
   AssessmentSummary,
   Baseline,
   Capabilities,
+  ClinicianAssessment,
   ClinicianAthlete,
   ClinicianNote,
   ClinicianReview,
@@ -80,6 +81,21 @@ const riskSchema = z.looseObject({
   limitations: z.array(z.string()),
 });
 
+const featuresSchema = z.looseObject({
+  analysisVersion: z.string(),
+  metrics: z.array(z.looseObject({ id: z.string(), value: finite.nullable(), unit: z.string() })),
+  tracking: z.looseObject({ confidenceLevel }),
+});
+
+const replaySchema = z.looseObject({ fps: finite, t: z.array(finite), landmarks: z.array(z.array(finite).nullable()) });
+
+const explanationShape = {
+  source: z.enum(['template', 'gemini']),
+  summary: z.string(),
+  observations: z.array(z.looseObject({ text: z.string() })),
+  disclaimer: z.string(),
+};
+
 export const assessmentRecordSchema = as<AssessmentRecord>(
   z.looseObject({
     id: z.string().min(1),
@@ -91,21 +107,42 @@ export const assessmentRecordSchema = as<AssessmentRecord>(
     startedAt: isoString,
     completedAt: isoString,
     status: z.enum(['completed', 'retake_required']),
-    features: z.looseObject({
-      analysisVersion: z.string(),
-      metrics: z.array(z.looseObject({ id: z.string(), value: finite.nullable(), unit: z.string() })),
-      tracking: z.looseObject({ confidenceLevel }),
-    }),
+    features: featuresSchema,
     risk: riskSchema,
-    explanation: z.looseObject({
-      source: z.enum(['template', 'gemini']),
-      summary: z.string(),
-      observations: z.array(z.looseObject({ text: z.string() })),
-      nextSteps: z.array(z.string()),
-      disclaimer: z.string(),
-    }),
-    replay: z.looseObject({ fps: finite, t: z.array(finite), landmarks: z.array(z.array(finite).nullable()) }),
+    explanation: z.looseObject({ ...explanationShape, nextSteps: z.array(z.string()) }),
+    replay: replaySchema,
     painReported: z.boolean(),
+  }),
+);
+
+const reviewShape = {
+  id: z.string(),
+  assessmentId: z.string(),
+  createdAt: isoString,
+  decision: z.enum(['agree', 'override']),
+  overrideCategory: riskCategory.optional(),
+  rationale: z.string(),
+  reviewerLabel: z.string(),
+};
+
+/**
+ * GET /v1/clinician/athletes/{grantId}/assessments/{id}: the allow-listed view of a shared assessment. It never carries
+ * the session id or exact recording times, and the replay and pain answer only when the share includes them, so it
+ * has its own schema instead of `assessmentRecordSchema`.
+ */
+export const clinicianAssessmentSchema = as<ClinicianAssessment>(
+  z.looseObject({
+    id: z.string().min(1),
+    type: assessmentType,
+    view: cameraView,
+    createdAt: isoString,
+    status: z.enum(['completed', 'retake_required']),
+    features: featuresSchema,
+    risk: riskSchema,
+    explanation: z.looseObject(explanationShape),
+    replay: replaySchema.optional(),
+    painReported: z.boolean().optional(),
+    review: z.looseObject(reviewShape).optional(),
   }),
 );
 
@@ -171,7 +208,11 @@ export const adherenceSchema = as<AdherenceSummary>(
 
 export const exerciseSchema = as<Exercise>(z.looseObject({ id: z.string(), name: z.string(), category: z.string() }));
 
-/** `PassportGrant` (services/api/app/services/passports.py `public_grant`); `label` and `lastViewedAt` only when set. */
+/**
+ * `PassportGrant` (services/api/app/services/passports.py `public_grant`); `label`, `claimedAt` and `lastViewedAt`
+ * only when set. The API always lists all five include flags; the replay and pain flags are optional here only so a
+ * missing one reads as off.
+ */
 const passportGrantShape = {
   id: z.string().min(1),
   createdAt: isoString,
@@ -179,9 +220,16 @@ const passportGrantShape = {
   status: z.enum(['active', 'revoked', 'expired']),
   scope: z.enum(['selected', 'all']),
   assessmentIds: z.array(z.string()),
-  include: z.looseObject({ displayName: z.boolean(), activityContexts: z.boolean(), experienceLevel: z.boolean() }),
+  include: z.looseObject({
+    displayName: z.boolean(),
+    activityContexts: z.boolean(),
+    experienceLevel: z.boolean(),
+    replay: z.boolean().optional(),
+    painReported: z.boolean().optional(),
+  }),
   label: z.string().optional(),
   claimed: z.boolean(),
+  claimedAt: isoString.optional(),
   lastViewedAt: isoString.optional(),
 };
 
@@ -218,9 +266,7 @@ export const clinicianAthleteSchema = as<ClinicianAthlete>(
 
 export const clinicianNoteSchema = as<ClinicianNote>(z.looseObject({ id: z.string(), createdAt: isoString, text: z.string() }));
 
-export const clinicianReviewSchema = as<ClinicianReview>(
-  z.looseObject({ id: z.string(), assessmentId: z.string(), decision: z.enum(['agree', 'override']), rationale: z.string() }),
-);
+export const clinicianReviewSchema = as<ClinicianReview>(z.looseObject(reviewShape));
 
 export const claimSchema: ZodType<{ grantId: string }> = z.looseObject({ grantId: z.string().min(1) }) as unknown as ZodType<{
   grantId: string;

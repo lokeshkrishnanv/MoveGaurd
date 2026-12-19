@@ -1,8 +1,8 @@
 /**
  * Routine adherence by the person's own calendar day (Part 9: track adherence). On this device the summary is
  * computed from the routine logs in the device time zone, so an evening session is not credited to the next UTC day
- * and a session just after local midnight counts on the new day. Cloud mode keeps the server's summary (UTC days)
- * until the API accepts a time zone.
+ * and a session just after local midnight counts on the new day. Cloud mode sends the device zone to
+ * GET /v1/adherence (`timeZone`, services/data/timeZone.ts), so both modes count the same days.
  */
 import { computeAdherence, type AdherenceSummary } from '@moveguard/core';
 import type { Repository } from '../../services/data/types';

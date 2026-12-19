@@ -710,10 +710,18 @@ export interface MeResponse {
   profile: UserProfile | null;
 }
 
+/**
+ * What a report or share link includes beyond the assessments' results. Each flag is on only when explicitly true.
+ * The identifying details apply to reports and share links; `replay` and `painReported` apply to share links only.
+ */
 export interface PassportInclude {
   displayName: boolean;
   activityContexts: boolean;
   experienceLevel: boolean;
+  /** Share links: the clinician can play each shared assessment's movement replay (body keypoints, never video). Default false. */
+  replay?: boolean;
+  /** Share links: the clinician sees whether pain was reported during each shared assessment. Default false. */
+  painReported?: boolean;
 }
 
 export interface PassportCreate {
@@ -734,6 +742,9 @@ export interface PassportGrant {
   include: PassportInclude;
   label?: string;
   claimed: boolean;
+  /** when the first verified clinician opened the link (absent until then) */
+  claimedAt?: ISODateString;
+  /** when that clinician last opened the report */
   lastViewedAt?: ISODateString;
   /** returned exactly once, at creation */
   token?: string;
@@ -782,6 +793,27 @@ export interface ClinicianNote {
   id: string;
   createdAt: ISODateString;
   text: string;
+}
+
+/**
+ * One shared assessment as its verified clinician sees it (GET /v1/clinician/athletes/{grantId}/assessments/{id}):
+ * the assessment's own result and measurements, never the record's session id, exact recording times or routine.
+ * `replay` and `painReported` are present only when the share includes them; `review` is the review written under
+ * this share, if any.
+ */
+export interface ClinicianAssessment {
+  id: string;
+  type: AssessmentType;
+  view: CameraView;
+  createdAt: ISODateString;
+  status: AssessmentRecord['status'];
+  features: Pick<FeatureSet, 'analysisVersion' | 'assessmentType' | 'view' | 'metrics' | 'tracking' | 'failure'>;
+  risk: RiskResult;
+  explanation: Pick<Explanation, 'source' | 'summary' | 'observations' | 'disclaimer'>;
+  baselineComparison?: BaselineComparison;
+  replay?: ReplayData;
+  painReported?: boolean;
+  review?: ClinicianReview;
 }
 
 export interface Capabilities {

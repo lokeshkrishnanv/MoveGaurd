@@ -10,6 +10,7 @@ import {
   type AssessmentType,
   type Baseline,
   type Capabilities,
+  type ClinicianAssessment,
   type ClinicianAthlete,
   type ClinicianNote,
   type ClinicianReview,
@@ -34,6 +35,7 @@ import {
   baselineSchema,
   capabilitiesSchema,
   claimSchema,
+  clinicianAssessmentSchema,
   clinicianAthleteSchema,
   clinicianNoteSchema,
   clinicianReviewSchema,
@@ -54,6 +56,7 @@ import {
 import { clearDeviceData } from '../deviceData';
 import { SHARE_LIST_PAGE_MAX, passportCreateBody, withoutToken } from '../passportContract';
 import { MAX_REPORT_ASSESSMENTS, assemblePassportReport } from '../report';
+import { apiTimeZone, deviceTimeZone } from '../timeZone';
 import { ApiError, type CreatedPassportGrant, type Page, type Repository } from '../types';
 
 /** Server processing (NumPy features, optional AI explanation) can take longer than ordinary requests. */
@@ -61,6 +64,13 @@ const ASSESSMENT_TIMEOUT_MS = 45_000;
 /** GET /v1/assessments accepts limit 1..50 (larger values are a 422 validation error). */
 export const MAX_ASSESSMENT_PAGE = 50;
 const REPORT_FETCH_CONCURRENCY = 4;
+/** GET /v1/routines/logs: `limit` 1..200 and `days` 1..365 (docs/API.md "Routines and adherence"). */
+export const ROUTINE_LOG_PAGE = 200;
+const MAX_LOG_DAYS = 365;
+/** Logs read for one listing at most, like the server's report (services/api/app/services/reports.py). */
+export const MAX_ROUTINE_LOGS = 2000;
+/** The server's report counts routine sessions of the last 365 days. */
+export const REPORT_LOG_DAYS = 365;
 
 const isStatus = (err: unknown, status: number) => err instanceof ApiError && err.status === status;
 
@@ -85,6 +95,8 @@ export class CloudRepository implements Repository {
   constructor(
     private readonly api: ApiClient,
     private readonly now: () => Date = () => new Date(),
+    /** The person's time zone for day-based summaries (the device's zone by default). */
+    private readonly timeZone: () => string | undefined = deviceTimeZone,
   ) {}
 
   clearCache(): void {
@@ -208,14 +220,28 @@ export class CloudRepository implements Repository {
     return this.api.post(`/v1/routines/${seg(routineId)}/logs`, log, { schema: routineLogSchema });
   }
 
-  /** Needs `GET /v1/routines/logs?days=` (requested from the API agent; not yet in docs/API.md). */
+  /**
+   * GET /v1/routines/logs, page by page (newest first) until the API has no more or MAX_ROUTINE_LOGS were read.
+   * `days` is sent as a whole number within the API's 1..365; without it, logs of any age are listed.
+   */
   async listRoutineLogs(opts: { days?: number } = {}): Promise<RoutineLog[]> {
-    const res = await this.api.get('/v1/routines/logs', { query: { days: opts.days }, schema: itemsSchema(routineLogSchema) });
-    return res.items;
+    const days = Number.isFinite(opts.days) ? Math.max(1, Math.min(MAX_LOG_DAYS, Math.ceil(opts.days as number))) : undefined;
+    const logs: RoutineLog[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.api.get('/v1/routines/logs', {
+        query: { days, limit: ROUTINE_LOG_PAGE, cursor },
+        schema: pageSchema(routineLogSchema),
+      });
+      logs.push(...page.items);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor && logs.length < MAX_ROUTINE_LOGS);
+    return logs.slice(0, MAX_ROUTINE_LOGS);
   }
 
+  /** Days are the person's calendar days: the device's time zone is sent when the API can accept it (else UTC days). */
   getAdherence(days: number): Promise<AdherenceSummary> {
-    return this.api.get('/v1/adherence', { query: { days }, schema: adherenceSchema });
+    return this.api.get('/v1/adherence', { query: { days, timeZone: apiTimeZone(this.timeZone()) }, schema: adherenceSchema });
   }
 
   // ───────────────────────────── Risk Passport ─────────────────────────────
@@ -247,12 +273,15 @@ export class CloudRepository implements Repository {
     return this.api.post('/v1/passports/revoke-all', undefined, { schema: revokedAllSchema });
   }
 
-  /** Assembled in the browser from the person's own records (same rules as the server's report). */
+  /**
+   * Assembled in the browser from the person's own records, with the server report's rules: the assessments in
+   * scope and the routine sessions of the last REPORT_LOG_DAYS days.
+   */
   async buildOwnReport(input: Pick<PassportCreate, 'scope' | 'assessmentIds' | 'include'>): Promise<PassportReport> {
     const ids = input.scope === 'all' ? await this.allAssessmentIds() : input.assessmentIds.slice(0, MAX_REPORT_ASSESSMENTS);
     const [me, logs, records] = await Promise.all([
       this.getMe(),
-      this.listRoutineLogs(),
+      this.listRoutineLogs({ days: REPORT_LOG_DAYS }),
       mapLimit(ids, REPORT_FETCH_CONCURRENCY, (id) => this.getAssessment(id)),
     ]);
     return assemblePassportReport({ records, profile: me.profile, include: input.include, logs, now: this.now() });
@@ -283,8 +312,8 @@ export class CloudRepository implements Repository {
     return this.api.get(`/v1/clinician/athletes/${seg(grantId)}/report`, { schema: passportReportSchema });
   }
 
-  getClinicianAssessment(grantId: string, assessmentId: string): Promise<AssessmentRecord> {
-    return this.api.get(`/v1/clinician/athletes/${seg(grantId)}/assessments/${seg(assessmentId)}`, { schema: assessmentRecordSchema });
+  getClinicianAssessment(grantId: string, assessmentId: string): Promise<ClinicianAssessment> {
+    return this.api.get(`/v1/clinician/athletes/${seg(grantId)}/assessments/${seg(assessmentId)}`, { schema: clinicianAssessmentSchema });
   }
 
   async listClinicianNotes(grantId: string): Promise<ClinicianNote[]> {
@@ -295,8 +324,10 @@ export class CloudRepository implements Repository {
     return this.api.post(`/v1/clinician/athletes/${seg(grantId)}/notes`, { text }, { schema: clinicianNoteSchema });
   }
 
+  /** The note is trimmed and left out when empty (the API refuses a blank note). */
   assignRoutine(grantId: string, exerciseIds: string[], note?: string): Promise<RoutinePlan> {
-    const body = note ? { exerciseIds, note } : { exerciseIds };
+    const trimmed = note?.trim();
+    const body = trimmed ? { exerciseIds, note: trimmed } : { exerciseIds };
     return this.api.post(`/v1/clinician/athletes/${seg(grantId)}/routine`, body, { schema: routinePlanSchema });
   }
 

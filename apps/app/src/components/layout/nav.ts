@@ -77,6 +77,7 @@ const TITLES: ReadonlyArray<[RegExp, string]> = [
   [/^\/passport\/report\/?$/, 'Risk Passport report'],
   [/^\/passport\/?$/, 'Risk Passport'],
   [/^\/shared\/?$/, 'Shared passport'],
+  [/^\/clinician\/athletes\/[^/]+\/assessments\/[^/]+\/?$/, 'Shared assessment'],
   [/^\/clinician\/athletes\/[^/]+\/?$/, 'Athlete'],
   [/^\/clinician\/?$/, 'Clinician'],
   [/^\/settings\/?$/, 'Settings'],

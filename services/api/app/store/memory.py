@@ -155,6 +155,18 @@ class InMemoryStore:
         newest = sorted(logs, key=lambda entry: (entry["startedAt"], entry["id"]), reverse=True)[:limit]
         return newest[::-1]
 
+    def list_routine_logs_page(
+        self, uid: str, *, since_iso: str | None = None, limit: int, after: tuple[str, str] | None = None
+    ) -> list[Doc]:
+        with self._lock:
+            logs = [_copy(entry) for entry in self.routine_logs[uid].values()]
+        if since_iso is not None:
+            logs = [entry for entry in logs if entry["startedAt"] >= since_iso]
+        ordered = sorted(logs, key=lambda entry: (entry["startedAt"], entry["id"]), reverse=True)
+        if after is not None:
+            ordered = [entry for entry in ordered if (entry["startedAt"], entry["id"]) < after]
+        return ordered[:limit]
+
     def iter_routine_logs(self, uid: str, *, page_size: int = 500) -> Iterator[Doc]:
         with self._lock:
             logs = [_copy(entry) for entry in self.routine_logs[uid].values()]

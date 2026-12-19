@@ -9,7 +9,7 @@
       "seed": 1001,
       "leadOutSec": 0.5
     },
-    "analysisVersion": "analysis-v2",
+    "analysisVersion": "analysis-v3",
     "thresholdsVersion": "thresholds-dev-1"
   },
   "metrics": [

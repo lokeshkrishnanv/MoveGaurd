@@ -5,6 +5,7 @@ import { OUTPUT_CHANGED_MESSAGE } from '../../../services/audio/errors';
 import type { AudioCoach, AudioCoachState } from '../../../services/audio/types';
 import { MemorySessionStore } from '../../../services/session';
 import { CaptureController, type CaptureSnapshot } from './controller';
+import { rejectedMoveCopy } from './copy';
 import { LiveView } from './LiveView';
 import { captureReducer, initialCaptureState, type CaptureEvent, type CaptureState } from './machine';
 
@@ -40,6 +41,7 @@ function makeSnapshot(patch: Partial<CaptureSnapshot> = {}, type: AssessmentType
     maxDurationMs: protocol.maxDurationSec * 1000,
     targetMs: null,
     completing: false,
+    movementHint: null,
     lastCue: null,
     lowBattery: null,
     lowFps: null,
@@ -83,6 +85,34 @@ describe('LiveView audio recovery', () => {
     cleanup();
     renderLive(makeSnapshot());
     expect(screen.queryByRole('button', { name: 'Resume coaching' })).toBeNull();
+  });
+});
+
+describe('LiveView movements that were not counted', () => {
+  it('says why while recording, as a status message, and not in other phases', () => {
+    const text = rejectedMoveCopy('jump_landing', 'next_jump_too_soon');
+    renderLive(makeSnapshot({ state: recordingState(), movementHint: text }, 'jump_landing'));
+    expect(screen.getByText(text).getAttribute('role')).toBe('status');
+    cleanup();
+    renderLive(makeSnapshot({ movementHint: text }, 'jump_landing'));
+    expect(screen.queryByText(text)).toBeNull();
+  });
+
+  it('never shows more reps than requested while the last one is being finished', () => {
+    renderLive(makeSnapshot({ state: recordingState(), completedReps: 4, completing: true }, 'jump_landing'));
+    expect(document.querySelector('.cap-reps__count')!.textContent).toBe('3 of 3');
+    expect(screen.getByText('All reps recorded. Finishing…')).toBeTruthy();
+  });
+
+  it('words the reason for each assessment in plain language', () => {
+    expect(rejectedMoveCopy('jump_landing', 'next_jump_too_soon')).toBe(
+      'That landing went straight into another jump, so it was not counted. Hold each landing for about two seconds.',
+    );
+    expect(rejectedMoveCopy('squat', 'left_floor')).toMatch(/^Your feet left the floor, so that one was not counted\. Keep your heels down/);
+    expect(rejectedMoveCopy('single_leg_squat', 'left_floor')).toMatch(/standing foot on the floor/);
+    for (const [type, reason] of [['jump_landing', 'next_jump_too_soon'], ['squat', 'left_floor'], ['single_leg_squat', 'left_floor']] as const) {
+      expect(rejectedMoveCopy(type, reason)).not.toMatch(/—/);
+    }
   });
 });
 

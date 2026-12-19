@@ -34,7 +34,7 @@ export function RetakeSection({ record }: { record: AssessmentRecord }) {
             </ul>
           </>
         )}
-        <h3 className="mg-title">How to fix your setup</h3>
+        <h3 className="mg-title">{retake.movementFirst ? 'What to change next time' : 'How to fix your setup'}</h3>
         <ol className="res-list res-list--numbered">
           {[...retake.fixes, ...retake.cameraSetup].map((f) => (
             <li key={f}>{f}</li>

@@ -19,6 +19,7 @@ import {
   type MetricUnit,
   type MetricValue,
   type MovementTag,
+  type RepSegment,
   type RetakeReason,
   type Side,
   type TrackingSummary,
@@ -172,6 +173,8 @@ export interface MetricRow {
   available: boolean;
   flagged: boolean;
   reportedOnly: boolean;
+  /** what a measured value most likely reflects, when the recording rather than the movement explains it */
+  note?: string;
 }
 
 export interface MetricGroup {
@@ -264,18 +267,61 @@ function toCell(m: MetricValue, tags: readonly MovementTag[]): MetricCell {
   return cell;
 }
 
+/**
+ * Running stride consistency below this many percent (a mean stride-to-stride variation above 12.5 %) reflects how
+ * the recording went far more often than the runner (ANALYSIS_SPEC §15 note 8): stops, changes of pace, running in
+ * place, or side-on feet that tracking mixed up.
+ */
+const LOW_STRIDE_CONSISTENCY = 50;
+export const IRREGULAR_STRIDES_NOTE =
+  'Your strides varied a lot in this recording. Stopping or changing pace, running in place, or feet that were hard to see from the side can all cause this. Running at a steady pace on a treadmill for the whole recording gives a steadier measure.';
+export const NO_SETTLING_REASON = 'You jumped again before you could settle';
+
+/**
+ * Valid landings followed by another take-off within 1 s, which leaves no room to measure settling (time_to_stabilize
+ * needs 0.5 s of stillness from 0.2 s after touchdown, inside a landing that ends 0.3 s before the next take-off).
+ */
+export function landingsWithoutTimeToSettle(reps: readonly RepSegment[]): { valid: number; rebounds: number } {
+  let valid = 0;
+  let rebounds = 0;
+  reps.forEach((r, i) => {
+    const ic = r.events.initialContactT;
+    if (!r.valid || ic === undefined) return;
+    valid++;
+    const next = reps.slice(i + 1).find((x) => x.events.flightStartT !== undefined)?.events.flightStartT;
+    if (next !== undefined && next - ic < 1000) rebounds++;
+  });
+  return { valid, rebounds };
+}
+
+function rowNote(id: MetricId, type: AssessmentType, values: readonly MetricValue[]): string | undefined {
+  const v = values[0]?.value;
+  if (type === 'running' && id === 'movement_consistency' && v !== null && v !== undefined && v < LOW_STRIDE_CONSISTENCY) return IRREGULAR_STRIDES_NOTE;
+  return undefined;
+}
+
 /** Measurements grouped for display. Only metrics the analysis produced for this assessment type appear. */
-export function buildMetricGroups(features: Pick<FeatureSet, 'metrics' | 'assessmentType'>, tags: readonly MovementTag[] = []): MetricGroup[] {
+export function buildMetricGroups(
+  features: Pick<FeatureSet, 'metrics' | 'assessmentType'> & Partial<Pick<FeatureSet, 'reps'>>,
+  tags: readonly MovementTag[] = [],
+): MetricGroup[] {
   const type = features.assessmentType;
   const order = type === 'running' ? GROUPS : GROUPS.filter((g) => g.id !== 'running').concat(GROUPS.filter((g) => g.id === 'running'));
+  // Jumps in place: settling cannot be measured when every landing went straight into the next jump.
+  const settle = type === 'jump_landing' ? landingsWithoutTimeToSettle(features.reps ?? []) : null;
+  const noTimeToSettle = !!settle && settle.valid > 0 && settle.rebounds === settle.valid;
   const groups: MetricGroup[] = [];
   for (const g of order) {
     const rows: MetricRow[] = [];
     for (const id of g.metrics) {
       const values = features.metrics.filter((m) => m.id === id).sort((a, b) => sideOrder(a) - sideOrder(b));
       if (!values.length) continue;
-      const cells = values.map((m) => toCell(m, tags));
-      rows.push({
+      const cells = values.map((m) => {
+        const cell = toCell(m, tags);
+        if (id === 'time_to_stabilize' && cell.value === null && m.reason === 'not_detected' && noTimeToSettle) cell.reason = NO_SETTLING_REASON;
+        return cell;
+      });
+      const row: MetricRow = {
         id,
         label: metricLabel(id),
         help: metricHelp(id, type),
@@ -284,7 +330,10 @@ export function buildMetricGroups(features: Pick<FeatureSet, 'metrics' | 'assess
         available: cells.some((c) => c.value !== null),
         flagged: cells.some((c) => c.flagged),
         reportedOnly: isReportedOnly(id, g.id, type),
-      });
+      };
+      const note = rowNote(id, type, values);
+      if (note) row.note = note;
+      rows.push(row);
     }
     const text = TYPE_GROUP_TEXT[type]?.[g.id];
     if (rows.length) groups.push({ id: g.id, title: text?.title ?? g.title, intro: text?.intro ?? g.intro, rows });
@@ -380,8 +429,107 @@ export function buildPatterns(record: Pick<AssessmentRecord, 'risk' | 'explanati
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** Plain explanations of what lowered tracking confidence (empty when nothing notable did). */
-export function confidenceFactors(tracking: TrackingSummary, type: AssessmentType, view: 'frontal' | 'sagittal'): string[] {
+// ───────────────────────────── Movements that were not counted ─────────────────────────────
+
+interface RepReasonText {
+  /** what the analysis saw, for `n` movements with this reason */
+  seen: (n: number) => string;
+  /** how to do it next time, or null when nothing needs to change */
+  fix: string | null;
+}
+
+const count = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', String(n)));
+
+const SQUAT_PACE: Readonly<Record<string, RepReasonText>> = {
+  too_fast: {
+    seen: (n) => count(n, 'One repetition was quicker than 0.8 seconds, too quick to measure.', '{n} repetitions were quicker than 0.8 seconds, too quick to measure.'),
+    fix: 'Move at a steady, controlled pace, about two to three seconds for each repetition.',
+  },
+  too_shallow: {
+    seen: (n) => count(n, 'One repetition did not go low enough to measure.', '{n} repetitions did not go low enough to measure.'),
+    fix: 'Bend a little lower each time, as far as is comfortable.',
+  },
+  too_slow: {
+    seen: (n) => count(n, 'One repetition took longer than 8 seconds.', '{n} repetitions took longer than 8 seconds.'),
+    fix: 'Keep each repetition under 8 seconds.',
+  },
+  incomplete: { seen: () => 'The recording ended part-way through a repetition.', fix: null },
+};
+
+/** Plain wording for the analysis' invalid-rep reasons (ANALYSIS_SPEC §6), by assessment type, most telling first. */
+const REP_REASON_TEXT: Readonly<Record<AssessmentType, Readonly<Record<string, RepReasonText>>>> = {
+  jump_landing: {
+    next_jump_too_soon: {
+      seen: (n) =>
+        count(
+          n,
+          'One landing went straight into another jump within half a second, so it could not be measured.',
+          '{n} landings went straight into another jump within half a second, so they could not be measured.',
+        ),
+      fix: 'Land on both feet and hold the landing for about two seconds before the next jump.',
+    },
+    no_contact: {
+      seen: (n) => count(n, 'In one jump we could not see both feet land.', 'In {n} jumps we could not see both feet land.'),
+      fix: 'Land on both feet, with your feet in view the whole time.',
+    },
+    too_short_after_contact: { seen: () => 'The recording ended less than half a second after a landing.', fix: 'Hold your last landing until the assessment finishes.' },
+  },
+  squat: {
+    left_floor: {
+      seen: (n) =>
+        count(
+          n,
+          'Your feet left the floor during one movement, as in a jump, so it was not counted as a squat.',
+          'Your feet left the floor during {n} movements, as in a jump, so they were not counted as squats.',
+        ),
+      fix: 'Keep your heels on the floor and squat without jumping. This assessment measures squats.',
+    },
+    ...SQUAT_PACE,
+  },
+  single_leg_squat: {
+    left_floor: {
+      seen: (n) =>
+        count(n, 'Both feet left the floor during one movement, as in a hop, so it was not counted.', 'Both feet left the floor during {n} movements, as in a hop, so they were not counted.'),
+      fix: 'Keep your standing foot on the floor, and touch the support if you need to.',
+    },
+    stance_side_unclear: {
+      seen: (n) => count(n, 'In one repetition we could not tell which leg you were standing on.', 'In {n} repetitions we could not tell which leg you were standing on.'),
+      fix: 'Lift your other foot clearly off the floor in each repetition.',
+    },
+    ...SQUAT_PACE,
+  },
+  running: {
+    too_few_strikes: { seen: () => 'Fewer than eight clear foot strikes were detected for each foot.', fix: 'Run at a steady pace for the whole recording, side-on to the camera, with both feet in view.' },
+  },
+};
+
+export interface RepFindings {
+  /** what happened to the movements that were not counted */
+  seen: string[];
+  /** what to change next time */
+  fixes: string[];
+}
+
+/** Why movements the analysis found were not counted, from its invalid-rep reasons. Empty when every one counted. */
+export function repFindings(type: AssessmentType, reps: readonly RepSegment[] | undefined): RepFindings {
+  const texts = REP_REASON_TEXT[type] ?? {};
+  const counts = new Map<string, number>();
+  for (const r of reps ?? []) if (!r.valid && r.invalidReason) counts.set(r.invalidReason, (counts.get(r.invalidReason) ?? 0) + 1);
+  const out: RepFindings = { seen: [], fixes: [] };
+  for (const [reason, text] of Object.entries(texts)) {
+    const n = counts.get(reason);
+    if (!n) continue;
+    out.seen.push(text.seen(n));
+    if (text.fix && !out.fixes.includes(text.fix)) out.fixes.push(text.fix);
+  }
+  return out;
+}
+
+/**
+ * Plain explanations of what lowered tracking confidence (empty when nothing notable did). With the analysed reps,
+ * a shortfall of complete repetitions also says why the others were not counted.
+ */
+export function confidenceFactors(tracking: TrackingSummary, type: AssessmentType, view: 'frontal' | 'sagittal', reps?: readonly RepSegment[]): string[] {
   const out: string[] = [];
   if (tracking.frameCount === 0) return ['No body positions were recorded.'];
   if (tracking.validFrameRatio < 0.9) out.push(`Your whole body was clearly tracked in ${pct(tracking.validFrameRatio)} of the recording.`);
@@ -397,8 +545,9 @@ export function confidenceFactors(tracking: TrackingSummary, type: AssessmentTyp
     out.push(
       type === 'running'
         ? 'Fewer complete strides were detected than this assessment asks for.'
-        : `${tracking.validReps} of ${tracking.requiredReps} requested repetitions were complete enough to measure.`,
+        : `${tracking.validReps} of ${tracking.requiredReps} requested ${type === 'jump_landing' ? 'landings' : 'repetitions'} were complete enough to measure.`,
     );
+    out.push(...repFindings(type, reps).seen);
   }
   return out;
 }
@@ -422,10 +571,24 @@ export interface RetakeExplanation {
   factors: string[];
   /** Reason-specific fixes, then the camera setup for this assessment */
   fixes: string[];
+  /** the fixes start with how to do the movement (some movements were not counted), not only the setup */
+  movementFirst: boolean;
   cameraSetup: string[];
 }
 
-function retakeDetail(reason: RetakeReason, view: 'frontal' | 'sagittal'): { title: string; detail: string } {
+/** What a complete repetition needs, in the assessment's own terms (ANALYSIS_SPEC §6). */
+function completeRepDetail(type: AssessmentType): { title: string; detail: string } {
+  switch (type) {
+    case 'jump_landing':
+      return { title: 'Not enough complete landings', detail: 'Each landing needs both feet to touch down and stay on the floor for at least half a second to be measured.' };
+    case 'running':
+      return { title: 'Not enough foot strikes', detail: 'Running needs at least eight clear foot strikes from each foot to be measured.' };
+    default:
+      return { title: 'Not enough complete repetitions', detail: 'Each repetition needs a clear start, lowest point and finish, with both feet on the floor, to be measured.' };
+  }
+}
+
+function retakeDetail(reason: RetakeReason, view: 'frontal' | 'sagittal', type: AssessmentType): { title: string; detail: string } {
   switch (reason) {
     case 'low_confidence':
       return { title: 'Tracking confidence was too low', detail: 'MoveGuard only gives a score when your body is tracked clearly enough to measure reliably.' };
@@ -434,7 +597,7 @@ function retakeDetail(reason: RetakeReason, view: 'frontal' | 'sagittal'): { tit
     case 'insufficient_tracking':
       return { title: 'Your body was not tracked clearly enough', detail: 'Parts of your body were hidden or out of the frame for much of the recording.' };
     case 'no_valid_reps':
-      return { title: 'Not enough complete repetitions', detail: 'Each repetition needs a clear start, lowest point and finish to be measured.' };
+      return completeRepDetail(type);
     case 'view_mismatch':
       return {
         title: 'The camera angle did not match',
@@ -449,16 +612,25 @@ export function buildRetake(record: Pick<AssessmentRecord, 'status' | 'risk' | '
   if (!isRetake(record)) return null;
   const reasons = (record.risk.retakeReasons?.length ? record.risk.retakeReasons : ['insufficient_tracking' as const]).map((id) => ({
     id,
-    ...retakeDetail(id, record.view),
+    ...retakeDetail(id, record.view, record.type),
   }));
-  const fixes = record.explanation.nextSteps.filter((s) => s !== GENERIC_RETAKE_STEP && !/healthcare professional|No exercise routine/i.test(s));
+  // What went wrong with the movements comes first: it is usually the one thing to change.
+  const movement = repFindings(record.type, record.features.reps).fixes;
+  const steps = record.explanation.nextSteps.filter((s) => s !== GENERIC_RETAKE_STEP && !/healthcare professional|No exercise routine/i.test(s));
+  const fixes = [...movement, ...steps.filter((s) => !movement.includes(s))];
   let cameraSetup: string[] = [];
   try {
     cameraSetup = getProtocol(record.type).cameraSetup.instructions;
   } catch {
     cameraSetup = [];
   }
-  return { reasons, factors: confidenceFactors(record.features.tracking, record.type, record.view), fixes, cameraSetup };
+  return {
+    reasons,
+    factors: confidenceFactors(record.features.tracking, record.type, record.view, record.features.reps),
+    fixes,
+    movementFirst: movement.length > 0,
+    cameraSetup,
+  };
 }
 
 // ───────────────────────────── Baseline ─────────────────────────────

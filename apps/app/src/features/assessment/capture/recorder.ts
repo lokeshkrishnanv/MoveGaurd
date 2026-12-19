@@ -98,7 +98,8 @@ export class SessionRecorder {
   }
 
   /**
-   * Record one RAW frame (and feed its smoothed twin to the live counter). Returns live events in session time.
+   * Record one RAW frame (and feed its smoothed twin to the live counter, which decides floor contact on the raw
+   * ankles). Returns live events in session time.
    * `countable` false (a tracking failure): the frame is kept for the offline analysis but never counts a rep.
    */
   push(raw: PoseFrame, smoothed: SmoothedFrame, countable = true): { events: LiveRepEvent[]; newReps: RepSegment[] } {
@@ -106,9 +107,10 @@ export class SessionRecorder {
     const t = this.toSessionT(raw.t);
     const last = this.lastT;
     if (last !== null && t <= last) return { events: [], newReps: [] };
-    this.frames.push({ t, landmarks: raw.landmarks, world: raw.world });
+    const frame: PoseFrame = { t, landmarks: raw.landmarks, world: raw.world };
+    this.frames.push(frame);
     if (!countable) return { events: [], newReps: [] };
-    const events = this.counter.push({ ...smoothed, t });
+    const events = this.counter.push({ ...smoothed, t }, frame);
     const newReps: RepSegment[] = [];
     for (const ev of events) {
       if ((ev.kind === 'rep_completed' || ev.kind === 'strike') && ev.rep) {

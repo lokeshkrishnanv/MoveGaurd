@@ -26,7 +26,19 @@ import {
   STRIKE_PEAK_HALF,
 } from './constants';
 import type { AnalysisGrid } from './preprocess';
-import { type StanceContext, type JumpRep, type SquatRep, depthSignal, detectStrikes, runningDirection, segmentJump, segmentSquat, stanceSide, worldStanceContext } from './segment';
+import {
+  type StanceContext,
+  type JumpRep,
+  type SquatRep,
+  depthSignal,
+  detectFloorFlights,
+  detectStrikes,
+  runningDirection,
+  segmentJump,
+  segmentSquat,
+  stanceSide,
+  worldStanceContext,
+} from './segment';
 import { type MidPoints, kneeFlexionSeries, kneeInAt, kneeInSeries, midPoints, pelvicDropSeries, signedForwardLeanSeries, trunkLeanSeries } from './series';
 import { type Series, gradient, hasCoverage, meanOf, medianOf, stdOf, valueAt, windowMax, windowMean, windowMin } from './signal';
 import { viewAllows } from './view';
@@ -163,8 +175,10 @@ function squatFamily(ctx: MetricContext, singleLeg: boolean): MetricsResult {
   const g = ctx.grid;
   const S = buildSeries(ctx);
   const LL = ctx.scale.legLengthPx;
-  const d = depthSignal(S.mids.hipY, LL);
-  const raw = segmentSquat(d, g.t, singleLeg);
+  // v3: periods with both feet off the floor neither set the standing level nor belong to a valid rep.
+  const flights = detectFloorFlights(g.Y[27]!, g.Y[28]!, LL);
+  const d = depthSignal(S.mids.hipY, LL, flights);
+  const raw = segmentSquat(d, g.t, singleLeg, flights);
   if (singleLeg) {
     const world = ctx.hasWorld ? worldStanceContext(g, d) : { up: null, legLengthM: Number.NaN };
     const sctx: StanceContext = { grid: g, legLengthPx: LL, up: world.up, legLengthM: world.legLengthM };

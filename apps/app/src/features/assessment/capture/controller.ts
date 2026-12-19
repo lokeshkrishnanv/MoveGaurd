@@ -9,6 +9,7 @@ import {
   type AssessmentProtocol,
   type AssessmentType,
   type InterruptionReason,
+  type LiveRepEvent,
   type LiveTrackingState,
   type PoseFrame,
   type QualityReport,
@@ -35,6 +36,7 @@ import { SessionConflictError } from '../../../services/session/idbStore';
 import { currentSessionOwner } from '../../../services/session/owner';
 import { isExpired } from '../../../services/session/rules';
 import { CaptureVoice, type SpokenCue } from './audio';
+import { rejectedMoveCopy } from './copy';
 import { ENCOURAGEMENT_CUES, RepCueSelector, repCues, setupCueFor, SetupCueThrottle } from './cues';
 import { formFrameValid } from './formSignals';
 import { FrameWatchdog, watchesFrames } from './frameWatchdog';
@@ -63,6 +65,8 @@ export const CHECKPOINT_INTERVAL_MS = 2000;
 export const FINISH_TAIL_MS = 1500;
 /** Running is time-based: 30 s target (protocol: 30 to 45 s), finishing once enough strikes were seen. */
 export const RUNNING_TARGET_MS = 30_000;
+/** How long the reason for a movement that was not counted stays on screen (a counted rep clears it sooner). */
+export const MOVEMENT_HINT_MS = 6000;
 const LOW_FPS = 12;
 const LOW_FPS_SUSTAIN_MS = 5000;
 const UI_EMIT_INTERVAL_MS = 120;
@@ -109,6 +113,8 @@ export interface CaptureSnapshot {
   targetMs: number | null;
   /** all reps recorded; a short tail is being captured before finishing */
   completing: boolean;
+  /** why the last movement the counter followed was not counted (shown for a few seconds while recording) */
+  movementHint: string | null;
   lastCue: SpokenCue | null;
   lowBattery: { level: number } | null;
   lowFps: { fps: number } | null;
@@ -169,6 +175,8 @@ export class CaptureController {
   private recordingMs = 0;
   private lastRecordingPt: number | null = null;
   private tailUntilPt: number | null = null;
+  /** a movement the live counter did not count, and until when (pipeline time) to say why */
+  private movementHint: { text: string; untilPt: number } | null = null;
   private lowBattery: { level: number } | null = null;
   private lowFpsSince: number | null = null;
   private lowFps: { fps: number } | null = null;
@@ -273,6 +281,7 @@ export class CaptureController {
       maxDurationMs: this.protocol.maxDurationSec * 1000,
       targetMs: running ? RUNNING_TARGET_MS : null,
       completing: this.tailUntilPt !== null,
+      movementHint: this.movementHint?.text ?? null,
       lastCue: this.voice.lastCue,
       lowBattery: this.lowBattery,
       lowFps: this.lowFps,
@@ -708,6 +717,7 @@ export class CaptureController {
     this.repCoach.newSegment();
     this.recorder.beginSegment(pt, pipeline.geometry);
     this.lastRecordingPt = null;
+    this.movementHint = null;
     if (resumed && this.recorder.completedReps > 0) this.voice.say('assessment_resumed', { interrupt: true });
     this.checkpoint('recording');
     this.startCheckpointTimer();
@@ -796,6 +806,7 @@ export class CaptureController {
       this.repCoach.observe(this.recorder.toSessionT(raw.t), res.smoothed.landmarks, this.pipeline.geometry, trusted);
     }
     const { events, newReps } = this.recorder.push(raw, res.smoothed, verdict === 'count');
+    this.updateMovementHint(events, newReps.length > 0, raw.t);
     const n = this.recorder.completedReps;
     const required = this.protocol.requiredReps;
     const running = this.protocol.type === 'running';
@@ -822,6 +833,17 @@ export class CaptureController {
       return;
     }
     if (this.recordingMs >= this.protocol.maxDurationSec * 1000) this.dispatch({ type: 'FINISH', reason: 'duration' });
+  }
+
+  /**
+   * A movement the live counter followed but did not count (a landing that went straight into another jump, a squat
+   * in which the feet left the floor) is explained on screen, so the person can adjust before the analysis also
+   * leaves it out. A counted rep, or time, clears it.
+   */
+  private updateMovementHint(events: readonly LiveRepEvent[], counted: boolean, pt: number): void {
+    const rejected = events.find((e) => e.kind === 'rep_rejected' && e.reason);
+    if (rejected?.reason) this.movementHint = { text: rejectedMoveCopy(this.protocol.type, rejected.reason), untilPt: pt + MOVEMENT_HINT_MS };
+    else if (counted || (this.movementHint && pt > this.movementHint.untilPt)) this.movementHint = null;
   }
 
   private updateGeometryMismatch(): void {

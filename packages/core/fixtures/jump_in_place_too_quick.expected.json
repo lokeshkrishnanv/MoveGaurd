@@ -1,0 +1,256 @@
+{
+  "meta": {
+    "name": "jump_in_place_too_quick",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "recipe": {
+      "scenario": "jumpsInPlace",
+      "reps": 4,
+      "seed": 1011,
+      "holdSec": 0.1
+    },
+    "analysisVersion": "analysis-v3",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": -0.084445,
+      "unit": "deg",
+      "perRep": [
+        -0.084445
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": 2.255931,
+      "unit": "deg",
+      "perRep": [
+        2.255931
+      ],
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 85.6009,
+      "unit": "deg",
+      "perRep": [
+        85.6009
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": 85.744568,
+      "unit": "deg",
+      "perRep": [
+        85.744568
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_initial_contact",
+      "value": 36.210134,
+      "unit": "deg",
+      "perRep": [
+        36.210134
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_initial_contact",
+      "value": 36.001946,
+      "unit": "deg",
+      "perRep": [
+        36.001946
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_excursion",
+      "value": 49.390766,
+      "unit": "deg",
+      "perRep": [
+        49.390766
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "knee_flexion_excursion",
+      "value": 49.742623,
+      "unit": "deg",
+      "perRep": [
+        49.742623
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "time_to_peak_flexion",
+      "value": 0.3,
+      "unit": "s",
+      "perRep": [
+        0.3
+      ],
+      "side": "left",
+      "method": "3d"
+    },
+    {
+      "id": "time_to_peak_flexion",
+      "value": 0.333333,
+      "unit": "s",
+      "perRep": [
+        0.333333
+      ],
+      "side": "right",
+      "method": "3d"
+    },
+    {
+      "id": "knee_ankle_separation_ratio",
+      "value": 0.949547,
+      "unit": "ratio",
+      "perRep": [
+        0.949547
+      ]
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": -0.000358,
+      "unit": "ratio",
+      "perRep": [
+        -0.000358
+      ],
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": 0.009589,
+      "unit": "ratio",
+      "perRep": [
+        0.009589
+      ],
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": 1.351406,
+      "unit": "deg",
+      "perRep": [
+        1.351406
+      ]
+    },
+    {
+      "id": "lateral_weight_shift",
+      "value": 0.00427,
+      "unit": "hw",
+      "perRep": [
+        0.00427
+      ],
+      "side": "right"
+    },
+    {
+      "id": "landing_deceleration",
+      "value": 17.185505,
+      "unit": "tl_per_s2",
+      "perRep": [
+        17.185505
+      ]
+    },
+    {
+      "id": "time_to_stabilize",
+      "value": 0.766667,
+      "unit": "s",
+      "perRep": [
+        0.766667
+      ]
+    },
+    {
+      "id": "landing_contact_asymmetry",
+      "value": 0,
+      "unit": "s",
+      "perRep": [
+        0
+      ]
+    },
+    {
+      "id": "knee_in_angle_asymmetry",
+      "value": 2.340376,
+      "unit": "deg",
+      "perRep": [
+        2.340376
+      ]
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": 0.143668,
+      "unit": "deg",
+      "perRep": [
+        0.143668
+      ],
+      "method": "3d"
+    },
+    {
+      "id": "movement_consistency",
+      "value": null,
+      "unit": "percent",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    }
+  ],
+  "tracking": {
+    "frameCount": 260,
+    "durationMs": 8633.333,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.949503,
+    "lowerLimbVisibility": 0.973171,
+    "longestGapMs": 0,
+    "jitter": 0.010466,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 1,
+    "requiredReps": 3,
+    "confidence": 0.898448,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "scored",
+    "tagIds": [],
+    "tags": [],
+    "score": 3,
+    "category": "low"
+  },
+  "reps": [
+    {
+      "valid": false,
+      "invalidReason": "next_jump_too_soon"
+    },
+    {
+      "valid": false,
+      "invalidReason": "next_jump_too_soon"
+    },
+    {
+      "valid": false,
+      "invalidReason": "next_jump_too_soon"
+    },
+    {
+      "valid": true
+    }
+  ]
+}

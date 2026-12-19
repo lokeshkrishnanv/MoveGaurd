@@ -18,6 +18,7 @@ function Row({ row }: { row: MetricRow }) {
         </span>
         {row.flagged && <span className="res-flag mg-label">Stood out</span>}
         {row.reportedOnly && <span className="res-note mg-body-s mg-muted">Reported only, not scored</span>}
+        {row.note && <span className="res-note mg-body-s">{row.note}</span>}
       </th>
       <td>
         <ul className="res-metric__cells">

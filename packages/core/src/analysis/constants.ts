@@ -1,5 +1,5 @@
 /**
- * Numeric constants of docs/ANALYSIS_SPEC.md (v1). Durations on the 30 Hz analysis grid are expressed in
+ * Numeric constants of docs/ANALYSIS_SPEC.md (v3). Durations on the 30 Hz analysis grid are expressed in
  * samples (`round(seconds · 30)`) exactly as the spec states them, so the Python mirror can use the same integers.
  */
 
@@ -59,6 +59,15 @@ export const SINGLE_LEG_VALID_PEAK_D = 0.08;
 export const REP_MIN_SEC = 0.8;
 export const REP_MAX_SEC = 8;
 export const STANCE_DIFF_LL = 0.05;
+/**
+ * v3 floor contact (squat family). The floor of each ankle at sample k is the lower of its highest image positions
+ * (max Y) in the second before and the second after k, so slowly shifting position never reads as leaving the floor.
+ */
+export const FLOOR_WINDOW = 30;
+/** a squat-family flight (both ankles > 0.06 LL above their floor) lasts 3 to 24 samples (0.1–0.8 s) */
+export const FLOOR_FLIGHT_MAX_SAMPLES = 24;
+/** a squat rep is invalid (`left_floor`) when a flight overlaps [start − 0.3 s, end + 0.3 s] */
+export const FLOOR_FLIGHT_MARGIN = 9;
 
 // §6 jump landing segmentation (samples at 30 Hz)
 export const JUMP_FLOOR_PERCENTILE = 90;
@@ -72,7 +81,11 @@ export const JUMP_PEAK_FLEX_WINDOW = 18;
 /** rep start = flightStart − 0.3 s; end = min(IC + 2.0 s, nextFlightStart − 0.3 s) */
 export const JUMP_PRE_FLIGHT = 9;
 export const JUMP_POST_IC = 60;
-/** valid if ≥ 0.5 s of data follows IC inside the rep */
+/**
+ * v3: valid if ≥ 0.5 s of data follows IC (IC + 15 ≤ n − 1) and the next flight, if any, starts after IC + 15, so the
+ * whole landing window W is on the ground. A landing followed straight away by another jump (jumps in place) counts
+ * when it holds W; v2 also required the next flight to start ≥ 0.8 s after IC.
+ */
 export const JUMP_MIN_POST_IC = 15;
 /** landing_deceleration window [IC, IC + 0.3 s] */
 export const JUMP_DECEL_WINDOW = 9;

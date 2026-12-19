@@ -2,10 +2,20 @@
  * Online rep/event detector over live-smoothed frames (PoseSmoother output) for the rep counter and live cues.
  * DISPLAY ONLY: it never produces stored measurements. Offline segmentation in extractFeatures is authoritative.
  *
- * It mirrors the offline rules causally: squat family uses hip height (never 2D knee angles, which barely change in
- * frontal views), jump landing uses ankle height above a floor level, running uses ankle-height peaks with a short
- * look-ahead (≈ 4 frames of latency). Body scale and floor/standing levels come from the first frames where the
- * lower body is visible (the user stands still during the countdown) and adapt slowly while standing.
+ * It mirrors the offline rules causally (ANALYSIS_SPEC §6, §12.2): squat family uses hip height (never 2D knee angles,
+ * which barely change in frontal views), jump landing uses ankle height above a floor level, running uses ankle-height
+ * peaks with a short look-ahead (≈ 4 frames of latency). Body scale and floor/standing levels come from the first
+ * frames where the lower body is visible (the user stands still during the countdown) and adapt slowly while standing.
+ *
+ * Floor contact (whether the feet are on the floor: jump flights and landings, squat reps that left the floor) is
+ * decided on the RAW ankle positions when the caller passes the raw frame: the One Euro filter lags a foot settling
+ * onto the floor by 0.1–0.25 s, which moved live landings away from the offline ones. Flights are confirmed by time
+ * (≥ 2 frames spanning ≥ 60 ms, like 3 samples on the 30 Hz grid), so a slow device detects the same flights.
+ * The same validity rules as the offline analysis apply, and a movement they refuse is reported as `rep_rejected`:
+ * - jump landing: a landing counts once its landing window (0.5 s after contact) passed on the ground; another jump
+ *   inside that window rejects it (`next_jump_too_soon`). A take-off after the window still counts the landing.
+ * - squat family: a rep is confirmed 0.3 s after it ends and rejected (`left_floor`) when a flight (both feet off the
+ *   floor for 0.06–0.8 s) overlaps [start − 0.3 s, end + 0.3 s]: a jump squat is not a squat.
  */
 import type { AssessmentType, Landmark, PoseFrame, RepSegment, Side, VideoGeometry } from '../types';
 import { kneeInAngle2D } from '../rig/kinematics';
@@ -37,18 +47,27 @@ export interface LiveRepMetrics {
   stanceSide?: Side;
 }
 
+/** Why a movement the counter followed was not counted (same rules as the offline invalid reasons). */
+export type LiveRejectReason = 'left_floor' | 'next_jump_too_soon';
+
 /** Online rep/event detector for live counting and cues (display only; offline segmentation is authoritative). */
 export interface LiveRepEvent {
-  kind: 'rep_started' | 'rep_completed' | 'flight' | 'landing' | 'strike';
+  kind: 'rep_started' | 'rep_completed' | 'rep_rejected' | 'flight' | 'landing' | 'strike';
   t: number;
   rep?: RepSegment;
   /** foot for 'strike' events */
   side?: Side;
   live?: LiveRepMetrics;
+  /** 'rep_rejected' only */
+  reason?: LiveRejectReason;
 }
 
 export interface LiveRepCounter {
-  push(frame: PoseFrame): LiveRepEvent[];
+  /**
+   * Feed one live-smoothed frame. Pass the matching RAW frame too when available: floor contact is decided on raw
+   * ankle positions (without it, the smoothed ones are used).
+   */
+  push(frame: PoseFrame, raw?: PoseFrame | null): LiveRepEvent[];
   readonly completedReps: RepSegment[];
   reset(): void;
 }
@@ -57,14 +76,40 @@ const CALIB_FRAMES = 10;
 const RUN_LL_WINDOW = 60;
 const LANDED_WINDOW_MS = 600;
 const KNEE_IN_WINDOW_MS = 500;
+/** the landing window W: another take-off within it rejects the landing (offline: next flight ≤ IC + 15 samples) */
+const LANDING_HOLD_MS = 500;
 const BOX_DROP_LL = 0.1;
 const BOX_DROP_FRAMES = 6;
 const STRIKE_MIN_GAP_MS = 250;
+/** a flight needs ≥ 2 airborne frames spanning ≥ 60 ms (offline: ≥ 3 samples at 30 Hz) */
+const FLIGHT_MIN_SPAN_MS = 60;
+/** squat family: a floor flight lasts at most 0.8 s (offline: ≤ 24 samples); longer runs are not jumps */
+const FLOOR_FLIGHT_MAX_MS = 800;
+/** squat family: the floor is the highest ankle position (max image Y) in the past second */
+const FLOOR_WINDOW_MS = 1000;
+/** squat family: a flight within 0.3 s of a rep rejects it (offline: 9 samples) */
+const FLOOR_MARGIN_MS = 300;
 
 interface Px {
   x: number;
   y: number;
 }
+
+interface Flight {
+  start: number;
+  end: number;
+}
+
+interface PendingRep {
+  seg: RepSegment;
+  live: LiveRepMetrics;
+  deadline: number;
+  /** depth and duration qualify; a rep that does not is never counted but is still reported when it left the floor */
+  counts: boolean;
+}
+
+/** A run of airborne frames is a flight once it has ≥ 2 frames spanning ≥ 60 ms. */
+const isFlight = (run: readonly number[]): boolean => run.length >= 2 && run[run.length - 1]! - run[0]! >= FLIGHT_MIN_SPAN_MS;
 
 class LiveCounterImpl implements LiveRepCounter {
   completedReps: RepSegment[] = [];
@@ -80,6 +125,10 @@ class LiveCounterImpl implements LiveRepCounter {
   private inRep = false;
   private lastLowT: number | null = null;
   private rep = { startT: 0, peak: 0, bottomT: 0, kneeL: null as number | null, kneeR: null as number | null, stanceSum: 0, stanceN: 0, world: false };
+  private pending: PendingRep | null = null;
+  private floorHist: { t: number; yl: number; yr: number }[] = [];
+  private floorRun: number[] = [];
+  private flights: Flight[] = [];
   // jump
   private jumpState: 'ground' | 'air' | 'landed' = 'ground';
   private airRun: number[] = [];
@@ -107,6 +156,10 @@ class LiveCounterImpl implements LiveRepCounter {
     this.ready = false;
     this.inRep = false;
     this.lastLowT = null;
+    this.pending = null;
+    this.floorHist = [];
+    this.floorRun = [];
+    this.flights = [];
     this.jumpState = 'ground';
     this.airRun = [];
     this.belowRun = [];
@@ -125,28 +178,37 @@ class LiveCounterImpl implements LiveRepCounter {
     return (d(23, 25) + d(25, 27) + d(24, 26) + d(26, 28)) / 2;
   }
 
-  push(frame: PoseFrame): LiveRepEvent[] {
+  /** Ankle image heights (pixels) for floor contact, or null when either ankle is not usable in that frame. */
+  private ankles(ref: Landmark[] | null): { yl: number; yr: number } | null {
+    if (!ref || ref.length < 33 || !isUsable(ref[27]) || !isUsable(ref[28])) return null;
+    return { yl: this.px(ref[27]!).y, yr: this.px(ref[28]!).y };
+  }
+
+  push(frame: PoseFrame, raw?: PoseFrame | null): LiveRepEvent[] {
     const lms = frame.landmarks;
     if (!lms || lms.length < 33 || !Number.isFinite(frame.t)) return [];
     if (this.type === 'running') return this.pushRunning(frame.t, lms);
+    // Floor contact: raw ankles when the caller passed the raw frame (null landmarks: no detection, skip contact).
+    const ref = raw === undefined ? lms : (raw?.landmarks ?? null);
     if (!this.ready) {
-      this.calibrate(lms, frame.world);
+      this.calibrate(lms, frame.world, ref);
       return [];
     }
-    return this.type === 'jump_landing' ? this.pushJump(frame, lms) : this.pushSquat(frame, lms);
+    return this.type === 'jump_landing' ? this.pushJump(frame, lms, ref) : this.pushSquat(frame, lms, ref);
   }
 
-  private calibrate(lms: Landmark[], world: Landmark[] | null): void {
+  private calibrate(lms: Landmark[], world: Landmark[] | null, ref: Landmark[] | null): void {
     const ll = this.legLength(lms);
-    if (ll === null || !(ll > 0)) return;
+    const a = this.ankles(ref);
+    if (ll === null || !(ll > 0) || !a) return;
     let up: [number, number, number] | null = null;
     if (world && world.length >= 33) {
-      const m = (a: number, b: number, k: 'x' | 'y' | 'z') => (world[a]![k] + world[b]![k]) / 2;
+      const m = (i: number, j: number, k: 'x' | 'y' | 'z') => (world[i]![k] + world[j]![k]) / 2;
       const v: [number, number, number] = [m(11, 12, 'x') - m(23, 24, 'x'), m(11, 12, 'y') - m(23, 24, 'y'), m(11, 12, 'z') - m(23, 24, 'z')];
       const n = Math.hypot(...v);
       if (n > 0) up = [v[0] / n, v[1] / n, v[2] / n];
     }
-    this.calib.push({ ll, hipY: (this.px(lms[23]!).y + this.px(lms[24]!).y) / 2, aL: this.px(lms[27]!).y, aR: this.px(lms[28]!).y, up });
+    this.calib.push({ ll, hipY: (this.px(lms[23]!).y + this.px(lms[24]!).y) / 2, aL: a.yl, aR: a.yr, up });
     if (this.calib.length < CALIB_FRAMES) return;
     this.ll = medianOf(this.calib.map((c) => c.ll));
     this.s0 = medianOf(this.calib.map((c) => c.hipY));
@@ -183,17 +245,72 @@ class LiveCounterImpl implements LiveRepCounter {
   }
 
   // ── squat / single-leg squat: hip height relative to the standing level ──
-  private pushSquat(frame: PoseFrame, lms: Landmark[]): LiveRepEvent[] {
-    if (!isUsable(lms[23]) || !isUsable(lms[24])) return [];
+
+  /**
+   * Floor contact for the squat family: the floor of each ankle is its highest image position (max Y) in the past
+   * second; airborne when both ankles are more than 0.06 LL above it. A finished airborne run of ≥ 2 frames spanning
+   * 60–800 ms is a flight. Returns whether the feet are off the floor now or landed less than 0.3 s ago.
+   */
+  private trackFloor(t: number, ref: Landmark[] | null): boolean {
+    const a = this.ankles(ref);
+    let airborne = false;
+    if (a) {
+      this.floorHist = this.floorHist.filter((h) => h.t >= t - FLOOR_WINDOW_MS);
+      if (this.floorHist.length) {
+        const fl = Math.max(...this.floorHist.map((h) => h.yl));
+        const fr = Math.max(...this.floorHist.map((h) => h.yr));
+        airborne = (fl - a.yl) / this.ll > JUMP_AIRBORNE_LL && (fr - a.yr) / this.ll > JUMP_AIRBORNE_LL;
+      }
+      this.floorHist.push({ t, yl: a.yl, yr: a.yr });
+    }
+    if (airborne) this.floorRun.push(t);
+    else if (this.floorRun.length) {
+      const run = this.floorRun;
+      if (isFlight(run) && run[run.length - 1]! - run[0]! <= FLOOR_FLIGHT_MAX_MS) this.flights.push({ start: run[0]!, end: run[run.length - 1]! });
+      this.floorRun = [];
+    }
+    this.flights = this.flights.filter((f) => f.end >= t - 10_000);
+    const last = this.flights[this.flights.length - 1];
+    return airborne || this.floorRun.length > 0 || (!!last && last.end >= t - FLOOR_MARGIN_MS);
+  }
+
+  /**
+   * A pending rep is rejected when a flight overlaps [start − 0.3 s, end + 0.3 s], or confirmed once that passed.
+   * `now` decides at once (a newer rep ended meanwhile, which needs both feet on the floor for at least 0.8 s).
+   */
+  private settlePending(t: number, events: LiveRepEvent[], now = false): void {
+    const p = this.pending;
+    if (!p) return;
+    const from = p.seg.startT - FLOOR_MARGIN_MS;
+    if (this.flights.some((f) => f.start <= p.deadline && f.end >= from)) {
+      this.pending = null;
+      events.push({ kind: 'rep_rejected', t, rep: p.seg, reason: 'left_floor' });
+      return;
+    }
+    // An airborne run that began inside the window may still turn out to be a flight: wait for it to end.
+    const running = this.floorRun.length > 0 && this.floorRun[0]! <= p.deadline;
+    if (!now && (t <= p.deadline || running)) return;
+    this.pending = null;
+    if (!p.counts) return;
+    const seg: RepSegment = { ...p.seg, index: this.completedReps.length };
+    this.completedReps.push(seg);
+    events.push({ kind: 'rep_completed', t, rep: seg, live: p.live });
+  }
+
+  private pushSquat(frame: PoseFrame, lms: Landmark[], ref: Landmark[] | null): LiveRepEvent[] {
     const t = frame.t;
+    const nearFlight = this.trackFloor(t, ref);
+    const events: LiveRepEvent[] = [];
+    this.settlePending(t, events);
+    if (!isUsable(lms[23]) || !isUsable(lms[24])) return events;
     const hipY = (this.px(lms[23]!).y + this.px(lms[24]!).y) / 2;
     const d = (hipY - this.s0) / this.ll;
-    const events: LiveRepEvent[] = [];
     const singleLeg = this.type === 'single_leg_squat';
     if (!this.inRep) {
       if (d < SQUAT_REFINE_D) {
         this.lastLowT = t;
-        this.s0 += 0.02 * (hipY - this.s0);
+        // The standing level adapts only near itself and never around a jump (a flight would pull it upward).
+        if (d > -SQUAT_REFINE_D && !nearFlight) this.s0 += 0.02 * (hipY - this.s0);
       }
       if (d > SQUAT_START_D) {
         this.inRep = true;
@@ -220,20 +337,21 @@ class LiveCounterImpl implements LiveRepCounter {
       this.lastLowT = t;
       const dur = (t - r.startT) / 1000;
       const minPeak = singleLeg ? SINGLE_LEG_VALID_PEAK_D : SQUAT_VALID_PEAK_D;
-      if (r.peak >= minPeak && dur >= REP_MIN_SEC && dur <= REP_MAX_SEC) {
-        const seg: RepSegment = { index: this.completedReps.length, startT: r.startT, endT: t, events: { bottomT: r.bottomT }, valid: true };
-        const live: LiveRepMetrics = { depthLL: r.peak, kneeInPeakDeg: { left: r.kneeL, right: r.kneeR } };
-        if (singleLeg && r.stanceN > 0) {
-          const m = r.stanceSum / r.stanceN;
-          if (Math.abs(m) > STANCE_DIFF_LL) {
-            seg.side = m > 0 ? 'left' : 'right';
-            live.stanceSide = seg.side;
-            live.kneeInPeakDeg = { left: seg.side === 'left' ? r.kneeL : null, right: seg.side === 'right' ? r.kneeR : null };
-          }
+      const counts = r.peak >= minPeak && dur >= REP_MIN_SEC && dur <= REP_MAX_SEC;
+      const seg: RepSegment = { index: this.completedReps.length, startT: r.startT, endT: t, events: { bottomT: r.bottomT }, valid: true };
+      const live: LiveRepMetrics = { depthLL: r.peak, kneeInPeakDeg: { left: r.kneeL, right: r.kneeR } };
+      if (singleLeg && r.stanceN > 0) {
+        const m = r.stanceSum / r.stanceN;
+        if (Math.abs(m) > STANCE_DIFF_LL) {
+          seg.side = m > 0 ? 'left' : 'right';
+          live.stanceSide = seg.side;
+          live.kneeInPeakDeg = { left: seg.side === 'left' ? r.kneeL : null, right: seg.side === 'right' ? r.kneeR : null };
         }
-        this.completedReps.push(seg);
-        events.push({ kind: 'rep_completed', t, rep: seg, live });
       }
+      // Counted (when its depth and duration qualify) 0.3 s later, once a jump right after the rep is ruled out.
+      this.settlePending(t, events, true);
+      this.pending = { seg, live, deadline: t + FLOOR_MARGIN_MS, counts };
+      this.settlePending(t, events);
     }
     return events;
   }
@@ -262,24 +380,24 @@ class LiveCounterImpl implements LiveRepCounter {
   }
 
   // ── jump landing: ankle height above the floor level ──
-  private pushJump(frame: PoseFrame, lms: Landmark[]): LiveRepEvent[] {
-    if (!isUsable(lms[27]) || !isUsable(lms[28])) return [];
+  private pushJump(frame: PoseFrame, lms: Landmark[], ref: Landmark[] | null): LiveRepEvent[] {
+    const a = this.ankles(ref);
+    if (!a) return [];
     const t = frame.t;
-    const yl = this.px(lms[27]!).y, yr = this.px(lms[28]!).y;
+    const { yl, yr } = a;
     const hL = (this.floor.left - yl) / this.ll;
     const hR = (this.floor.right - yr) / this.ll;
     const events: LiveRepEvent[] = [];
     const airborne = hL > JUMP_AIRBORNE_LL && hR > JUMP_AIRBORNE_LL;
+    if (airborne) this.airRun.push(t);
+    else this.airRun = [];
+    const flightStart = isFlight(this.airRun) ? this.airRun[0]! : null;
     if (this.jumpState === 'ground') {
-      if (airborne) {
-        this.airRun.push(t);
-        if (this.airRun.length >= 3) {
-          this.jumpState = 'air';
-          this.flightT = this.airRun[0]!;
-          events.push({ kind: 'flight', t: this.flightT });
-        }
-      } else {
-        this.airRun = [];
+      if (flightStart !== null) {
+        this.beginFlight(flightStart, events);
+        return events;
+      }
+      if (!airborne) {
         if (Math.abs(hL) < JUMP_CONTACT_LL && Math.abs(hR) < JUMP_CONTACT_LL) {
           this.floor.left += 0.05 * (yl - this.floor.left);
           this.floor.right += 0.05 * (yr - this.floor.right);
@@ -309,21 +427,38 @@ class LiveCounterImpl implements LiveRepCounter {
     }
     const fl = this.meanFlex(frame.world);
     if (fl !== null) this.flexPeak = this.maxOrNull(this.flexPeak, fl);
-    if (t - this.icT >= LANDED_WINDOW_MS) {
-      const seg: RepSegment = {
-        index: this.completedReps.length,
-        startT: this.flightT - 300,
-        endT: t,
-        events: { flightStartT: this.flightT, initialContactT: this.icT },
-        valid: true,
-      };
-      this.completedReps.push(seg);
-      const exc = this.flexAtIC !== null && this.flexPeak !== null ? this.flexPeak - this.flexAtIC : null;
-      events.push({ kind: 'rep_completed', t, rep: seg, live: { kneeInPeakDeg: { left: this.rep.kneeL, right: this.rep.kneeR }, kneeFlexionExcursionDeg: exc } });
+    if (flightStart !== null) {
+      // Jumped again: the landing counts only when its whole landing window passed on the ground.
+      if (flightStart - this.icT > LANDING_HOLD_MS) this.completeLanding(t, events);
+      else events.push({ kind: 'rep_rejected', t, reason: 'next_jump_too_soon' });
+      this.beginFlight(flightStart, events);
+      return events;
+    }
+    const takingOff = this.airRun.length > 0 && this.airRun[0]! - this.icT <= LANDING_HOLD_MS;
+    if (t - this.icT >= LANDED_WINDOW_MS && !takingOff) {
+      this.completeLanding(t, events);
       this.jumpState = 'ground';
-      this.airRun = [];
     }
     return events;
+  }
+
+  private beginFlight(start: number, events: LiveRepEvent[]): void {
+    this.jumpState = 'air';
+    this.flightT = start;
+    events.push({ kind: 'flight', t: start });
+  }
+
+  private completeLanding(t: number, events: LiveRepEvent[]): void {
+    const seg: RepSegment = {
+      index: this.completedReps.length,
+      startT: this.flightT - 300,
+      endT: t,
+      events: { flightStartT: this.flightT, initialContactT: this.icT },
+      valid: true,
+    };
+    this.completedReps.push(seg);
+    const exc = this.flexAtIC !== null && this.flexPeak !== null ? this.flexPeak - this.flexAtIC : null;
+    events.push({ kind: 'rep_completed', t, rep: seg, live: { kneeInPeakDeg: { left: this.rep.kneeL, right: this.rep.kneeR }, kneeFlexionExcursionDeg: exc } });
   }
 
   private meanFlex(world: Landmark[] | null): number | null {
@@ -379,8 +514,9 @@ class LiveCounterImpl implements LiveRepCounter {
 }
 
 /**
- * Create an online detector. Feed every live-smoothed frame (in time order); events report rep starts and
- * completions (squat family), flights, landings and completed landings (jump) or foot strikes (running).
+ * Create an online detector. Feed every live-smoothed frame (in time order), with its raw frame when available;
+ * events report rep starts, completions and rejections (squat family), flights, landings, completed and rejected
+ * landings (jump) or foot strikes (running).
  */
 export function createLiveRepCounter(type: AssessmentType, video: VideoGeometry): LiveRepCounter {
   return new LiveCounterImpl(type, video);

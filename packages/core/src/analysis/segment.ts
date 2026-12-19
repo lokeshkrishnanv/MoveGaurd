@@ -3,6 +3,9 @@
  */
 import type { Side } from '../types';
 import {
+  FLOOR_FLIGHT_MARGIN,
+  FLOOR_FLIGHT_MAX_SAMPLES,
+  FLOOR_WINDOW,
   JUMP_AIRBORNE_LL,
   JUMP_CONTACT_LL,
   JUMP_FLIGHT_MIN_SAMPLES,
@@ -42,9 +45,59 @@ export interface SquatRep {
   side?: Side;
 }
 
-/** Depth signal d(t) = (hipY − s0) / LL with s0 = 10th percentile of hipY. */
-export function depthSignal(hipY: Series, legLengthPx: number): Series {
-  const s0 = percentile(hipY, SQUAT_BASELINE_PERCENTILE);
+/** A period with both feet off the floor: grid samples start…end (inclusive). */
+export interface FlightRun {
+  start: number;
+  end: number;
+}
+
+/**
+ * Squat family floor contact (v3). The floor of one ankle at sample k is the lower (smaller Y) of its highest image
+ * positions (max Y over finite samples) in [k − 30, k − 1] and in [k + 1, k + 30]; at the edges the one available side
+ * is used, and with neither the sample is not airborne. Both floors around a jump are the ground, while a person who
+ * steps forward or back has the new level on one side, so shifting position never reads as leaving the floor.
+ * Airborne: both ankles more than 0.06 LL above their floor. A flight is an airborne run of 3 to 24 samples
+ * (0.1–0.8 s); longer runs are not jumps.
+ */
+export function detectFloorFlights(ankleYL: Series, ankleYR: Series, legLengthPx: number): FlightRun[] {
+  const n = Math.min(ankleYL.length, ankleYR.length);
+  const above = (y: Series, k: number): number => {
+    let before = -Infinity;
+    let after = -Infinity;
+    for (let j = Math.max(0, k - FLOOR_WINDOW); j < k; j++) if (Number.isFinite(y[j]!) && y[j]! > before) before = y[j]!;
+    for (let j = k + 1; j <= Math.min(n - 1, k + FLOOR_WINDOW); j++) if (Number.isFinite(y[j]!) && y[j]! > after) after = y[j]!;
+    const floor = before === -Infinity ? after : after === -Infinity ? before : Math.min(before, after);
+    return (floor - y[k]!) / legLengthPx;
+  };
+  const airborne = (k: number) => above(ankleYL, k) > JUMP_AIRBORNE_LL && above(ankleYR, k) > JUMP_AIRBORNE_LL;
+  const runs: FlightRun[] = [];
+  let k = 0;
+  while (k < n) {
+    if (!airborne(k)) {
+      k++;
+      continue;
+    }
+    let m = k;
+    while (m + 1 < n && airborne(m + 1)) m++;
+    const len = m - k + 1;
+    if (len >= JUMP_FLIGHT_MIN_SAMPLES && len <= FLOOR_FLIGHT_MAX_SAMPLES) runs.push({ start: k, end: m });
+    k = m + 1;
+  }
+  return runs;
+}
+
+/**
+ * Depth signal d(t) = (hipY − s0) / LL with s0 = 10th percentile of hipY over the samples farther than 9 samples
+ * (0.3 s) from every flight, the take-off and landing included (v3; v2 used all samples, so a recording with enough
+ * jumps put the standing level at flight height and standing still read as squatting).
+ */
+export function depthSignal(hipY: Series, legLengthPx: number, flights: readonly FlightRun[] = []): Series {
+  const grounded = Float64Array.from(hipY);
+  for (const f of flights) {
+    const hi = Math.min(hipY.length - 1, f.end + FLOOR_FLIGHT_MARGIN);
+    for (let k = Math.max(0, f.start - FLOOR_FLIGHT_MARGIN); k <= hi; k++) grounded[k] = Number.NaN;
+  }
+  const s0 = percentile(grounded, SQUAT_BASELINE_PERCENTILE);
   const d = new Float64Array(hipY.length);
   for (let k = 0; k < hipY.length; k++) d[k] = (hipY[k]! - s0) / legLengthPx;
   return d;
@@ -54,9 +107,11 @@ export function depthSignal(hipY: Series, legLengthPx: number): Series {
  * A rep starts at the first sample with d > 0.10 and ends at the next sample with d < 0.04 (NaN samples never
  * trigger either). The start is refined back to the last sample with d < 0.03, searching no earlier than the sample
  * after the previous rep's end (or index 0); if none is found the start is that lower bound. A rep still open at the
- * end of the data ends at the last sample and is invalid ('incomplete').
+ * end of the data ends at the last sample and is invalid ('incomplete'). v3: a complete rep is invalid ('left_floor')
+ * when a flight overlaps [start − 9, end + 9] (0.3 s): the feet left the floor during it, it began from a landing or
+ * it ended in a jump, so it was a jump rather than a squat.
  */
-export function segmentSquat(d: Series, gridT: Series, singleLeg: boolean): SquatRep[] {
+export function segmentSquat(d: Series, gridT: Series, singleLeg: boolean, flights: readonly FlightRun[] = []): SquatRep[] {
   const n = d.length;
   const reps: SquatRep[] = [];
   let lower = 0;
@@ -88,8 +143,10 @@ export function segmentSquat(d: Series, gridT: Series, singleLeg: boolean): Squa
     }
     const dur = (gridT[end]! - gridT[start]!) / 1000;
     const minPeak = singleLeg ? SINGLE_LEG_VALID_PEAK_D : SQUAT_VALID_PEAK_D;
+    const leftFloor = flights.some((f) => f.start <= end + FLOOR_FLIGHT_MARGIN && f.end >= start - FLOOR_FLIGHT_MARGIN);
     let invalidReason: string | undefined;
     if (!complete) invalidReason = 'incomplete';
+    else if (leftFloor) invalidReason = 'left_floor';
     else if (!(peak >= minPeak)) invalidReason = 'too_shallow';
     else if (dur < REP_MIN_SEC) invalidReason = 'too_fast';
     else if (dur > REP_MAX_SEC) invalidReason = 'too_slow';
@@ -187,8 +244,12 @@ export interface JumpRep {
 /**
  * Floor F_s = 90th percentile of ankle Y_s. Airborne when both (F_s − Y_s)/LL > 0.06; a flight is an airborne run of
  * ≥ 3 samples. IC_s = first sample after the flight start (before the next flight start) with (F_s − Y_s)/LL ≤ 0.03.
- * start = max(0, flightStart − 9); end = min(IC + 60, nextFlightStart − 9, n − 1). Valid when both IC_s exist and
- * end ≥ IC + 15. Without IC the rep ends at min(nextFlightStart − 9, n − 1).
+ * start = max(0, flightStart − 9); end = min(IC + 60, nextFlightStart − 9, n − 1). Without IC the rep ends at
+ * min(nextFlightStart − 9, n − 1). Valid (v3) when both IC_s exist, the next flight (if any) starts after IC + 15 and
+ * IC + 15 ≤ n − 1: the whole landing window W = [IC, IC + 0.5 s] is recorded and on the ground. Otherwise invalid:
+ * 'no_contact', 'next_jump_too_soon' (jumped again within 0.5 s of landing) or 'too_short_after_contact' (the
+ * recording ended within 0.5 s of landing). v2 required end ≥ IC + 15, i.e. no new flight for 0.8 s after IC, so
+ * landings followed straight away by another jump (jumps in place) were never valid.
  */
 export function segmentJump(ankleYL: Series, ankleYR: Series, legLengthPx: number): JumpRep[] {
   const n = ankleYL.length;
@@ -221,7 +282,8 @@ export function segmentJump(ankleYL: Series, ankleYR: Series, legLengthPx: numbe
     const end = Math.max(start, ic !== null ? Math.min(ic + JUMP_POST_IC, cap) : cap);
     let invalidReason: string | undefined;
     if (icLeft === null || icRight === null) invalidReason = 'no_contact';
-    else if (end < ic! + JUMP_MIN_POST_IC) invalidReason = 'too_short_after_contact';
+    else if (next !== null && next <= ic! + JUMP_MIN_POST_IC) invalidReason = 'next_jump_too_soon';
+    else if (ic! + JUMP_MIN_POST_IC > n - 1) invalidReason = 'too_short_after_contact';
     const rep: JumpRep = { flightStart: fs, icLeft, icRight, ic, start, end, valid: !invalidReason };
     if (invalidReason) rep.invalidReason = invalidReason;
     return rep;

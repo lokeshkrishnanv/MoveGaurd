@@ -68,7 +68,7 @@ const PROTOCOLS: Readonly<Record<AssessmentType, AssessmentProtocol>> = {
       'Stand on a stable box 20 to 30 cm high, facing the camera.',
       'Step off the box (do not jump up), land on both feet and hold the landing for two seconds.',
       'Step back onto the box and repeat until three landings are recorded.',
-      'No box? Do a countermovement jump instead: dip, jump straight up and land in the same spot.',
+      'No box? Do a countermovement jump instead: dip, jump straight up, land in the same spot and hold the landing for two seconds before the next jump.',
     ],
     requiredReps: 3,
     maxDurationSec: 60,

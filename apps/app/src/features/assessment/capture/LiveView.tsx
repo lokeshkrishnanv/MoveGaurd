@@ -248,10 +248,17 @@ export function LiveView(props: {
                   </>
                 ) : (
                   <>
+                    {/* A rep finished in the short tail after the last one still counts for the analysis, not on screen. */}
                     <p className="cap-reps__count">
-                      {snap.completedReps} <span className="cap-reps__of">of {snap.requiredReps}</span>
+                      {Math.min(snap.completedReps, snap.requiredReps)} <span className="cap-reps__of">of {snap.requiredReps}</span>
                     </p>
-                    <ProgressBar value={Math.min(snap.completedReps, snap.requiredReps)} max={snap.requiredReps} label="Reps completed" valueText={`${snap.completedReps} of ${snap.requiredReps} reps`} size="sm" />
+                    <ProgressBar
+                      value={Math.min(snap.completedReps, snap.requiredReps)}
+                      max={snap.requiredReps}
+                      label="Reps completed"
+                      valueText={`${Math.min(snap.completedReps, snap.requiredReps)} of ${snap.requiredReps} reps`}
+                      size="sm"
+                    />
                   </>
                 )}
                 {snap.completing && <p className="cap-panel__lead">All reps recorded. Finishing…</p>}
@@ -262,6 +269,11 @@ export function LiveView(props: {
                     <p className="cap-panel__lead">{repsSaved(snap.completedReps)} Resume when you are ready; the camera checks run again first.</p>
                   ))}
                 {phase === 'recording' && running && snap.runRestarted && <p className="cap-panel__hint">{RUN_RESTARTED}</p>}
+                {phase === 'recording' && snap.movementHint && (
+                  <p className="cap-panel__hint cap-panel__hint--move" role="status">
+                    {snap.movementHint}
+                  </p>
+                )}
                 {phase === 'recording' && snap.lastCue && <p className="cap-cue">{snap.lastCue.text}</p>}
                 <p className="cap-panel__note">
                   Time {formatClock(snap.recordingMs)} · limit {formatClock(snap.maxDurationMs)}

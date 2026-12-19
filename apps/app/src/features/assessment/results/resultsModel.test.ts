@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { synthesizeSession, type AssessmentRecord, type Baseline, type SyntheticSessionSpec } from '@moveguard/core';
+import { synthesizeSession, type AssessmentRecord, type Baseline, type RepSegment, type SyntheticSessionSpec } from '@moveguard/core';
 import { processSessionOnDevice } from '../../../services/data/local/pipeline';
 import {
+  IRREGULAR_STRIDES_NOTE,
+  NO_SETTLING_REASON,
   baselineGapText,
   buildBaselineView,
   buildMetricGroups,
@@ -13,6 +15,7 @@ import {
   isRetake,
   isSimulated,
   reasonText,
+  repFindings,
   reviewedByText,
   scoreDeltaText,
   severityWord,
@@ -191,6 +194,75 @@ describe('retake logic', () => {
     const factors = confidenceFactors({ ...squatValgus.features.tracking, viewScore: 0, validReps: 2, requiredReps: 8 }, 'squat', 'frontal');
     expect(factors.join(' ')).toMatch(/directly in front of you/);
     expect(factors.join(' ')).toMatch(/2 of 8 requested repetitions/);
+  });
+});
+
+describe('movements that were not counted', () => {
+  /** A jump-landing rep as the analysis reports it (times in ms). */
+  const landing = (index: number, flightStartT: number, initialContactT: number, invalidReason?: string): RepSegment => ({
+    index,
+    startT: flightStartT - 300,
+    endT: initialContactT + 300,
+    events: { flightStartT, initialContactT },
+    valid: !invalidReason,
+    ...(invalidReason ? { invalidReason } : {}),
+  });
+  // Jumps in place: take-offs 0.4 s after the first two landings (too soon), then a held last landing.
+  const jumps = [landing(0, 1000, 1400, 'next_jump_too_soon'), landing(1, 1800, 2200, 'next_jump_too_soon'), landing(2, 2600, 3000)];
+
+  it('says why landings were not counted and what to change, instead of only "1 of 3"', () => {
+    expect(repFindings('jump_landing', jumps)).toEqual({
+      seen: ['2 landings went straight into another jump within half a second, so they could not be measured.'],
+      fixes: ['Land on both feet and hold the landing for about two seconds before the next jump.'],
+    });
+    expect(repFindings('jump_landing', [jumps[2]!])).toEqual({ seen: [], fixes: [] });
+    const factors = confidenceFactors({ ...squatValgus.features.tracking, validReps: 1, requiredReps: 3 }, 'jump_landing', 'frontal', jumps);
+    expect(factors).toContain('1 of 3 requested landings were complete enough to measure.');
+    expect(factors).toContain('2 landings went straight into another jump within half a second, so they could not be measured.');
+  });
+
+  it('explains a squat assessment recorded while jumping, with the movement fix first', () => {
+    const session = { ...synthesizeSession({ type: 'jump_landing', reps: 3, seed: 61 }), type: 'squat' as const, clientSessionId: 'test-jumping' };
+    const record = processSessionOnDevice(session, null, { id: 'jumping', now: new Date('2026-12-15T09:00:00Z') }).record;
+    expect(isRetake(record)).toBe(true);
+    const retake = buildRetake(record)!;
+    expect(retake.reasons.find((r) => r.id === 'no_valid_reps')!.detail).toMatch(/both feet on the floor/);
+    expect(retake.factors.join(' ')).toMatch(/0 of 8 requested repetitions were complete enough to measure/);
+    expect(retake.factors.join(' ')).toMatch(/Your feet left the floor during \d+ movements, as in a jump/);
+    expect(retake.fixes[0]).toBe('Keep your heels on the floor and squat without jumping. This assessment measures squats.');
+    expect(retake.movementFirst).toBe(true);
+  });
+
+  it('names landings and foot strikes in the no-complete-repetitions reason', () => {
+    const asRetake = (type: AssessmentRecord['type']): AssessmentRecord => ({
+      ...squatValgus,
+      type,
+      status: 'retake_required',
+      risk: { ...squatValgus.risk, status: 'retake_required', retakeReasons: ['no_valid_reps'] },
+    });
+    expect(buildRetake(asRetake('jump_landing'))!.reasons[0]).toMatchObject({ title: 'Not enough complete landings', detail: expect.stringMatching(/half a second/) });
+    expect(buildRetake(asRetake('running'))!.reasons[0]!.title).toBe('Not enough foot strikes');
+  });
+
+  it('says settling was not measured when every landing went straight into another jump', () => {
+    const features = { assessmentType: 'jump_landing' as const, metrics: [{ id: 'time_to_stabilize' as const, value: null, unit: 's' as const, reason: 'not_detected' as const }] };
+    const cell = (reps: RepSegment[]) => buildMetricGroups({ ...features, reps }).find((g) => g.id === 'landing')!.rows[0]!.cells[0]!;
+    // Valid landings, each followed by a take-off 0.6 s later; the last one too (the recording ends with a jump).
+    const rebounds = [landing(0, 1000, 1400), landing(1, 2000, 2400), landing(2, 3000, 3400), landing(3, 4000, 4400, 'too_short_after_contact')];
+    expect(cell(rebounds).reason).toBe(NO_SETTLING_REASON);
+    // A landing that was held but never settled keeps the general reason.
+    expect(cell([landing(0, 1000, 1400), landing(1, 4000, 4400)]).reason).toBe(reasonText('not_detected'));
+  });
+
+  it('notes when running strides varied far more than steady running does', () => {
+    const row = (value: number) =>
+      buildMetricGroups({ assessmentType: 'running', metrics: [{ id: 'movement_consistency', value, unit: 'percent' }] }).find((g) => g.id === 'consistency')!.rows[0]!;
+    expect(row(0).note).toBe(IRREGULAR_STRIDES_NOTE);
+    expect(row(49).note).toBe(IRREGULAR_STRIDES_NOTE);
+    expect(row(50).note).toBeUndefined();
+    // The steady synthetic run reads high and carries no note.
+    const steady = buildMetricGroups(running.features, running.risk.tags).find((g) => g.id === 'consistency')!.rows.find((r) => r.id === 'movement_consistency')!;
+    expect(steady.note).toBeUndefined();
   });
 });
 

@@ -5,7 +5,7 @@ import { confidenceFactors, confidenceSummary, formatDate, reviewedByText } from
 /** Overall score with its source and limitations, tracking confidence, and a clinician review when present. */
 export function ScoreOverview({ record }: { record: AssessmentRecord }) {
   const { risk, features } = record;
-  const factors = confidenceFactors(features.tracking, record.type, record.view);
+  const factors = confidenceFactors(features.tracking, record.type, record.view, features.reps);
   const sourceLabel = riskSourceLabel(risk.source, risk.modelVersion);
 
   return (

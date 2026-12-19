@@ -6,8 +6,11 @@ import { type PreparedSession, prepareFrames } from './preprocess';
 import { computeTrackingSummary } from './tracking';
 import { detectView } from './view';
 
-/** Bumped with ANALYSIS_SPEC: v2 adds consistency and form drift for every assessment type. */
-export const ANALYSIS_VERSION = 'analysis-v2';
+/**
+ * Bumped with ANALYSIS_SPEC: v2 adds consistency and form drift for every assessment type; v3 accepts jump landings
+ * followed by another jump once the landing window passed, and rejects squat reps in which the feet left the floor.
+ */
+export const ANALYSIS_VERSION = 'analysis-v3';
 
 const FAILURE_MESSAGES = {
   insufficient_tracking: 'Your body was not tracked clearly enough to analyse this recording.',

@@ -1,0 +1,174 @@
+{
+  "meta": {
+    "name": "squat_jumping",
+    "synthetic": true,
+    "note": "Synthetic rig data for parity tests (not a real person). Regenerate with MG_WRITE_FIXTURES=1.",
+    "recipe": {
+      "scenario": "jumpsAsSquats",
+      "reps": 3,
+      "seed": 1012
+    },
+    "analysisVersion": "analysis-v3",
+    "thresholdsVersion": "thresholds-dev-1"
+  },
+  "metrics": [
+    {
+      "id": "knee_in_angle_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "knee_in_angle_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "knee_flexion_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "knee_ankle_separation_ratio",
+      "value": null,
+      "unit": "ratio",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": null,
+      "unit": "ratio",
+      "reason": "insufficient_reps",
+      "side": "left"
+    },
+    {
+      "id": "knee_medial_offset",
+      "value": null,
+      "unit": "ratio",
+      "reason": "insufficient_reps",
+      "side": "right"
+    },
+    {
+      "id": "trunk_lateral_lean_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "trunk_forward_lean_peak",
+      "value": null,
+      "unit": "deg",
+      "reason": "not_applicable_for_view"
+    },
+    {
+      "id": "lateral_weight_shift",
+      "value": null,
+      "unit": "hw",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "squat_depth",
+      "value": null,
+      "unit": "ll",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "knee_in_angle_asymmetry",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "knee_flexion_asymmetry",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "movement_consistency",
+      "value": null,
+      "unit": "percent",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "form_drift_knee_in",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "form_drift_depth",
+      "value": null,
+      "unit": "ll",
+      "reason": "insufficient_reps"
+    },
+    {
+      "id": "form_drift_trunk",
+      "value": null,
+      "unit": "deg",
+      "reason": "insufficient_reps"
+    }
+  ],
+  "tracking": {
+    "frameCount": 382,
+    "durationMs": 12698.394,
+    "validFrameRatio": 1,
+    "meanVisibility": 0.96165,
+    "lowerLimbVisibility": 0.972976,
+    "longestGapMs": 0,
+    "jitter": 0.015595,
+    "detectedView": "frontal",
+    "viewScore": 1,
+    "validReps": 0,
+    "requiredReps": 8,
+    "confidence": 0.848016,
+    "confidenceLevel": "high"
+  },
+  "risk": {
+    "status": "retake_required",
+    "tagIds": [],
+    "tags": [],
+    "retakeReasons": [
+      "no_valid_reps",
+      "insufficient_metrics"
+    ]
+  },
+  "reps": [
+    {
+      "valid": false,
+      "invalidReason": "left_floor"
+    },
+    {
+      "valid": false,
+      "invalidReason": "left_floor"
+    },
+    {
+      "valid": false,
+      "invalidReason": "left_floor"
+    },
+    {
+      "valid": false,
+      "invalidReason": "left_floor"
+    },
+    {
+      "valid": false,
+      "invalidReason": "left_floor"
+    },
+    {
+      "valid": false,
+      "invalidReason": "left_floor"
+    }
+  ]
+}

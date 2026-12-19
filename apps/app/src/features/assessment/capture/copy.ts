@@ -1,6 +1,17 @@
 /** User-facing copy for the capture screen (plain, specific, honest; pure helpers are unit-tested). */
-import type { InterruptionReason, QualityCheckId, QualityStatus } from '@moveguard/core';
+import type { AssessmentType, InterruptionReason, LiveRejectReason, QualityCheckId, QualityStatus } from '@moveguard/core';
 import type { SessionBlockReason } from './machine';
+
+/**
+ * Why the live counter followed a movement but did not count it, shown under the rep count while recording. The
+ * analysis applies the same rules, so a movement that is not counted here is not measured afterwards either.
+ */
+export function rejectedMoveCopy(type: AssessmentType, reason: LiveRejectReason): string {
+  if (reason === 'next_jump_too_soon') return 'That landing went straight into another jump, so it was not counted. Hold each landing for about two seconds.';
+  return type === 'single_leg_squat'
+    ? 'Both feet left the floor, so that one was not counted. Keep your standing foot on the floor.'
+    : 'Your feet left the floor, so that one was not counted. Keep your heels down and squat without jumping.';
+}
 
 export const PRIVACY_LINE = 'MoveGuard uses your camera to track 33 body landmarks on this device. Video is not recorded or uploaded.';
 

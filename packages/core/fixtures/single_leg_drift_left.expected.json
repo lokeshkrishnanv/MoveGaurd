@@ -14,7 +14,7 @@
         "kneeValgusL": 4
       }
     },
-    "analysisVersion": "analysis-v2",
+    "analysisVersion": "analysis-v3",
     "thresholdsVersion": "thresholds-dev-1"
   },
   "metrics": [

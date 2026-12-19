@@ -339,6 +339,13 @@
   border-radius: var(--mg-radius-2);
   font-size: var(--mg-type-body-l);
 }
+/* Why the last movement was not counted: readable from where the person stands, not alarming. */
+.cap-panel__hint--move {
+  padding: var(--mg-space-2) var(--mg-space-3);
+  border-left: 3px solid var(--mg-lab-text);
+  font-size: var(--mg-type-body-l);
+  color: var(--mg-lab-text);
+}
 .cap-panel__actions {
   display: flex;
   flex-wrap: wrap;

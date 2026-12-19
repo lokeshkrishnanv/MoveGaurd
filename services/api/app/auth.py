@@ -2,8 +2,9 @@
 
 `Authorization: Bearer <Firebase ID token>` is verified with the Admin SDK (`check_revoked=True`) in a
 threadpool. Roles come only from custom claims (`role: "clinician"` + `clinicianVerified: true`, set by
-`scripts/set_clinician_claims.py` after manual verification). If Firebase is not configured, every authenticated
-endpoint answers `503 not_configured`: there is no bypass and no development backdoor.
+`scripts/set_clinician_claims.py` after manual verification) and count only with a verified email address. If
+Firebase is not configured, every authenticated endpoint answers `503 not_configured`: there is no bypass and no
+development backdoor (the app refuses to start in production with Firebase emulator variables set).
 """
 
 from __future__ import annotations
@@ -19,9 +20,17 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
 from app.container import Container, get_container
-from app.errors import Forbidden, NotConfigured, ReauthRequired, ServiceUnavailable, Unauthenticated
+from app.errors import (
+    EmailVerificationRequired,
+    Forbidden,
+    NotConfigured,
+    ReauthRequired,
+    ServiceUnavailable,
+    Unauthenticated,
+)
 from app.firebase import get_firebase_app
-from app.ratelimit import client_ip
+from app.professions import PROFESSION_LABELS
+from app.ratelimit import client_rate_key
 
 log = logging.getLogger("moveguard.auth")
 
@@ -37,10 +46,15 @@ class Principal:
     role: Literal["athlete", "clinician"]
     clinician_verified: bool
     auth_time: int | None
+    clinician_profession: str | None = None
+    """Profession recorded at verification (`clinicianProfession` claim, from app.professions), or None."""
 
     @property
     def is_verified_clinician(self) -> bool:
-        return self.role == "clinician" and self.clinician_verified
+        """Both clinician claims AND a verified email address. The claims are granted to one account whose
+        verified address the operator confirmed (scripts/set_clinician_claims.py); an account whose address was
+        never proven could belong to someone who signed up with a clinician's address."""
+        return self.role == "clinician" and self.clinician_verified and self.email_verified
 
 
 def principal_from_claims(claims: dict[str, Any]) -> Principal:
@@ -50,13 +64,18 @@ def principal_from_claims(claims: dict[str, Any]) -> Principal:
     role: Literal["athlete", "clinician"] = "clinician" if claims.get("role") == "clinician" else "athlete"
     auth_time = claims.get("auth_time")
     email = claims.get("email")
+    clinician_verified = role == "clinician" and claims.get("clinicianVerified") is True
+    profession = claims.get("clinicianProfession")
     return Principal(
         uid=uid,
         email=email if isinstance(email, str) else None,
         email_verified=claims.get("email_verified") is True,
         role=role,
-        clinician_verified=role == "clinician" and claims.get("clinicianVerified") is True,
+        clinician_verified=clinician_verified,
         auth_time=int(auth_time) if isinstance(auth_time, (int, float)) and not isinstance(auth_time, bool) else None,
+        clinician_profession=(
+            profession if clinician_verified and isinstance(profession, str) and profession in PROFESSION_LABELS else None
+        ),
     )
 
 
@@ -114,11 +133,16 @@ def bearer_token(request: Request) -> str | None:
 
 
 async def require_user(request: Request, container: Container = Depends(get_container)) -> Principal:
+    """Verify the bearer token, then apply the per-user limit.
+
+    The token is verified before anything keyed by IP address, so a valid token is never refused because of
+    other requests from the same address (a shared NAT, or every client at once when a load balancer's hops are
+    misconfigured). Only failed verifications are counted per client IP: once an address has used up its
+    failure budget, further failures from it get `429` instead of `401`.
+    """
     settings = container.settings
     if not container.verifier.configured:
         raise NotConfigured("Accounts are not configured on this server.")
-    ip = client_ip(request, settings)
-    container.limiter.ensure_budget("auth_failures", ip, settings.rate_limit_auth_failures)
     token = bearer_token(request)
     try:
         if token is None:
@@ -126,10 +150,20 @@ async def require_user(request: Request, container: Container = Depends(get_cont
         claims = await run_in_threadpool(container.verifier.verify, token)
         principal = principal_from_claims(claims)
     except Unauthenticated:
+        ip = client_rate_key(request, settings)
+        container.limiter.ensure_budget("auth_failures", ip, settings.rate_limit_auth_failures)
         container.limiter.record("auth_failures", ip, settings.rate_limit_auth_failures)
         raise
     container.limiter.check("user", principal.uid, settings.rate_limit_user)
     request.state.uid = principal.uid
+    return principal
+
+
+async def require_verified_email(principal: Principal = Depends(require_user)) -> Principal:
+    """The account's email address is proven. Required before an account can share its data: otherwise someone who
+    signed up with another person's address could attach a share to the account before its owner recovers it."""
+    if not principal.email_verified:
+        raise EmailVerificationRequired()
     return principal
 
 
@@ -155,7 +189,9 @@ def require_recent_auth(max_age_s: int | None = None) -> Callable[..., Awaitable
     return dependency
 
 
-def user_rate_limit(bucket: Literal["assessments", "tts", "claim"]) -> Callable[..., Awaitable[None]]:
+def user_rate_limit(
+    bucket: Literal["assessments", "tts", "claim", "passports", "routine_logs"],
+) -> Callable[..., Awaitable[None]]:
     """Extra per-route limit on top of the general per-user limit applied in `require_user`."""
 
     async def dependency(
@@ -167,4 +203,4 @@ def user_rate_limit(bucket: Literal["assessments", "tts", "claim"]) -> Callable[
 
 
 async def public_rate_limit(request: Request, container: Container = Depends(get_container)) -> None:
-    container.limiter.check("ip", client_ip(request, container.settings), container.settings.rate_limit_ip)
+    container.limiter.check("ip", client_rate_key(request, container.settings), container.settings.rate_limit_ip)

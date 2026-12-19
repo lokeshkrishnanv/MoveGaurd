@@ -6,9 +6,10 @@ from __future__ import annotations
 import copy
 import threading
 from collections import defaultdict
+from collections.abc import Iterator, Sequence
 from typing import Any
 
-from app.store.base import ClaimOutcome, Doc, claim_decision, summary_of
+from app.store.base import MAX_IN_VALUES, ClaimOutcome, Doc, claim_decision, summary_of
 
 
 def _copy(doc: Any) -> Any:
@@ -66,14 +67,27 @@ class InMemoryStore:
                 ordered = [r for r in ordered if (r["createdAt"], r["id"]) < after]
             return [summary_of(r) for r in ordered[:limit]]
 
-    def list_assessments(self, uid: str, *, include_replay: bool = False) -> list[Doc]:
+    def list_assessments(self, uid: str, *, limit: int, include_replay: bool = False) -> list[Doc]:
         with self._lock:
             ordered = sorted(self.assessments[uid].values(), key=lambda r: (r["createdAt"], r["id"]), reverse=True)
-            out = [_copy(r) for r in ordered]
+            out = [_copy(r) for r in ordered[:limit]]
         if not include_replay:
             for record in out:
                 record.pop("replay", None)
         return out
+
+    def iter_assessments(self, uid: str, *, include_replay: bool = False, page_size: int = 20) -> Iterator[Doc]:
+        with self._lock:
+            ordered = sorted(self.assessments[uid].values(), key=lambda r: (r["createdAt"], r["id"]), reverse=True)
+            ids = [r["id"] for r in ordered]
+        for assessment_id in ids:
+            record = self.get_assessment(uid, assessment_id, include_replay=include_replay)
+            if record is not None:
+                yield record
+
+    def count_assessments(self, uid: str) -> int:
+        with self._lock:
+            return len(self.assessments[uid])
 
     def delete_assessment(self, uid: str, assessment_id: str) -> bool:
         with self._lock:
@@ -120,9 +134,10 @@ class InMemoryStore:
             current = (self.users.get(uid) or {}).get("currentRoutineId")
             return _copy(self.routines[uid].get(current)) if current else None
 
-    def list_routines(self, uid: str) -> list[Doc]:
+    def iter_routines(self, uid: str, *, page_size: int = 100) -> Iterator[Doc]:
         with self._lock:
-            return sorted((_copy(r) for r in self.routines[uid].values()), key=lambda r: r["createdAt"], reverse=True)
+            routines = [_copy(r) for r in self.routines[uid].values()]
+        yield from sorted(routines, key=lambda r: r["createdAt"], reverse=True)
 
     def create_routine_log(self, uid: str, log: Doc) -> tuple[Doc, bool]:
         with self._lock:
@@ -132,24 +147,44 @@ class InMemoryStore:
             self.routine_logs[uid][log["id"]] = _copy(log)
             return _copy(log), True
 
-    def list_routine_logs(self, uid: str, since_iso: str | None = None) -> list[Doc]:
+    def list_routine_logs(self, uid: str, since_iso: str | None = None, *, limit: int) -> list[Doc]:
         with self._lock:
             logs = [_copy(entry) for entry in self.routine_logs[uid].values()]
         if since_iso is not None:
             logs = [entry for entry in logs if entry["startedAt"] >= since_iso]
-        return sorted(logs, key=lambda entry: entry["startedAt"])
+        newest = sorted(logs, key=lambda entry: (entry["startedAt"], entry["id"]), reverse=True)[:limit]
+        return newest[::-1]
+
+    def iter_routine_logs(self, uid: str, *, page_size: int = 500) -> Iterator[Doc]:
+        with self._lock:
+            logs = [_copy(entry) for entry in self.routine_logs[uid].values()]
+        yield from sorted(logs, key=lambda entry: (entry["startedAt"], entry["id"]))
 
     # ---- reviews --------------------------------------------------------------------------------
     def add_review(self, uid: str, review: Doc) -> None:
         with self._lock:
             self.reviews[uid][review["id"]] = _copy(review)
 
-    def list_reviews(self, uid: str, assessment_id: str | None = None) -> list[Doc]:
+    def list_reviews(self, uid: str, *, assessment_ids: Sequence[str] | None = None, limit: int) -> list[Doc]:
+        if assessment_ids is not None and len(assessment_ids) > MAX_IN_VALUES:
+            raise ValueError(f"at most {MAX_IN_VALUES} assessment ids")
         with self._lock:
             reviews = [_copy(r) for r in self.reviews[uid].values()]
-        if assessment_id is not None:
-            reviews = [r for r in reviews if r.get("assessmentId") == assessment_id]
-        return sorted(reviews, key=lambda r: (r["createdAt"], r["id"]))
+        if assessment_ids is not None:
+            wanted = set(assessment_ids)
+            reviews = [r for r in reviews if r.get("assessmentId") in wanted]
+        newest = sorted(reviews, key=lambda r: (r["createdAt"], r["id"]), reverse=True)[:limit]
+        return newest[::-1]
+
+    def iter_reviews(self, uid: str, *, page_size: int = 200) -> Iterator[Doc]:
+        with self._lock:
+            reviews = [_copy(r) for r in self.reviews[uid].values()]
+        yield from sorted(reviews, key=lambda r: (r["createdAt"], r["id"]))
+
+    def list_reviews_for_grant(self, owner_uid: str, grant_id: str, *, limit: int) -> list[Doc]:
+        with self._lock:
+            reviews = [_copy(r) for r in self.reviews[owner_uid].values() if r.get("grantId") == grant_id]
+        return sorted(reviews, key=lambda r: (r["createdAt"], r["id"]))[:limit]
 
     # ---- passports ------------------------------------------------------------------------------
     def create_grant(self, grant: Doc) -> None:
@@ -162,15 +197,36 @@ class InMemoryStore:
         with self._lock:
             return _copy(self.grants.get(grant_id))
 
-    def list_grants_for_owner(self, owner_uid: str) -> list[Doc]:
+    def list_grants_for_owner(self, owner_uid: str, *, limit: int, after: tuple[str, str] | None = None) -> list[Doc]:
         with self._lock:
             grants = [_copy(g) for g in self.grants.values() if g.get("ownerUid") == owner_uid]
-        return sorted(grants, key=lambda g: g["createdAt"], reverse=True)
+        ordered = sorted(grants, key=lambda g: (g["createdAt"], g["id"]), reverse=True)
+        if after is not None:
+            ordered = [g for g in ordered if (g["createdAt"], g["id"]) < after]
+        return ordered[:limit]
 
-    def list_grants_for_clinician(self, clinician_uid: str) -> list[Doc]:
+    def count_active_grants_for_owner(self, owner_uid: str, now_iso: str) -> int:
         with self._lock:
-            grants = [_copy(g) for g in self.grants.values() if g.get("clinicianUid") == clinician_uid]
-        return sorted(grants, key=lambda g: g["createdAt"], reverse=True)
+            return sum(
+                1
+                for g in self.grants.values()
+                if g.get("ownerUid") == owner_uid
+                and g.get("status") == "active"
+                and str(g.get("expiresAt", "")) > now_iso
+            )
+
+    def list_active_grants_for_clinician(self, clinician_uid: str, now_iso: str, *, limit: int) -> list[Doc]:
+        with self._lock:
+            grants = [
+                _copy(g)
+                for g in self.grants.values()
+                if g.get("clinicianUid") == clinician_uid
+                and g.get("status") == "active"
+                and str(g.get("expiresAt", "")) > now_iso
+            ]
+        # Firestore returns the matches in expiresAt order (the range-filtered field) before the limit applies.
+        bounded = sorted(grants, key=lambda g: (g["expiresAt"], g["id"]))[:limit]
+        return sorted(bounded, key=lambda g: (g["createdAt"], g["id"]), reverse=True)
 
     def update_grant(self, grant_id: str, fields: Doc) -> Doc | None:
         with self._lock:
@@ -189,14 +245,48 @@ class InMemoryStore:
                 grant["claimedAt"] = now_iso
             return outcome, _copy(grant)
 
+    def iter_grants_for_clinician(self, clinician_uid: str, *, page_size: int = 100) -> Iterator[Doc]:
+        with self._lock:
+            grants = [_copy(g) for g in self.grants.values() if g.get("clinicianUid") == clinician_uid]
+        yield from sorted(grants, key=lambda g: g["id"])
+
+    def release_clinician_grants(self, clinician_uid: str, now_iso: str) -> list[str]:
+        with self._lock:
+            released = []
+            for grant_id, grant in self.grants.items():
+                if grant.get("clinicianUid") != clinician_uid:
+                    continue
+                self.notes.pop(grant_id, None)
+                if grant.get("status") != "revoked":
+                    grant["status"] = "revoked"
+                    grant["revokedAt"] = now_iso
+                grant["clinicianUid"] = None
+                released.append(grant_id)
+            return sorted(released)
+
+    def delete_grants(self, grant_ids: Sequence[str]) -> None:
+        with self._lock:
+            for grant_id in grant_ids:
+                self.grants.pop(grant_id, None)
+                self.notes.pop(grant_id, None)
+
     def add_note(self, grant_id: str, note: Doc) -> None:
         with self._lock:
             self.notes[grant_id][note["id"]] = _copy(note)
 
-    def list_notes(self, grant_id: str) -> list[Doc]:
+    def list_notes(self, grant_id: str, *, limit: int) -> list[Doc]:
         with self._lock:
             notes = [_copy(n) for n in self.notes[grant_id].values()]
-        return sorted(notes, key=lambda n: (n["createdAt"], n["id"]))
+        newest = sorted(notes, key=lambda n: (n["createdAt"], n["id"]), reverse=True)[:limit]
+        return newest[::-1]
+
+    def count_notes(self, grant_id: str) -> int:
+        with self._lock:
+            return len(self.notes.get(grant_id) or {})
+
+    def delete_notes(self, grant_id: str) -> None:
+        with self._lock:
+            self.notes.pop(grant_id, None)
 
     # ---- account --------------------------------------------------------------------------------
     def revoke_grants_for_owner(self, owner_uid: str, now_iso: str) -> int:

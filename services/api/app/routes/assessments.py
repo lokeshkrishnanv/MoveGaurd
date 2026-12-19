@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from app.auth import Principal, require_user, user_rate_limit
 from app.container import Container, get_container
@@ -28,13 +29,14 @@ async def submission_body(
     _limit: None = Depends(user_rate_limit("assessments")),
 ) -> AssessmentSubmissionIn:
     """Parse the (up to 1.5 MiB) submission only after authentication and rate limiting have passed. FastAPI
-    would otherwise decode a declared JSON body before running dependencies."""
+    would otherwise decode a declared JSON body before running dependencies. Parsing and validating a maximum-size
+    body takes a few hundred milliseconds, so it runs in the threadpool and never stalls the event loop."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type != "application/json":
         raise ValidationFailed.at("body", "Send the body as application/json.")
     raw = await request.body()
     try:
-        return AssessmentSubmissionIn.model_validate_json(raw)
+        return await run_in_threadpool(AssessmentSubmissionIn.model_validate_json, raw)
     except ValidationError as exc:
         raise RequestValidationError(exc.errors(include_url=False, include_input=False)) from None
 

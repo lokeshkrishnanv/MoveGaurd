@@ -80,16 +80,29 @@ with `200`).
 As in docs/API.md, plus: assessment documents hold `summary` (for cheap listings) and `record` (the
 AssessmentRecord without its replay); the replay is zlib-compressed JSON in
 `users/{uid}/assessments/{id}/replay/{i}` chunks because Firestore forbids nested arrays and limits documents to
-1 MiB. Raw submission frames are never stored. Reviews carry internal `grantId`/`clinicianUid` fields that are
-never returned. Queries need only automatic single-field indexes (multi-field ordering is done in memory on
-small per-user sets).
+1 MiB. Raw submission frames are never stored. Reviews carry an internal `grantId` that is never returned (no
+clinician uid is stored with the athlete's data). Every query is bounded (limits, `count()` aggregations, paged
+iteration for the export); the composite indexes they need are in `firebase/firestore.indexes.json`.
+`firebase/firestore.rules` deny every client read and write: all access goes through this API.
+
+Bounds on stored data: at most `PASSPORT_MAX_ACTIVE` active share links and `PASSPORT_MAX_STORED` stored ones per
+owner (creating a link prunes the oldest revoked or expired ones, and those that ended more than
+`PASSPORT_RETENTION_DAYS` ago, with their notes); one review per share and assessment and one assigned routine
+per share (later ones replace them); at most 200 notes per share; share links (20/day) and routine logs (30/day)
+are rate limited per user.
 
 ## Security notes
 
-- Tokens: verified on every request with revocation checks; roles only from custom claims. Missing Firebase
-  configuration → `503`, never anonymous access. Repeated authentication failures are rate limited per IP.
+- Tokens: verified on every request with revocation checks; roles only from custom claims, and the clinician
+  role only with a verified email address. Missing Firebase configuration → `503`, never anonymous access; the
+  service refuses to start in production (or on Cloud Run) with Firebase emulator variables set. A token is
+  verified before anything keyed by IP, so a valid token is never refused because of other failures from the
+  same address; repeated failures from one address (IPv6: one /64) get `429`.
+- Client address: `X-Forwarded-For` counted `TRUSTED_PROXY_HOPS` from the right (1 for Cloud Run, 2 behind an
+  external Application Load Balancer, which then must be the only ingress). Rate-limit counters are kept per
+  bucket, so churn of per-IP keys cannot evict per-user limits.
 - Input: strict schemas with explicit bounds; NaN/Infinity, numeric strings and unknown fields are rejected.
-  The 1.5 MiB assessment body is parsed only after authentication and rate limiting.
+  The 1.5 MiB assessment body is parsed only after authentication and rate limiting, in the threadpool.
 - Body size limits are enforced while streaming (413 before parsing; chunked uploads included).
 - Errors: fixed messages, no stack traces, no input values, no upstream bodies. Logs are JSON with request id,
   route template, status and latency; tokens, emails, landmarks, request bodies and Gemini prompts/outputs are
@@ -98,50 +111,81 @@ small per-user sets).
   `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Permissions-Policy`,
   `Cache-Control: no-store` (authenticated), HSTS when served over HTTPS. CORS allows only `ALLOWED_ORIGINS`,
   without credentials (bearer tokens, no cookies, so CSRF does not apply).
-- Passports: 32-byte random tokens, only `sha256(token)` stored (as the grant id); claim binding in a
-  transaction (first verified clinician wins, others `403`, revoked/expired `410`); reports never include the
-  email or uid and respect the `include` flags. Every clinician call re-checks binding, status and scope.
+- Passports: 32-byte random tokens, only `sha256(token)` stored (as the grant id); creating one needs a
+  verified email and a sign-in under 10 minutes old; claim binding in a transaction (first verified clinician
+  wins, others `403`, revoked/expired `410`); reports never include the email or uid and respect the `include`
+  flags. Every clinician call re-checks binding, status and scope, and a clinician sees a shared assessment
+  without fields that refer to unshared records (`routineId`, a baseline comparison against an unshared
+  baseline). Owners can revoke every share at once (`POST /v1/passports/revoke-all`); revoking deletes the
+  share's notes.
 - Gemini output is structured, validated against the produced tags and measured values, filtered for
   diagnostic and outcome language, restricted to library exercise names, and replaced by templates on any
   failure. ElevenLabs only speaks catalogued cue texts with allow-listed voices.
 - Rate limiting is in memory, per instance: with N instances the effective limit is up to N times the
   configured value. For strict global limits, implement `RateLimitBackend` on a shared store (for example
   Redis/Memorystore) and pass it to `create_app(rate_limit_backend=...)`.
-- Account deletion requires a sign-in under 10 minutes old and `{"confirm": "DELETE"}`; it revokes passports,
-  deletes Firestore data (recursive) and then the Firebase Auth user, each step idempotent.
+- Account deletion requires a sign-in under 10 minutes old and `{"confirm": "DELETE"}`; it revokes the user's
+  passports, releases the shares bound to them as a clinician (deleting their notes; their reviews stay with the
+  athlete without any reference to them), deletes Firestore data (recursive), deletes the Firebase Auth user and
+  then sweeps once more for data written by requests that raced the deletion. Each step is idempotent.
+- Data export is streamed: collections are read page by page, so memory stays bounded.
 
 This reduces common risks; it does not make the service immune to attack. Remaining risks to review before
-launch: per-instance rate limits, no Firestore emulator run in CI yet, and dependency vulnerability scanning.
+launch: per-instance rate limits, no Firestore emulator run in CI yet (the store's queries are tested against an
+in-memory fake of the client), dependency vulnerability scanning, and hash-pinned installs (`constraints.txt`
+pins versions, not hashes).
 
 ## Clinician verification (manual)
 
-Clinician access is granted only after a person has checked the applicant's professional registration:
+Clinician access is granted only after a person has checked the applicant's professional registration AND
+that the MoveGuard account belongs to the registered person. Register entries are public, so knowing a name and
+a registration number proves nothing about who holds the account.
 
-1. The clinician creates a normal MoveGuard account and sends their full name, profession and registration
-   number to the operator through the support channel.
+1. The clinician creates a normal MoveGuard account, verifies its email address with the link sent at sign-up,
+   and sends their full name, profession, registration number and the account's email address through the
+   support channel.
 2. The operator checks the registration in the relevant professional body's public register (for example the
-   national physiotherapy regulator) and confirms the name matches and the registration is current.
-3. The operator records who verified, when, and the registration reference in the verification register, then
-   runs:
+   national physiotherapy regulator): the name matches, the registration is current, and it is for the stated
+   profession.
+3. The operator binds the account to the registered person using contact details taken from the register or
+   from the employer's official website, never details the applicant supplied: for example, send a one-time code
+   to the practice address or phone listed there and have the applicant send it back from the account's email
+   address. The account's address must be that confirmed, verified email address.
+4. Look the account up and check `email`, `emailVerified`, `accountCreatedAt` and `providers`:
 
    ```bash
-   .venv/Scripts/python scripts/set_clinician_claims.py grant --uid <uid> --verified-by "<operator>" --registration "<body, number>"
+   .venv/Scripts/python scripts/set_clinician_claims.py show --email <address>
    ```
 
-   The script merges `role: "clinician"` and `clinicianVerified: true` into the user's custom claims, revokes
-   their refresh tokens (the role applies at the next sign-in) and prints a JSON audit record for the register.
-4. To remove access: `... set_clinician_claims.py revoke --uid <uid> --verified-by "<operator>"`.
-   `show --uid <uid>` prints the current clinician claims.
+5. Grant, naming both the uid from step 4 and the confirmed address:
 
-The tool is never run automatically and is not reachable through the API. MoveGuard never displays invented
-credentials: reviews and assigned routines carry only the labels "Your physiotherapist" / "Assigned by your
-physiotherapist".
+   ```bash
+   .venv/Scripts/python scripts/set_clinician_claims.py grant --uid <uid> --email <confirmed address> \
+       --profession physiotherapist --verified-by "<operator>" --registration "<body, number>"
+   ```
+
+   The script refuses when the account's address differs from `--email`, is not verified, or the account is
+   disabled. Otherwise it merges `role: "clinician"`, `clinicianVerified: true` and, with `--profession`,
+   `clinicianProfession` into the user's custom claims, revokes their refresh tokens (the role applies at the
+   next sign-in) and prints a JSON audit record with the account's identity and a `reverifyBy` date (one year
+   on) for the verification register. Re-verify by that date.
+6. To remove access: `... set_clinician_claims.py revoke --uid <uid> --verified-by "<operator>"`.
+
+The API treats clinician claims as valid only together with a verified email address (`email_verified` in the
+token). The tool is never run automatically and is not reachable through the API. MoveGuard never displays
+invented credentials: reviews and assigned routines name the recorded profession ("Your physiotherapist") and
+otherwise say "Your clinician" / "Assigned by your clinician".
 
 ## Deploy (Cloud Run)
 
 ```bash
-docker build --build-context coredata=packages/core/data -t moveguard-api services/api   # from the repo root
+docker build -f services/api/Dockerfile -t moveguard-api .   # from the repo root (the image needs packages/core/data)
 ```
+
+The build context is the repository root; `services/api/Dockerfile.dockerignore` admits only the files the image
+copies. The base image is an exact Python patch release and `constraints.txt` pins every transitive runtime
+dependency (`pip install -r requirements.txt -c constraints.txt`); regenerate it when `requirements.txt` changes
+(instructions at its top).
 
 The image runs as a non-root user, listens on `$PORT` (default 8080) with
 `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers`, and answers `GET /v1/health` for

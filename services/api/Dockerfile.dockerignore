@@ -1,0 +1,16 @@
+# Build context of services/api/Dockerfile is the repository root. BuildKit reads this file instead of the root
+# .dockerignore for that Dockerfile. Allow only what the image copies, then exclude secrets and caches again.
+*
+!services/api/requirements.txt
+!services/api/constraints.txt
+!services/api/app
+!packages/core/data
+
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.json.key
+**/serviceAccount*.json

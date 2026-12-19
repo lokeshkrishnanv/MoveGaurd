@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import JSONResponse
 
-from app.auth import Principal, require_user, require_verified_clinician, user_rate_limit
+from app.auth import (
+    Principal,
+    require_recent_auth,
+    require_user,
+    require_verified_clinician,
+    require_verified_email,
+    user_rate_limit,
+)
 from app.container import Container, get_container
 from app.schemas import AssignRoutineIn, ClaimIn, NoteIn, PassportCreateIn, ReviewIn
 from app.services import clinician, passports
@@ -21,16 +28,35 @@ AssessmentIdPath = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 # ---------------------------------------------------------------------------------------- owner
 
 
-@router.post("/passports")
+@router.post(
+    "/passports",
+    dependencies=[Depends(require_verified_email), Depends(user_rate_limit("passports"))],
+)
 def create_passport(
-    body: PassportCreateIn, principal: Principal = Depends(require_user), container: Container = Depends(get_container)
+    body: PassportCreateIn,
+    principal: Principal = Depends(require_recent_auth()),
+    container: Container = Depends(get_container),
 ) -> JSONResponse:
+    """Sharing needs a verified email address and a sign-in within RECENT_AUTH_MAX_AGE_S (`reauth_required`)."""
     return JSONResponse(passports.create_passport(container, principal, body), status_code=201)
 
 
+@router.post("/passports/revoke-all")
+def revoke_all_passports(
+    principal: Principal = Depends(require_user), container: Container = Depends(get_container)
+) -> JSONResponse:
+    """Revoke every share link at once. Deliberately needs no recent sign-in: it only ever removes access."""
+    return JSONResponse(passports.revoke_all_passports(container, principal))
+
+
 @router.get("/passports")
-def list_passports(principal: Principal = Depends(require_user), container: Container = Depends(get_container)) -> JSONResponse:
-    return JSONResponse(passports.list_passports(container, principal))
+def list_passports(
+    limit: Annotated[int, Query(ge=1, le=passports.LIST_PAGE_MAX)] = passports.LIST_PAGE_MAX,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    principal: Principal = Depends(require_user),
+    container: Container = Depends(get_container),
+) -> JSONResponse:
+    return JSONResponse(passports.list_passports(container, principal, limit, cursor))
 
 
 @router.get("/passports/{grant_id}/report")

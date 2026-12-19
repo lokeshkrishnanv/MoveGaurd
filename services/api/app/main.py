@@ -26,6 +26,7 @@ from app.core_data import CoreData
 from app.errors import install_exception_handlers
 from app.explain.gemini import ExplanationGenerator
 from app.explain.service import Explainer
+from app.firebase import assert_no_emulators_in_production
 from app.middleware import (
     AccessLogMiddleware,
     BodyLimitMiddleware,
@@ -76,6 +77,7 @@ def _log_startup(container: Container) -> None:
                 "coreData": container.core_data.status(),
                 "corsOrigins": len(settings.cors_origins),
                 "trustProxy": settings.trust_proxy,
+                "trustedProxyHops": settings.trusted_proxy_hops,
             },
         },
     )
@@ -99,6 +101,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings()
     configure_logging(settings.log_level)
+    assert_no_emulators_in_production(settings)
     core_data = CoreData(settings.core_data_dir)
     container = Container(
         settings=settings,

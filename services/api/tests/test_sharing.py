@@ -130,6 +130,31 @@ def test_clinician_notes_routine_and_review(harness):
     assert client.get(f"{base}/report", headers=auth("clinician_1")).json()["reviews"][0]["id"] == review.json()["id"]
 
 
+def test_reviews_reach_the_athlete_without_internal_fields(harness):
+    """The stored review keeps grantId/clinicianUid for the API's own use; no response shows them, and
+    firestore.rules deny every direct client read (firebase/tests), so the athlete cannot read the raw document."""
+    client = harness.client
+    grant, shared, _ = setup_share(client, scope="all")
+    client.post("/v1/shared/claim", json={"token": grant["token"]}, headers=auth("clinician_1"))
+    created = client.post(
+        f"/v1/clinician/athletes/{grant['id']}/assessments/{shared['id']}/review",
+        json={"decision": "agree", "rationale": "Looks controlled."},
+        headers=auth("clinician_1"),
+    )
+    assert created.status_code == 201
+    stored = harness.store.list_reviews("athleteA", limit=10)
+    assert stored and stored[0]["grantId"] == grant["id"] and "clinicianUid" not in stored[0]
+
+    owner_view = client.get(f"/v1/assessments/{shared['id']}", headers=auth("athlete_a")).json()
+    export = client.get("/v1/me/export", headers=auth("athlete_a")).json()
+    report = client.get(f"/v1/passports/{grant['id']}/report", headers=auth("athlete_a")).json()
+    views = [created.json(), owner_view["review"], *export["reviews"], *report["reviews"]]
+    assert len(views) == 4
+    for review in views:
+        assert not {"clinicianUid", "grantId"} & review.keys()
+        assert "clinician1" not in str(review)
+
+
 def test_active_grant_limit(make_harness, make_settings, parity_fakes):
     harness = make_harness(make_settings(passport_max_active=1))
     setup_share(harness.client)

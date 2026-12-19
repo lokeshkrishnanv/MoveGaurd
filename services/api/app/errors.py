@@ -58,6 +58,14 @@ class Forbidden(ApiError):
     status_code, code, default_message = 403, "forbidden", "You do not have access to this resource."
 
 
+class EmailVerificationRequired(ApiError):
+    status_code, code, default_message = (
+        403,
+        "email_verification_required",
+        "Please verify your email address first, using the link we sent when you signed up.",
+    )
+
+
 class NotFound(ApiError):
     status_code, code, default_message = 404, "not_found", "We could not find what you were looking for."
 

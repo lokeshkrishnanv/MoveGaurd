@@ -8,29 +8,34 @@ Layout (docs/API.md):
     users/{uid}/baselines/{type}
     users/{uid}/routines/{routineId}              RoutinePlan
     users/{uid}/routineLogs/{logId}
-    users/{uid}/reviews/{reviewId}                ClinicianReview (+ grantId, clinicianUid; internal)
+    users/{uid}/reviews/{reviewId}                ClinicianReview (+ grantId, internal; id derived from grant and
+                                                   assessment, so a later review replaces the earlier one)
     passports/{sha256(token)}                     grant
     passports/{grantId}/notes/{noteId}            ClinicianNote
 
 Why the replay is stored separately: Firestore forbids arrays that directly contain arrays (replay landmarks are
 frames of 132 numbers) and limits documents to 1 MiB, so the replay is compressed and chunked.
-Raw submission frames are never stored. No composite indexes are needed: multi-field orderings are done in
-memory on small per-user result sets.
+Raw submission frames are never stored.
+
+Every query is bounded: listings carry a limit, counts use count() aggregations, and iterations (the export)
+read one page at a time with document cursors. The composite indexes these queries need are declared in
+firebase/firestore.indexes.json.
 """
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import logging
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any, TypeVar
 
 from app.config import Settings
 from app.errors import NotConfigured, ServiceUnavailable
 from app.firebase import firestore_client
-from app.store.base import ClaimOutcome, Doc, claim_decision, summary_of
+from app.store.base import MAX_IN_VALUES, ClaimOutcome, Doc, claim_decision, summary_of
 
 log = logging.getLogger("moveguard.store")
 
@@ -48,27 +53,64 @@ def decode_replay(chunks: list[bytes]) -> Doc:
     return json.loads(zlib.decompress(b"".join(chunks)).decode("utf-8"))
 
 
-def _guarded(method: Callable[..., T]) -> Callable[..., T]:
+@contextlib.contextmanager
+def _infrastructure_errors(operation: str) -> Iterator[None]:
     """Map infrastructure failures to safe API errors (no upstream details leave the service)."""
+    from google.api_core import exceptions as gexc
+    from google.auth.exceptions import DefaultCredentialsError
 
+    try:
+        yield
+    except DefaultCredentialsError:
+        log.error("firestore_credentials_missing", extra={"event": "firestore_credentials_missing"})
+        raise NotConfigured("Data storage is not configured on this server.") from None
+    except (gexc.GoogleAPICallError, gexc.RetryError) as exc:
+        log.error(
+            "firestore_error", extra={"event": "firestore_error", "error": type(exc).__name__, "detail": operation}
+        )
+        raise ServiceUnavailable() from None
+
+
+def _guarded(method: Callable[..., T]) -> Callable[..., T]:
     @functools.wraps(method)
     def wrapper(*args: Any, **kwargs: Any) -> T:
-        from google.api_core import exceptions as gexc
-        from google.auth.exceptions import DefaultCredentialsError
-
-        try:
+        with _infrastructure_errors(method.__name__):
             return method(*args, **kwargs)
-        except DefaultCredentialsError:
-            log.error("firestore_credentials_missing", extra={"event": "firestore_credentials_missing"})
-            raise NotConfigured("Data storage is not configured on this server.") from None
-        except (gexc.GoogleAPICallError, gexc.RetryError) as exc:
-            log.error(
-                "firestore_error",
-                extra={"event": "firestore_error", "error": type(exc).__name__, "detail": method.__name__},
-            )
-            raise ServiceUnavailable() from None
 
     return wrapper
+
+
+def _guarded_iter(method: Callable[..., Iterator[T]]) -> Callable[..., Iterator[T]]:
+    """`_guarded` for generators: errors raised while the caller iterates are mapped as well."""
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> Iterator[T]:
+        with _infrastructure_errors(method.__name__):
+            yield from method(*args, **kwargs)
+
+    return wrapper
+
+
+def _pages(query: Any, page_size: int) -> Iterator[list[Any]]:
+    """Every document of an ordered `query`, `page_size` at a time. Snapshot cursors include the document name,
+    so documents with equal sort values are neither skipped nor repeated at page boundaries."""
+    last = None
+    while True:
+        page = query.limit(page_size)
+        if last is not None:
+            page = page.start_after(last)
+        snaps = list(page.stream())
+        if snaps:
+            yield snaps
+        if len(snaps) < page_size:
+            return
+        last = snaps[-1]
+
+
+def _count(query: Any) -> int:
+    """count() aggregation: billed as one read per 1,000 matching index entries, no documents transferred."""
+    results = query.count(alias="n").get()
+    return int(results[0][0].value) if results and results[0] else 0
 
 
 class FirestoreStore:
@@ -92,6 +134,9 @@ class FirestoreStore:
     def _grants(self) -> Any:
         return self.db.collection("passports")
 
+    def _notes(self, grant_id: str) -> Any:
+        return self._grants().document(grant_id).collection("notes")
+
     @staticmethod
     def _desc() -> str:
         from google.cloud.firestore import Query
@@ -99,10 +144,14 @@ class FirestoreStore:
         return Query.DESCENDING
 
     @staticmethod
-    def _eq(field: str, value: Any) -> Any:
+    def _cmp(field: str, op: str, value: Any) -> Any:
         from google.cloud.firestore import FieldFilter
 
-        return FieldFilter(field, "==", value)
+        return FieldFilter(field, op, value)
+
+    @classmethod
+    def _eq(cls, field: str, value: Any) -> Any:
+        return cls._cmp(field, "==", value)
 
     # ---- users ----------------------------------------------------------------------------------
     @_guarded
@@ -184,9 +233,20 @@ class FirestoreStore:
         return [snap.to_dict()["summary"] for snap in query.stream()]
 
     @_guarded
-    def list_assessments(self, uid: str, *, include_replay: bool = False) -> list[Doc]:
-        query = self._sub(uid, "assessments").order_by("createdAt", direction=self._desc())
+    def list_assessments(self, uid: str, *, limit: int, include_replay: bool = False) -> list[Doc]:
+        query = self._sub(uid, "assessments").order_by("createdAt", direction=self._desc()).limit(limit)
         return [self._read_record(snap, include_replay) for snap in query.stream()]
+
+    @_guarded_iter
+    def iter_assessments(self, uid: str, *, include_replay: bool = False, page_size: int = 20) -> Iterator[Doc]:
+        query = self._sub(uid, "assessments").order_by("createdAt", direction=self._desc())
+        for page in _pages(query, page_size):
+            for snap in page:
+                yield self._read_record(snap, include_replay)
+
+    @_guarded
+    def count_assessments(self, uid: str) -> int:
+        return _count(self._sub(uid, "assessments"))
 
     @_guarded
     def delete_assessment(self, uid: str, assessment_id: str) -> bool:
@@ -205,7 +265,8 @@ class FirestoreStore:
     # ---- baselines ------------------------------------------------------------------------------
     @_guarded
     def list_baselines(self, uid: str) -> list[Doc]:
-        items = [snap.to_dict() for snap in self._sub(uid, "baselines").stream()]
+        # Document ids are assessment types, so there is at most one per type; the limit is a backstop.
+        items = [snap.to_dict() for snap in self._sub(uid, "baselines").limit(50).stream()]
         return sorted(items, key=lambda b: b["type"])
 
     @_guarded
@@ -244,10 +305,12 @@ class FirestoreStore:
         current = (user.to_dict() or {}).get("currentRoutineId") if user.exists else None
         return self.get_routine(uid, current) if current else None
 
-    @_guarded
-    def list_routines(self, uid: str) -> list[Doc]:
+    @_guarded_iter
+    def iter_routines(self, uid: str, *, page_size: int = 100) -> Iterator[Doc]:
         query = self._sub(uid, "routines").order_by("createdAt", direction=self._desc())
-        return [snap.to_dict() for snap in query.stream()]
+        for page in _pages(query, page_size):
+            for snap in page:
+                yield snap.to_dict()
 
     @_guarded
     def create_routine_log(self, uid: str, log_doc: Doc) -> tuple[Doc, bool]:
@@ -264,14 +327,18 @@ class FirestoreStore:
         return log_doc, True
 
     @_guarded
-    def list_routine_logs(self, uid: str, since_iso: str | None = None) -> list[Doc]:
+    def list_routine_logs(self, uid: str, since_iso: str | None = None, *, limit: int) -> list[Doc]:
         query = self._sub(uid, "routineLogs")
         if since_iso is not None:
-            from google.cloud.firestore import FieldFilter
+            query = query.where(filter=self._cmp("startedAt", ">=", since_iso))
+        query = query.order_by("startedAt", direction=self._desc()).limit(limit)
+        return [snap.to_dict() for snap in query.stream()][::-1]
 
-            query = query.where(filter=FieldFilter("startedAt", ">=", since_iso))
-        logs = [snap.to_dict() for snap in query.order_by("startedAt").stream()]
-        return logs
+    @_guarded_iter
+    def iter_routine_logs(self, uid: str, *, page_size: int = 500) -> Iterator[Doc]:
+        for page in _pages(self._sub(uid, "routineLogs").order_by("startedAt"), page_size):
+            for snap in page:
+                yield snap.to_dict()
 
     # ---- reviews --------------------------------------------------------------------------------
     @_guarded
@@ -279,12 +346,28 @@ class FirestoreStore:
         self._sub(uid, "reviews").document(review["id"]).set(review)
 
     @_guarded
-    def list_reviews(self, uid: str, assessment_id: str | None = None) -> list[Doc]:
+    def list_reviews(self, uid: str, *, assessment_ids: Sequence[str] | None = None, limit: int) -> list[Doc]:
         query = self._sub(uid, "reviews")
-        if assessment_id is not None:
-            query = query.where(filter=self._eq("assessmentId", assessment_id))
+        if assessment_ids is not None:
+            if not assessment_ids:
+                return []
+            if len(assessment_ids) > MAX_IN_VALUES:
+                raise ValueError(f"at most {MAX_IN_VALUES} assessment ids")
+            query = query.where(filter=self._cmp("assessmentId", "in", list(assessment_ids)))
+        query = query.order_by("createdAt", direction=self._desc()).limit(limit)
         reviews = [snap.to_dict() for snap in query.stream()]
         return sorted(reviews, key=lambda r: (r["createdAt"], r["id"]))
+
+    @_guarded_iter
+    def iter_reviews(self, uid: str, *, page_size: int = 200) -> Iterator[Doc]:
+        for page in _pages(self._sub(uid, "reviews").order_by("createdAt"), page_size):
+            for snap in page:
+                yield snap.to_dict()
+
+    @_guarded
+    def list_reviews_for_grant(self, owner_uid: str, grant_id: str, *, limit: int) -> list[Doc]:
+        query = self._sub(owner_uid, "reviews").where(filter=self._eq("grantId", grant_id)).limit(limit)
+        return sorted((snap.to_dict() for snap in query.stream()), key=lambda r: (r["createdAt"], r["id"]))
 
     # ---- passports ------------------------------------------------------------------------------
     @_guarded
@@ -296,15 +379,46 @@ class FirestoreStore:
         snap = self._grants().document(grant_id).get()
         return snap.to_dict() if snap.exists else None
 
-    @_guarded
-    def list_grants_for_owner(self, owner_uid: str) -> list[Doc]:
-        grants = [s.to_dict() for s in self._grants().where(filter=self._eq("ownerUid", owner_uid)).stream()]
-        return sorted(grants, key=lambda g: g["createdAt"], reverse=True)
+    def _owner_grants(self, owner_uid: str) -> Any:
+        # Index: passports (ownerUid ASC, createdAt DESC); the trailing __name__ order follows the last direction.
+        return (
+            self._grants()
+            .where(filter=self._eq("ownerUid", owner_uid))
+            .order_by("createdAt", direction=self._desc())
+            .order_by("__name__", direction=self._desc())
+        )
 
     @_guarded
-    def list_grants_for_clinician(self, clinician_uid: str) -> list[Doc]:
-        grants = [s.to_dict() for s in self._grants().where(filter=self._eq("clinicianUid", clinician_uid)).stream()]
-        return sorted(grants, key=lambda g: g["createdAt"], reverse=True)
+    def list_grants_for_owner(self, owner_uid: str, *, limit: int, after: tuple[str, str] | None = None) -> list[Doc]:
+        query = self._owner_grants(owner_uid)
+        if after is not None:
+            query = query.start_after({"createdAt": after[0], "__name__": after[1]})
+        return [s.to_dict() for s in query.limit(limit).stream()]
+
+    @_guarded
+    def count_active_grants_for_owner(self, owner_uid: str, now_iso: str) -> int:
+        # Index: passports (ownerUid ASC, status ASC, expiresAt ASC). expiresAt is an ISO-8601 string, which
+        # orders like the time it represents.
+        query = (
+            self._grants()
+            .where(filter=self._eq("ownerUid", owner_uid))
+            .where(filter=self._eq("status", "active"))
+            .where(filter=self._cmp("expiresAt", ">", now_iso))
+        )
+        return _count(query)
+
+    @_guarded
+    def list_active_grants_for_clinician(self, clinician_uid: str, now_iso: str, *, limit: int) -> list[Doc]:
+        # Index: passports (clinicianUid ASC, status ASC, expiresAt ASC).
+        query = (
+            self._grants()
+            .where(filter=self._eq("clinicianUid", clinician_uid))
+            .where(filter=self._eq("status", "active"))
+            .where(filter=self._cmp("expiresAt", ">", now_iso))
+            .limit(limit)
+        )
+        grants = [s.to_dict() for s in query.stream()]
+        return sorted(grants, key=lambda g: (g["createdAt"], g["id"]), reverse=True)
 
     @_guarded
     def update_grant(self, grant_id: str, fields: Doc) -> Doc | None:
@@ -337,33 +451,78 @@ class FirestoreStore:
 
         return run(self.db.transaction())
 
-    @_guarded
-    def add_note(self, grant_id: str, note: Doc) -> None:
-        self._grants().document(grant_id).collection("notes").document(note["id"]).set(note)
+    @_guarded_iter
+    def iter_grants_for_clinician(self, clinician_uid: str, *, page_size: int = 100) -> Iterator[Doc]:
+        query = self._grants().where(filter=self._eq("clinicianUid", clinician_uid)).order_by("__name__")
+        for page in _pages(query, page_size):
+            for snap in page:
+                yield snap.to_dict()
 
     @_guarded
-    def list_notes(self, grant_id: str) -> list[Doc]:
-        notes = [s.to_dict() for s in self._grants().document(grant_id).collection("notes").stream()]
-        return sorted(notes, key=lambda n: (n["createdAt"], n["id"]))
+    def release_clinician_grants(self, clinician_uid: str, now_iso: str) -> list[str]:
+        released: list[str] = []
+        bound = self._grants().where(filter=self._eq("clinicianUid", clinician_uid)).limit(200)
+        while True:  # each round unbinds what it read, so the next round starts from the remaining grants
+            snaps = list(bound.stream())
+            for snap in snaps:
+                grant = snap.to_dict() or {}
+                self.db.recursive_delete(snap.reference.collection("notes"))
+                fields: Doc = {"clinicianUid": None}
+                if grant.get("status") != "revoked":
+                    fields.update({"status": "revoked", "revokedAt": now_iso})
+                snap.reference.update(fields)
+                released.append(snap.id)
+            if len(snaps) < 200:
+                return sorted(released)
+
+    @_guarded
+    def delete_grants(self, grant_ids: Sequence[str]) -> None:
+        for grant_id in grant_ids:
+            self.db.recursive_delete(self._grants().document(grant_id))  # the grant and its notes
+
+    @_guarded
+    def add_note(self, grant_id: str, note: Doc) -> None:
+        self._notes(grant_id).document(note["id"]).set(note)
+
+    @_guarded
+    def list_notes(self, grant_id: str, *, limit: int) -> list[Doc]:
+        query = self._notes(grant_id).order_by("createdAt", direction=self._desc()).limit(limit)
+        return [s.to_dict() for s in query.stream()][::-1]
+
+    @_guarded
+    def count_notes(self, grant_id: str) -> int:
+        return _count(self._notes(grant_id))
+
+    @_guarded
+    def delete_notes(self, grant_id: str) -> None:
+        self.db.recursive_delete(self._notes(grant_id))
 
     # ---- account --------------------------------------------------------------------------------
     @_guarded
     def revoke_grants_for_owner(self, owner_uid: str, now_iso: str) -> int:
         count = 0
-        batch = self.db.batch()
-        for snap in self._grants().where(filter=self._eq("ownerUid", owner_uid)).stream():
-            if (snap.to_dict() or {}).get("status") != "revoked":
-                batch.update(snap.reference, {"status": "revoked", "revokedAt": now_iso})
-                count += 1
-        if count:
-            batch.commit()
+        for page in _pages(self._owner_grants(owner_uid), 200):
+            batch = self.db.batch()
+            changed = 0
+            for snap in page:
+                if (snap.to_dict() or {}).get("status") != "revoked":
+                    batch.update(snap.reference, {"status": "revoked", "revokedAt": now_iso})
+                    changed += 1
+            if changed:
+                batch.commit()
+                count += changed
         return count
 
     @_guarded
     def delete_user_data(self, uid: str) -> None:
         self.db.recursive_delete(self._user(uid))
-        for snap in self._grants().where(filter=self._eq("ownerUid", uid)).stream():
-            self.db.recursive_delete(snap.reference)
+        owned = self._grants().where(filter=self._eq("ownerUid", uid)).limit(200)
+        while True:  # each round deletes what it read, so the next round starts from the remaining grants
+            snaps = list(owned.stream())
+            for snap in snaps:
+                self.db.recursive_delete(snap.reference)
+            if len(snaps) < 200:
+                return
 
 
 class UnconfiguredStore:

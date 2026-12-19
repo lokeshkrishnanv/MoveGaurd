@@ -102,6 +102,8 @@ class Settings(BaseSettings):
     rate_limit_assessments: RateLimitSetting = RateLimit(limit=20, window_s=3600)
     rate_limit_tts: RateLimitSetting = RateLimit(limit=60, window_s=60)
     rate_limit_claim: RateLimitSetting = RateLimit(limit=10, window_s=3600)
+    rate_limit_passports: RateLimitSetting = RateLimit(limit=20, window_s=86400)
+    rate_limit_routine_logs: RateLimitSetting = RateLimit(limit=30, window_s=86400)
     rate_limit_ip: RateLimitSetting = RateLimit(limit=60, window_s=60)
     rate_limit_auth_failures: RateLimitSetting = RateLimit(limit=30, window_s=60)
 
@@ -125,6 +127,8 @@ class Settings(BaseSettings):
 
     # ---- product limits --------------------------------------------------------------------------
     passport_max_active: int = Field(default=20, ge=1, le=200)
+    passport_max_stored: int = Field(default=50, ge=2, le=500)
+    passport_retention_days: int = Field(default=30, ge=1, le=365)
 
     # ---------------------------------------------------------------------------- validators ----
 
@@ -164,6 +168,8 @@ class Settings(BaseSettings):
         "rate_limit_assessments",
         "rate_limit_tts",
         "rate_limit_claim",
+        "rate_limit_passports",
+        "rate_limit_routine_logs",
         "rate_limit_ip",
         "rate_limit_auth_failures",
         mode="before",
@@ -182,6 +188,12 @@ class Settings(BaseSettings):
         ids = [v.id for v in self.elevenlabs_voices]
         if len(ids) != len(set(ids)):
             raise ValueError("ELEVENLABS_VOICES contains duplicate voice ids")
+        return self
+
+    @model_validator(mode="after")
+    def _check_passport_limits(self) -> Settings:
+        if self.passport_max_stored <= self.passport_max_active:
+            raise ValueError("PASSPORT_MAX_STORED must be larger than PASSPORT_MAX_ACTIVE")
         return self
 
     # ---------------------------------------------------------------------------- derived -------

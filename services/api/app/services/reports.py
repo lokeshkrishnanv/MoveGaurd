@@ -1,7 +1,8 @@
 """`PassportReport` builder: exactly what a clinician sees for a grant (the owner previews the same document).
 
 Built only from the owner's stored data and limited by the grant: assessments in scope, subject fields only as
-allowed by `include`, never the email or uid.
+allowed by `include`, never the email or uid. Every read is bounded: at most `MAX_REPORT_ASSESSMENTS` assessments,
+`MAX_REPORT_REVIEWS` reviews and the routine logs of the last `REPORT_LOG_DAYS` days (at most `MAX_REPORT_LOGS`).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from app.container import Container
 from app.planner import planner
 from app.schemas.common import ASSESSMENT_TYPES
 from app.services.assessments import public_review
-from app.store.base import Doc, summary_of
+from app.store.base import MAX_IN_VALUES, Doc
 from app.timeutil import iso
 
 NOTICE = (
@@ -21,6 +22,9 @@ NOTICE = (
     "injury probability."
 )
 MAX_REPORT_ASSESSMENTS = 100
+MAX_REPORT_REVIEWS = 200
+REPORT_LOG_DAYS = 365
+MAX_REPORT_LOGS = 2000
 RISK_FIELDS = ("status", "score", "category", "confidence", "confidenceLevel", "source", "limitations")
 
 
@@ -32,18 +36,11 @@ def scoped_assessments(container: Container, grant: Doc) -> list[Doc]:
     """In-scope records of the grant owner (without replay), newest first."""
     owner = grant["ownerUid"]
     if grant.get("scope") == "all":
-        records = container.store.list_assessments(owner)
+        records = container.store.list_assessments(owner, limit=MAX_REPORT_ASSESSMENTS)
     else:
         found = (container.store.get_assessment(owner, aid, include_replay=False) for aid in grant.get("assessmentIds") or [])
         records = sorted((r for r in found if r is not None), key=lambda r: (r["createdAt"], r["id"]), reverse=True)
     return records[:MAX_REPORT_ASSESSMENTS]
-
-
-def scoped_summaries(container: Container, grant: Doc) -> list[Doc]:
-    owner = grant["ownerUid"]
-    if grant.get("scope") == "all":
-        return container.store.list_assessment_summaries(owner, MAX_REPORT_ASSESSMENTS, None)
-    return [summary_of(r) for r in scoped_assessments(container, grant)]
 
 
 def subject_of(profile: Doc, include: Doc) -> Doc:
@@ -104,8 +101,9 @@ def _progress(records: list[Doc]) -> list[Doc]:
 
 
 def _routines(container: Container, owner: str) -> Doc:
+    """Routine activity of the last `REPORT_LOG_DAYS` days (completed sessions counted within that window)."""
     now = container.now()
-    logs = container.store.list_routine_logs(owner)
+    logs = container.store.list_routine_logs(owner, iso(now - timedelta(days=REPORT_LOG_DAYS)), limit=MAX_REPORT_LOGS)
     completed = [entry for entry in logs if entry.get("status") == "completed"]
     out: Doc = {"completedSessions": len(completed)}
     last = max((entry.get("completedAt") or entry["startedAt"] for entry in completed), default=None)
@@ -122,12 +120,23 @@ def _routines(container: Container, owner: str) -> Doc:
     return out
 
 
+def _scoped_reviews(container: Container, owner: str, ids: list[str]) -> list[Doc]:
+    """Reviews of the given assessments: one query by id when that is possible, otherwise the owner's newest
+    reviews filtered by id. Never more than `MAX_REPORT_REVIEWS`."""
+    if not ids:
+        return []
+    if len(ids) <= MAX_IN_VALUES:
+        return container.store.list_reviews(owner, assessment_ids=ids, limit=MAX_REPORT_REVIEWS)
+    wanted = set(ids)
+    newest = container.store.list_reviews(owner, limit=MAX_REPORT_REVIEWS)
+    return [r for r in newest if r.get("assessmentId") in wanted]
+
+
 def build_report(container: Container, grant: Doc) -> Doc:
     owner = grant["ownerUid"]
     profile = (container.store.get_user(owner) or {}).get("profile") or {}
     records = scoped_assessments(container, grant)
-    ids = {r["id"] for r in records}
-    reviews = [public_review(r) for r in container.store.list_reviews(owner) if r.get("assessmentId") in ids]
+    reviews = [public_review(r) for r in _scoped_reviews(container, owner, [r["id"] for r in records])]
     return {
         "generatedAt": iso(container.now()),
         "subject": subject_of(profile, grant.get("include") or {}),

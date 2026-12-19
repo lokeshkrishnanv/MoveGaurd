@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1.7
-# MoveGuard API container (Cloud Run friendly). Build context: services/api. The shared JSON data from
-# packages/core/data is passed as a BuildKit named context, so nothing else from the repository enters the image:
+# MoveGuard API container (Cloud Run friendly). Build context: the repository root, because the image needs the
+# shared JSON data in packages/core/data. services/api/Dockerfile.dockerignore (which BuildKit reads instead of the
+# root .dockerignore for this Dockerfile) lets only the files copied below into the build:
 #
-#   docker build --build-context coredata=packages/core/data -t moveguard-api services/api
+#   docker build -f services/api/Dockerfile -t moveguard-api .
 #
-FROM python:3.13-slim
+# Python is an exact patch release: the one the test suite runs on. Update it deliberately; for byte-for-byte
+# reproducible builds also pin its digest (docker buildx imagetools inspect <image>), as <image>@sha256:<digest>.
+ARG PYTHON_IMAGE=python:3.13.3-slim-bookworm
+FROM ${PYTHON_IMAGE}
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,11 +20,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/api
 
-COPY requirements.txt ./requirements.txt
-RUN pip install -r requirements.txt
+# requirements.txt pins the top-level packages and constraints.txt every transitive runtime package, so a build
+# installs the versions the test suite ran with rather than whatever the package index serves that day.
+COPY services/api/requirements.txt services/api/constraints.txt ./
+RUN pip install -r requirements.txt -c constraints.txt
 
-COPY app ./app
-COPY --from=coredata . /srv/core-data
+COPY services/api/app ./app
+COPY packages/core/data /srv/core-data
 
 RUN useradd --system --uid 10001 --no-create-home moveguard
 USER moveguard

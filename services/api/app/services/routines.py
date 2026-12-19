@@ -14,6 +14,9 @@ from app.schemas.requests import RoutineLogIn
 from app.store.base import Doc
 from app.timeutil import iso
 
+MAX_ADHERENCE_LOGS = 4000
+"""Logs read for an adherence summary (at most 366 days; logging is rate limited per user and day)."""
+
 # ------------------------------------------------------------------------------------ baselines
 
 
@@ -97,5 +100,5 @@ def log_routine(container: Container, principal: Principal, routine_id: str, bod
 def adherence(container: Container, principal: Principal, days: int) -> Doc:
     now = container.now()
     since = iso(now - timedelta(days=days + 1))
-    logs = container.store.list_routine_logs(principal.uid, since)
+    logs = container.store.list_routine_logs(principal.uid, since, limit=MAX_ADHERENCE_LOGS)
     return call_parity(planner.compute_adherence, logs, days, now)

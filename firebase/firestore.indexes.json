@@ -12,25 +12,38 @@
       "collectionGroup": "passports",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "ownerUid", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "expiresAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "passports",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "clinicianUid", "order": "ASCENDING" },
-        { "fieldPath": "status", "order": "ASCENDING" }
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "expiresAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "reviews",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "assessmentId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
     }
   ],
   "fieldOverrides": [
     {
       "collectionGroup": "assessments",
-      "fieldPath": "replay",
+      "fieldPath": "record",
       "indexes": []
     },
     {
-      "collectionGroup": "assessments",
-      "fieldPath": "features",
-      "indexes": []
-    },
-    {
-      "collectionGroup": "assessments",
-      "fieldPath": "explanation",
+      "collectionGroup": "replay",
+      "fieldPath": "data",
       "indexes": []
     },
     {

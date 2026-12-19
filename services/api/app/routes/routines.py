@@ -28,7 +28,7 @@ def create_routine(
     return JSONResponse(routines.plan_from_assessment(container, principal, body.assessment_id), status_code=201)
 
 
-@router.post("/routines/{routine_id}/logs")
+@router.post("/routines/{routine_id}/logs", dependencies=[Depends(user_rate_limit("routine_logs"))])
 def log_routine(
     routine_id: Annotated[str, Path(pattern=ID_PATTERN)],
     body: RoutineLogIn,

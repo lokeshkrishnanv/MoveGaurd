@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.auth import Principal, require_recent_auth, require_user
 from app.container import Container, get_container
@@ -26,10 +26,14 @@ def put_profile(
 
 
 @router.get("/export")
-def export(principal: Principal = Depends(require_user), container: Container = Depends(get_container)) -> JSONResponse:
-    data = account.export_data(container, principal)
-    filename = f"moveguard-data-{data['exportedAt'][:10]}.json"
-    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+def export(
+    principal: Principal = Depends(require_user), container: Container = Depends(get_container)
+) -> StreamingResponse:
+    exported_at, chunks = account.export_data(container, principal)
+    filename = f"moveguard-data-{exported_at[:10]}.json"
+    return StreamingResponse(
+        chunks, media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
 
 
 @router.delete("")

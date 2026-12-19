@@ -33,9 +33,20 @@ USERS: dict[str, dict[str, Any]] = {
     "athlete_a": {"uid": "athleteA", "email": "a@example.test", "email_verified": True},
     "athlete_b": {"uid": "athleteB", "email": "b@example.test", "email_verified": True},
     "athlete_a_stale": {"uid": "athleteA", "email": "a@example.test", "email_verified": True, "stale": True},
-    "clinician_1": {"uid": "clinician1", "role": "clinician", "clinicianVerified": True},
-    "clinician_2": {"uid": "clinician2", "role": "clinician", "clinicianVerified": True},
-    "clinician_unverified": {"uid": "clinician3", "role": "clinician", "clinicianVerified": False},
+    # Verified physiotherapist (profession recorded at verification) and a verified clinician without a profession.
+    "clinician_1": {
+        "uid": "clinician1",
+        "email": "c1@example.test",
+        "email_verified": True,
+        "role": "clinician",
+        "clinicianVerified": True,
+        "clinicianProfession": "physiotherapist",
+    },
+    "clinician_2": {"uid": "clinician2", "email": "c2@example.test", "email_verified": True, "role": "clinician", "clinicianVerified": True},
+    "clinician_unverified": {"uid": "clinician3", "email": "c3@example.test", "email_verified": True, "role": "clinician", "clinicianVerified": False},
+    # Clinician claims on an account whose email address was never verified (for example someone who signed up
+    # with a clinician's address): never treated as a verified clinician.
+    "clinician_email_unverified": {"uid": "clinician4", "email": "c4@example.test", "email_verified": False, "role": "clinician", "clinicianVerified": True},
 }
 
 

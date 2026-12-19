@@ -1,89 +1,28 @@
 rules_version = '2';
 
-// MoveGuard Cloud Firestore security rules.
+// MoveGuard Cloud Firestore security rules: no client may read or write anything.
 //
 // How these rules fit the system (docs/ARCHITECTURE.md §8, docs/API.md "Firestore layout"):
-//   * The FastAPI service performs every write with the Firebase Admin SDK after its own
-//     authorization checks. The Admin SDK bypasses these rules, so the API is unaffected by them.
-//   * Browsers never write Firestore, and the web app does not read it directly either. The read
-//     rules below are defence in depth: they bound what a valid Firebase ID token could reach if a
-//     client SDK were ever pointed at this project.
-//   * Anything not explicitly allowed is denied.
+//   * The FastAPI service performs every read and write with the Firebase Admin SDK, after its own
+//     checks: ID token verified with revocation checks, ownership, grant binding and scope, rate
+//     limits, access log, and response projections that leave out internal fields. The Admin SDK
+//     bypasses these rules, so the API is unaffected by them.
+//   * No MoveGuard client uses the Firestore client SDK; the web app talks only to the API
+//     (firebase/tests/client-access.test.ts fails if that changes).
+//   * Direct client reads would only add attack surface. Rules see a token's signature, expiry and
+//     claims, not refresh-token revocation, disabled accounts or claims removed after the token was
+//     minted, and a direct read would skip the API's rate limits, access log and projections.
 //
-// Tests: firebase/tests/rules.test.ts (needs the Firestore emulator; see README.md "Testing").
+// If direct client access is ever needed, design it from scratch: App Check, an auth_time check
+// against a revocation document, per-collection rules (never a recursive owner rule over data that
+// holds internal fields), and emulator tests seeded from the API's own writes.
+//
+// Tests: firebase/tests/rules-static.test.ts (runs anywhere) and firebase/tests/rules.test.ts (needs
+// the Firestore emulator; see README.md "Testing").
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ------------------------------------------------------------------ helpers
-
-    // The request carries a Firebase ID token that Firestore has already verified.
-    function signedIn() {
-      return request.auth != null;
-    }
-
-    // The caller is the user whose uid appears in the document path.
-    function isUser(uid) {
-      return signedIn() && request.auth.uid == uid;
-    }
-
-    // The caller holds both custom claims that services/api/scripts/set_clinician_claims.py sets
-    // after a manual verification of the clinician's registration. A missing claim, or a value of
-    // the wrong type (for example the string "true"), does not match.
-    function isVerifiedClinician() {
-      return signedIn()
-        && request.auth.token.get('role', '') == 'clinician'
-        && request.auth.token.get('clinicianVerified', false) == true;
-    }
-
-    // The passport grant `grant` (a document's data map) is bound to the calling clinician, has not
-    // been revoked, and has not expired. `expiresAt` must be a Firestore timestamp: if the field is
-    // missing or has another type, evaluation fails and access is denied.
-    function grantOpenToCaller(grant) {
-      return grant.clinicianUid == request.auth.uid
-        && grant.status == 'active'
-        && grant.expiresAt > request.time;
-    }
-
-    // ------------------------------------------------------------------ users
-
-    // users/{uid}: the profile document. Only its owner may read it. No client may write it.
-    match /users/{uid} {
-      allow read: if isUser(uid);
-      allow write: if false;
-
-      // users/{uid}/** : assessments, baselines, routines, routineLogs, reviews and anything nested
-      // below them. Same rule as the profile: only the owner may read, and no client may write.
-      match /{path=**} {
-        allow read: if isUser(uid);
-        allow write: if false;
-      }
-    }
-
-    // ------------------------------------------------------------------ passports
-
-    // passports/{grantId}: Risk Passport grants (the document id is sha256 of the share token).
-    // Only a verified clinician that the grant is bound to may read it, and only while it is
-    // active and unexpired. Owners create, list and revoke their passports through the API.
-    match /passports/{grantId} {
-      allow read: if isVerifiedClinician() && grantOpenToCaller(resource.data);
-      allow write: if false;
-
-      // passports/{grantId}/notes/** : clinician notes on a shared passport. Same conditions as
-      // the grant, checked against the parent grant document. The claim checks run first, so
-      // callers without the claims are rejected without reading the parent.
-      match /notes/{path=**} {
-        allow read: if isVerifiedClinician()
-          && grantOpenToCaller(get(/databases/$(database)/documents/passports/$(grantId)).data);
-        allow write: if false;
-      }
-    }
-
-    // ------------------------------------------------------------------ everything else
-
-    // Explicit default deny for every other path. Rules are OR-ed, so this never removes the
-    // access granted above. It records the intent and covers any new collection until rules for
-    // it are written.
+    // Every document at every depth, including collections added later: deny all client access.
     match /{document=**} {
       allow read, write: if false;
     }

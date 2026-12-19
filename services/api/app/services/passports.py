@@ -4,17 +4,25 @@ Tokens are 32 random bytes (base64url), returned once at creation; only `sha256(
 the grant id. The share link is built by the client with the token in the URL fragment, so it never reaches
 server logs. Claims are bound in a transaction: the first verified clinician wins; others get 403; revoked or
 expired grants are 410.
+
+Creating a grant needs a verified email address and a recent sign-in (see the route), so a briefly controlled or
+pre-registered account cannot quietly share its future data. Owners can revoke every grant at once.
+
+Bounds: at most `PASSPORT_MAX_ACTIVE` active grants per owner (revoked and expired ones do not count) and at most
+`PASSPORT_MAX_STORED` grants kept per owner. Creating a grant deletes, with their notes, the owner's revoked or
+expired grants that ended more than `PASSPORT_RETENTION_DAYS` ago and the oldest ones beyond the stored cap, so
+every listing of an owner's grants is bounded. Revoking a grant deletes its clinician notes at once.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from app.auth import Principal
 from app.container import Container
 from app.errors import Conflict, Forbidden, Gone, NotFound, ValidationFailed
-from app.ids import new_passport_token, token_hash
+from app.ids import decode_cursor, encode_cursor, new_passport_token, token_hash
 from app.schemas.requests import PassportCreateIn
 from app.store.base import ClaimOutcome, Doc
 from app.timeutil import iso
@@ -22,6 +30,7 @@ from app.timeutil import iso
 log = logging.getLogger("moveguard.passports")
 
 GRANT_PUBLIC_FIELDS = ("id", "createdAt", "expiresAt", "scope", "assessmentIds", "include", "label", "lastViewedAt")
+LIST_PAGE_MAX = 50
 
 
 def effective_status(grant: Doc, now_iso: str) -> str:
@@ -34,23 +43,47 @@ def public_grant(grant: Doc, now_iso: str, token: str | None = None) -> Doc:
     """`PassportGrant` (never the owner or clinician uid; the token only at creation)."""
     out = {k: grant[k] for k in GRANT_PUBLIC_FIELDS if grant.get(k) is not None}
     out["status"] = effective_status(grant, now_iso)
-    out["claimed"] = bool(grant.get("clinicianUid"))
+    out["claimed"] = bool(grant.get("clinicianUid") or grant.get("claimedAt"))
     if token is not None:
         out["token"] = token
     return out
 
 
+def _ended_at(grant: Doc) -> str:
+    return str(grant.get("revokedAt") or grant.get("expiresAt") or "")
+
+
+def prune_owner_grants(container: Container, owner_uid: str, now: datetime) -> list[str]:
+    """Delete (with notes) the owner's inactive grants that ended before the retention cutoff, and the oldest
+    inactive ones so that a new grant fits under `PASSPORT_MAX_STORED`. Reads at most that many grants."""
+    settings = container.settings
+    now_iso = iso(now)
+    grants = container.store.list_grants_for_owner(owner_uid, limit=settings.passport_max_stored)  # newest first
+    inactive = [g for g in grants if effective_status(g, now_iso) != "active"]
+    cutoff = iso(now - timedelta(days=settings.passport_retention_days))
+    doomed = [g["id"] for g in inactive if _ended_at(g) <= cutoff]
+    for grant in reversed(inactive):  # oldest first
+        if len(grants) - len(doomed) < settings.passport_max_stored:
+            break
+        if grant["id"] not in doomed:
+            doomed.append(grant["id"])
+    if doomed:
+        container.store.delete_grants(doomed)
+        log.info("passports_pruned", extra={"event": "passports_pruned", "count": len(doomed)})
+    return doomed
+
+
 def create_passport(container: Container, principal: Principal, body: PassportCreateIn) -> Doc:
-    store, uid = container.store, principal.uid
+    store, uid, settings = container.store, principal.uid, container.settings
     now = container.now()
     now_iso = iso(now)
-    active = [g for g in store.list_grants_for_owner(uid) if effective_status(g, now_iso) == "active"]
-    if len(active) >= container.settings.passport_max_active:
+    if store.count_active_grants_for_owner(uid, now_iso) >= settings.passport_max_active:
         raise Conflict("You have reached the maximum number of active share links. Revoke one before creating another.")
     ids = list(body.assessment_ids) if body.scope == "selected" else []
     for index, assessment_id in enumerate(ids):
         if store.get_assessment(uid, assessment_id, include_replay=False) is None:
             raise ValidationFailed.at(f"assessmentIds.{index}", "Unknown assessment.")
+    prune_owner_grants(container, uid, now)
     token = new_passport_token()
     grant: Doc = {
         "id": token_hash(token),
@@ -73,9 +106,18 @@ def create_passport(container: Container, principal: Principal, body: PassportCr
     return public_grant(grant, now_iso, token=token)
 
 
-def list_passports(container: Container, principal: Principal) -> Doc:
+def list_passports(
+    container: Container, principal: Principal, limit: int = LIST_PAGE_MAX, cursor: str | None = None
+) -> Doc:
+    """Newest first, one page. The stored cap keeps an owner's grants within one default page."""
     now_iso = iso(container.now())
-    return {"items": [public_grant(g, now_iso) for g in container.store.list_grants_for_owner(principal.uid)]}
+    after = decode_cursor(cursor) if cursor else None
+    grants = container.store.list_grants_for_owner(principal.uid, limit=limit + 1, after=after)
+    next_cursor = None
+    if len(grants) > limit:
+        grants = grants[:limit]
+        next_cursor = encode_cursor(grants[-1]["createdAt"], grants[-1]["id"])
+    return {"items": [public_grant(g, now_iso) for g in grants], "nextCursor": next_cursor}
 
 
 def owner_grant(container: Container, principal: Principal, grant_id: str) -> Doc:
@@ -91,7 +133,28 @@ def revoke_passport(container: Container, principal: Principal, grant_id: str) -
     if grant.get("status") != "revoked":
         grant = container.store.update_grant(grant_id, {"status": "revoked", "revokedAt": now_iso}) or grant
         log.info("passport_revoked", extra={"event": "passport_revoked"})
+    # Nobody can read a revoked grant's notes again, so they are not kept (idempotent for retries).
+    container.store.delete_notes(grant_id)
     return public_grant(grant, now_iso)
+
+
+def revoke_all_passports(container: Container, principal: Principal) -> Doc:
+    """Revoke every grant the owner has (for example after recovering the account) and delete their notes."""
+    now_iso = iso(container.now())
+    grants: list[Doc] = []
+    after: tuple[str, str] | None = None
+    while True:
+        page = container.store.list_grants_for_owner(principal.uid, limit=LIST_PAGE_MAX, after=after)
+        grants.extend(page)
+        if len(page) < LIST_PAGE_MAX:
+            break
+        after = (page[-1]["createdAt"], page[-1]["id"])
+    active = sum(1 for g in grants if effective_status(g, now_iso) == "active")
+    container.store.revoke_grants_for_owner(principal.uid, now_iso)
+    for grant in grants:
+        container.store.delete_notes(grant["id"])
+    log.info("passports_revoked_all", extra={"event": "passports_revoked_all", "count": active})
+    return {"revoked": active}
 
 
 def claim_passport(container: Container, principal: Principal, token: str) -> Doc:

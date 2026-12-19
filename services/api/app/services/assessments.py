@@ -30,6 +30,7 @@ log = logging.getLogger("moveguard.assessments")
 _TOLERANCE = {"deg": 0.5, "ratio": 0.01, "ll": 0.01, "hw": 0.01, "s": 0.034, "percent": 1.0, "spm": 1.0}
 
 REVIEW_PUBLIC_FIELDS = ("id", "assessmentId", "createdAt", "decision", "overrideCategory", "rationale", "reviewerLabel")
+MAX_REVIEWS_PER_ASSESSMENT = 50
 
 
 def public_review(review: Doc) -> Doc:
@@ -149,7 +150,8 @@ def create_assessment(container: Container, principal: Principal, body: Assessme
 
 
 def with_review(container: Container, uid: str, record: Doc) -> Doc:
-    reviews = container.store.list_reviews(uid, record["id"])
+    """Attach the latest clinician review (one per grant and assessment is stored; reads stay bounded)."""
+    reviews = container.store.list_reviews(uid, assessment_ids=[record["id"]], limit=MAX_REVIEWS_PER_ASSESSMENT)
     if reviews:
         record["review"] = public_review(reviews[-1])
     return record

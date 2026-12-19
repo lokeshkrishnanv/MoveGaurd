@@ -14,11 +14,23 @@
     ./infra/cloudrun/deploy.ps1 monitor   # uptime checks (alert policies: docs/DEPLOYMENT.md)
     ./infra/cloudrun/deploy.ps1 all       # build + deploy
 
+  "deploy" first checks that the live Cloud Firestore rules equal firebase/firestore.rules
+  (infra/cloudrun/check-firestore-rules.mjs, needs node) and stops when they do not.
+
   Configuration comes from the same environment variables as deploy.sh: PROJECT_ID (required),
   REGION, REPOSITORY, TAG, LANDING_URL, APP_URL, API_URL, FIREBASE_API_KEY, FIREBASE_APP_ID,
-  FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, SUPPORT_EMAIL, ALLOWED_ORIGINS, API_ENV_FILE,
-  API_BUILD_CONTEXT, API_MIN_INSTANCES, API_MAX_INSTANCES, WEB_MAX_INSTANCES, and GEMINI_API_KEY /
-  ELEVENLABS_API_KEY (read only by "setup" to add secret versions; never printed).
+  FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, SUPPORT_EMAIL, ALLOWED_ORIGINS,
+  API_BEHIND_LOAD_BALANCER, API_ENV_FILE, API_BUILD_CONTEXT, API_MIN_INSTANCES, API_MAX_INSTANCES,
+  WEB_MAX_INSTANCES, and GEMINI_API_KEY / ELEVENLABS_API_KEY (read only by "setup" to add secret
+  versions; never printed).
+
+  ALLOWED_ORIGINS is required by "deploy" and has no default: the exact origin(s) of the web app that calls
+  the API, comma-separated (for example https://moveguard-app.vercel.app).
+
+  API_BEHIND_LOAD_BALANCER=true: an external Application Load Balancer (serverless NEG) fronts the
+  API (docs/DEPLOYMENT.md section 6). The API then accepts traffic only through the load balancer
+  (ingress internal-and-cloud-load-balancing) and trusts two X-Forwarded-For hops; API_URL must be
+  the load balancer's URL. Default false: browsers call the API's own URL (ingress all, one hop).
 #>
 [CmdletBinding()]
 param(
@@ -76,12 +88,24 @@ if (-not $ProjectId) { throw 'Set $env:PROJECT_ID first.' }
 $Region = Get-Setting 'REGION' 'europe-west1'
 $Repository = Get-Setting 'REPOSITORY' 'moveguard'
 $Registry = "${Region}-docker.pkg.dev/${ProjectId}/${Repository}"
-$ApiBuildContext = (Get-Setting 'API_BUILD_CONTEXT' 'services/api').TrimEnd('/')
+$ApiBuildContext = (Get-Setting 'API_BUILD_CONTEXT' '.').TrimEnd('/')
+if (-not $ApiBuildContext) { $ApiBuildContext = '.' }
 $FirebaseProjectId = Get-Setting 'FIREBASE_PROJECT_ID' $ProjectId
 $FirebaseAuthDomain = Get-Setting 'FIREBASE_AUTH_DOMAIN' "${FirebaseProjectId}.firebaseapp.com"
 $SaApi = "moveguard-api@${ProjectId}.iam.gserviceaccount.com"
 $SaWeb = "moveguard-web@${ProjectId}.iam.gserviceaccount.com"
 $Secrets = @('GEMINI_API_KEY', 'ELEVENLABS_API_KEY')
+# Custom role for the API identity: read Firebase Auth users (ID token revocation checks) and delete them
+# (DELETE /v1/me). Nothing that can set custom claims or change sign-in settings.
+$ApiAuthRole = 'moveguardApiAuthUsers'
+$ApiAuthPermissions = 'firebaseauth.users.get,firebaseauth.users.delete'
+# API settings that Invoke-Deploy writes itself (API_ENV_FILE must not repeat them), and emulator switches
+# that must never reach production (FIREBASE_AUTH_EMULATOR_HOST turns off token signature checks).
+$ManagedApiKeys = '^\s*(ENVIRONMENT|FIREBASE_PROJECT_ID|ALLOWED_ORIGINS|TRUSTED_PROXY_HOPS|[A-Z_]*_EMULATOR_HOST)\s*:'
+$behind = (Get-Setting 'API_BEHIND_LOAD_BALANCER' 'false').ToLowerInvariant()
+if (@('true', '1', 'yes') -contains $behind) { $ApiBehindLoadBalancer = $true }
+elseif (@('false', '0', 'no') -contains $behind) { $ApiBehindLoadBalancer = $false }
+else { throw 'API_BEHIND_LOAD_BALANCER must be true or false' }
 
 $Tag = Get-Setting 'TAG'
 if (-not $Tag -and (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -98,13 +122,16 @@ $script:ApiUrl = ''
 $script:AllowedOrigins = ''
 
 function Resolve-Urls {
+  if ($ApiBehindLoadBalancer -and -not (Get-Setting 'API_URL')) {
+    throw "API_BEHIND_LOAD_BALANCER=true needs API_URL (the load balancer's https URL): the API's run.app URL refuses direct requests"
+  }
   $number = "$(Invoke-Gcloud -Arguments @('projects', 'describe', $ProjectId, '--format=value(projectNumber)') | Select-Object -First 1)".Trim()
   if (-not $number) { throw 'Could not read the project number.' }
   # Deterministic Cloud Run URLs: https://SERVICE-PROJECT_NUMBER.REGION.run.app
   $script:LandingUrl = (Get-Setting 'LANDING_URL' "https://moveguard-landing-${number}.${Region}.run.app").TrimEnd('/')
   $script:AppUrl = (Get-Setting 'APP_URL' "https://moveguard-app-${number}.${Region}.run.app").TrimEnd('/')
   $script:ApiUrl = (Get-Setting 'API_URL' "https://moveguard-api-${number}.${Region}.run.app").TrimEnd('/')
-  $script:AllowedOrigins = Get-Setting 'ALLOWED_ORIGINS' $script:AppUrl
+  $script:AllowedOrigins = Get-Setting 'ALLOWED_ORIGINS'
   Write-Step "landing=$($script:LandingUrl) app=$($script:AppUrl) api=$($script:ApiUrl)"
 }
 
@@ -155,6 +182,27 @@ function ConvertTo-YamlScalar {
   return "'" + $Value.Replace("'", "''") + "'"
 }
 
+# The live Cloud Firestore rules must be exactly firebase/firestore.rules (deny all client access)
+# before the API goes live: a database left with console defaults (test mode) is open to anyone.
+function Assert-FirestoreRules {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    throw 'node not found: it is needed to compare the live Firestore rules with firebase/firestore.rules'
+  }
+  Write-Step "Checking that the live Firestore rules of $FirebaseProjectId match firebase/firestore.rules"
+  $token = "$(Invoke-Gcloud -Arguments @('auth', 'print-access-token') -Quiet | Select-Object -First 1)".Trim()
+  $env:GOOGLE_OAUTH_ACCESS_TOKEN = $token
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & node 'infra/cloudrun/check-firestore-rules.mjs' $FirebaseProjectId
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previous
+    Remove-Item -Path Env:GOOGLE_OAUTH_ACCESS_TOKEN -ErrorAction SilentlyContinue
+  }
+  if ($code -ne 0) { throw "Not deploying: deploy the repository's Firestore rules first (docs/DEPLOYMENT.md)." }
+}
+
 function Submit-Build {
   param([string]$Name, [string]$Dockerfile, [string]$Context)
   $pairs = @("_IMAGE=${Registry}/${Name}:${Tag}", "_DOCKERFILE=$Dockerfile", "_CONTEXT=$Context")
@@ -191,7 +239,8 @@ function Invoke-Setup {
   Write-Step 'Enabling APIs'
   Invoke-Gcloud -Arguments @('services', 'enable', 'run.googleapis.com', 'artifactregistry.googleapis.com',
     'cloudbuild.googleapis.com', 'secretmanager.googleapis.com', 'firestore.googleapis.com',
-    'identitytoolkit.googleapis.com', 'monitoring.googleapis.com', 'logging.googleapis.com', '--project', $ProjectId)
+    'firebaserules.googleapis.com', 'iam.googleapis.com', 'identitytoolkit.googleapis.com',
+    'monitoring.googleapis.com', 'logging.googleapis.com', '--project', $ProjectId)
 
   Write-Step "Artifact Registry repository $Repository ($Region)"
   if (-not (Test-Gcloud -Arguments @('artifacts', 'repositories', 'describe', $Repository, '--location', $Region, '--project', $ProjectId))) {
@@ -207,14 +256,28 @@ function Invoke-Setup {
   # Firestore read/write: the API is the only writer (clients are denied by firestore.rules).
   $null = Invoke-Gcloud -Arguments @('projects', 'add-iam-policy-binding', $ProjectId, '--member', "serviceAccount:$SaApi",
     '--role', 'roles/datastore.user', '--condition', 'None') -Quiet
-  # Firebase Authentication admin: verify ID tokens with revocation checks, read custom claims,
-  # revoke sessions and delete accounts (DELETE /v1/me).
+  # Firebase Authentication: only read users (revocation checks when verifying ID tokens) and delete them
+  # (DELETE /v1/me). Not roles/firebaseauth.admin: with it, anyone who took over the API runtime could give
+  # an account the verified-clinician claims or change the sign-in settings. Claims are set by an operator
+  # with their own credentials (services/api/scripts/set_clinician_claims.py).
+  if (Test-Gcloud -Arguments @('iam', 'roles', 'describe', $ApiAuthRole, '--project', $ProjectId)) {
+    $null = Invoke-Gcloud -Arguments @('iam', 'roles', 'update', $ApiAuthRole, '--project', $ProjectId,
+      '--permissions', $ApiAuthPermissions, '--quiet') -Quiet
+  } else {
+    $null = Invoke-Gcloud -Arguments @('iam', 'roles', 'create', $ApiAuthRole, '--project', $ProjectId, '--stage', 'GA',
+      '--title', 'MoveGuard API: Firebase Auth users read and delete', '--permissions', $ApiAuthPermissions) -Quiet
+  }
   $null = Invoke-Gcloud -Arguments @('projects', 'add-iam-policy-binding', $ProjectId, '--member', "serviceAccount:$SaApi",
-    '--role', 'roles/firebaseauth.admin', '--condition', 'None') -Quiet
+    '--role', "projects/$ProjectId/roles/$ApiAuthRole", '--condition', 'None') -Quiet
+  # Earlier versions of this script granted the broad admin role; take it away.
+  $null = Invoke-Gcloud -Arguments @('projects', 'remove-iam-policy-binding', $ProjectId, '--member', "serviceAccount:$SaApi",
+    '--role', 'roles/firebaseauth.admin', '--condition', 'None') -AllowFailure -Quiet
 
   Write-Step 'Secret Manager secrets'
   foreach ($secret in $Secrets) { Initialize-Secret -Name $secret }
-  Write-Step 'Setup done. Deploy Firestore rules and indexes with the Firebase CLI (docs/DEPLOYMENT.md).'
+  Write-Step 'Setup done. Create the (default) Firestore database in production mode (deny all), then deploy'
+  Write-Step "the repository's rules and indexes (deploy refuses to continue until the live rules match):"
+  Write-Step "  npx firebase-tools deploy --only firestore:rules,firestore:indexes --config firebase/firebase.json --project $FirebaseProjectId"
 }
 
 function Invoke-Build {
@@ -224,22 +287,40 @@ function Invoke-Build {
   }
   Submit-Build -Name 'landing' -Dockerfile 'infra/landing.Dockerfile' -Context '.'
   Submit-Build -Name 'app' -Dockerfile 'infra/app.Dockerfile' -Context '.'
-  # Use API_BUILD_CONTEXT=. if services/api/Dockerfile expects the repository root as its context.
+  # The API image copies services/api and packages/core/data, so its context is the repository root.
   Submit-Build -Name 'api' -Dockerfile 'services/api/Dockerfile' -Context $ApiBuildContext
 }
 
 function Invoke-Deploy {
+  if (-not (Get-Setting 'ALLOWED_ORIGINS')) {
+    throw 'Set ALLOWED_ORIGINS to the exact origin(s) of the web app that calls the API (for example https://moveguard-app.vercel.app)'
+  }
   Resolve-Urls
+  Assert-FirestoreRules
+
+  # Behind the load balancer the API must not be reachable directly: with two trusted hops, a direct
+  # caller could otherwise prepend an X-Forwarded-For entry of its choice and pick its rate-limit key.
+  $ingress = 'all'
+  $hops = '1'
+  if ($ApiBehindLoadBalancer) {
+    $ingress = 'internal-and-cloud-load-balancing'
+    $hops = '2'
+  }
 
   $lines = @(
     "ENVIRONMENT: $(ConvertTo-YamlScalar 'production')",
     "FIREBASE_PROJECT_ID: $(ConvertTo-YamlScalar $FirebaseProjectId)",
-    "ALLOWED_ORIGINS: $(ConvertTo-YamlScalar $script:AllowedOrigins)"
+    "ALLOWED_ORIGINS: $(ConvertTo-YamlScalar $script:AllowedOrigins)",
+    "TRUSTED_PROXY_HOPS: $(ConvertTo-YamlScalar $hops)"
   )
   $extra = Get-Setting 'API_ENV_FILE'
   if ($extra) {
     if (-not (Test-Path -LiteralPath $extra)) { throw "API_ENV_FILE not found: $extra" }
-    $lines += @(Get-Content -LiteralPath $extra | Where-Object { $_ -notmatch '^\s*(#|$)' })
+    $extraLines = @(Get-Content -LiteralPath $extra | Where-Object { $_ -notmatch '^\s*(#|$)' })
+    if (@($extraLines | Where-Object { $_ -match $ManagedApiKeys }).Count -gt 0) {
+      throw 'API_ENV_FILE must not set ENVIRONMENT, FIREBASE_PROJECT_ID, ALLOWED_ORIGINS, TRUSTED_PROXY_HOPS or *_EMULATOR_HOST'
+    }
+    $lines += $extraLines
   }
   $envFile = [System.IO.Path]::GetTempFileName()
   try {
@@ -262,7 +343,7 @@ function Invoke-Deploy {
         '--service-account', $SaApi,
         '--port', '8080', '--cpu', '1', '--memory', '1Gi', '--concurrency', '20', '--timeout', '60', '--cpu-boost',
         '--min-instances', (Get-Setting 'API_MIN_INSTANCES' '0'), '--max-instances', (Get-Setting 'API_MAX_INSTANCES' '10'),
-        '--ingress', 'all', '--allow-unauthenticated',
+        '--ingress', $ingress, '--allow-unauthenticated',
         '--env-vars-file', $envFile) + $secretArgs)
   } finally {
     Remove-Item -LiteralPath $envFile -Force -ErrorAction SilentlyContinue

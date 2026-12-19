@@ -1,4 +1,4 @@
-"""Security headers, error envelope, body limits (declared and streamed), CORS, no value echo."""
+"""Security headers, error envelope, body limits (declared and streamed), CORS, no value echo, start-up guards."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import asyncio
 import json
 import logging
 
+import pytest
+
+from app.main import create_app
 from app.middleware.body_limit import BodyLimitMiddleware
-from tests.helpers import auth, submission
+from app.store import InMemoryStore
+from tests.helpers import FakeAccounts, auth, submission
 
 EXPECTED_HEADERS = {
     "x-content-type-options": "nosniff",
@@ -118,6 +122,35 @@ def test_validation_errors_never_echo_submitted_values(client):
     assert {d["path"] for d in body["details"]} >= {"protocolVersion", "frames.landmarks", "video.fpsEstimate"}
     assert all(set(d) == {"path", "issue"} for d in body["details"])
     assert "SECRET" not in response.text and "987.654" not in response.text and "123456" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("variable", "environment", "k_service"),
+    [
+        ("FIREBASE_AUTH_EMULATOR_HOST", "production", None),
+        ("FIRESTORE_EMULATOR_HOST", "production", None),
+        ("FIREBASE_AUTH_EMULATOR_HOST", "staging", "moveguard-api"),  # any Cloud Run service counts as production
+    ],
+)
+def test_refuses_to_start_in_production_with_firebase_emulator_variables(
+    make_settings, monkeypatch, variable, environment, k_service
+):
+    """With FIREBASE_AUTH_EMULATOR_HOST the Admin SDK accepts unsigned, expired tokens with any uid and claims."""
+    monkeypatch.setenv(variable, "127.0.0.1:9099")
+    if k_service:
+        monkeypatch.setenv("K_SERVICE", k_service)
+    else:
+        monkeypatch.delenv("K_SERVICE", raising=False)
+    settings = make_settings(environment=environment, allowed_origins="https://app.example.test")
+    with pytest.raises(RuntimeError, match=variable):
+        create_app(settings, store=InMemoryStore(), accounts=FakeAccounts())
+
+
+def test_emulator_variables_are_allowed_for_local_development(make_settings, monkeypatch):
+    monkeypatch.setenv("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    for environment in ("development", "test"):
+        create_app(make_settings(environment=environment), store=InMemoryStore(), accounts=FakeAccounts())
 
 
 def test_cors_allows_only_configured_origins(client):

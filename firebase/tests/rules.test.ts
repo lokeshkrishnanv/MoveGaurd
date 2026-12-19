@@ -1,6 +1,12 @@
 /**
  * Emulator tests for firebase/firestore.rules, written with @firebase/rules-unit-testing v6.
  *
+ * The rules deny every client read and write: the API reads and writes everything through the Admin
+ * SDK after its own checks, and no MoveGuard client uses the Firestore SDK. The documents seeded below
+ * have the shapes the API writes (services/api/app/store/firestore.py): ISO-8601 string timestamps,
+ * reviews with the internal grantId field, grants with the owner's uid, private label and clinician binding.
+ * One grant also stores a Firestore timestamp, to show that no storage format opens a grant.
+ *
  * They need the Cloud Firestore emulator, which needs a Java runtime and firebase-tools. From the
  * repository root:
  *
@@ -19,7 +25,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import {
   assertFails,
-  assertSucceeds,
   initializeTestEnvironment,
   type RulesTestEnvironment,
   type TokenOptions,
@@ -38,20 +43,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const ALICE = 'alice-uid'; // athlete who owns the data and the passports
 const BOB = 'bob-uid'; // another athlete
-const CLIN = 'clin-uid'; // verified clinician that some of Alice's grants are bound to
-const CLIN_OTHER = 'clin-other-uid'; // verified clinician bound to a different grant
+const CLIN = 'clin-uid'; // verified clinician that Alice's grants are bound to
 
-const VERIFIED_CLINICIAN: TokenOptions = { role: 'clinician', clinicianVerified: true };
+// Claims set by services/api/scripts/set_clinician_claims.py on a verified email address.
+const VERIFIED_CLINICIAN: TokenOptions = {
+  role: 'clinician',
+  clinicianVerified: true,
+  email: 'clin@example.test',
+  email_verified: true,
+};
 
 // Production ids are sha256(token); the rules do not depend on the id format.
 const GRANT = {
-  active: 'grant-active',
-  expired: 'grant-expired',
-  revoked: 'grant-revoked',
-  unclaimed: 'grant-unclaimed',
-  otherClinician: 'grant-other-clinician',
-  stringExpiry: 'grant-string-expiry',
-  missing: 'grant-does-not-exist',
+  isoExpiry: 'grant-iso-expiry', // what the API writes
+  timestampExpiry: 'grant-timestamp-expiry', // a storage format the API never writes
 } as const;
 
 let env: RulesTestEnvironment | undefined;
@@ -61,21 +66,29 @@ function testEnv(): RulesTestEnvironment {
   return env;
 }
 
+const iso = (ms: number): string => new Date(ms).toISOString();
 const anonymous = (): Db => testEnv().unauthenticatedContext().firestore();
 const signedInAs = (uid: string, claims?: TokenOptions): Db => testEnv().authenticatedContext(uid, claims).firestore();
-const clinician = (uid: string = CLIN): Db => signedInAs(uid, VERIFIED_CLINICIAN);
+const owner = (): Db => signedInAs(ALICE, { email: 'alice@example.test', email_verified: true });
+const clinician = (): Db => signedInAs(CLIN, VERIFIED_CLINICIAN);
 
+/** A claimed, active, unexpired grant as FirestoreStore.create_grant and claim_grant write it. */
 function passportGrant(overrides: DocData = {}): DocData {
-  const { Timestamp } = firebase.firestore;
+  const now = Date.now();
   return {
+    id: GRANT.isoExpiry,
     ownerUid: ALICE,
+    createdAt: iso(now),
+    expiresAt: iso(now + 7 * DAY_MS),
+    status: 'active',
     scope: 'all',
     assessmentIds: [],
     include: { displayName: true, activityContexts: false, experienceLevel: false },
-    createdAt: Timestamp.now(),
-    expiresAt: Timestamp.fromMillis(Date.now() + 7 * DAY_MS),
-    status: 'active',
     clinicianUid: CLIN,
+    claimedAt: iso(now),
+    lastViewedAt: null,
+    revokedAt: null,
+    label: 'Dr Smith - knee (private label)',
     ...overrides,
   };
 }
@@ -84,28 +97,46 @@ function passportGrant(overrides: DocData = {}): DocData {
 async function seed(): Promise<void> {
   await testEnv().withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
-    const { Timestamp } = firebase.firestore;
-    const now = Timestamp.now();
+    const now = iso(Date.now());
 
-    await db.doc(`users/${ALICE}`).set({ profile: { displayName: 'Alice' }, createdAt: now });
-    await db.doc(`users/${ALICE}/assessments/a1`).set({ type: 'squat', status: 'completed', createdAt: now });
-    await db.doc(`users/${ALICE}/routineLogs/l1`).set({ routineId: 'r1', startedAt: now });
-    await db.doc(`users/${ALICE}/routines/r1/history/h1`).set({ note: 'nested two levels down' });
+    await db.doc(`users/${ALICE}`).set({ profile: { displayName: 'Alice' }, createdAt: now, updatedAt: now });
+    await db.doc(`users/${ALICE}/assessments/a1`).set({
+      id: 'a1',
+      clientSessionId: '1b4e28ba-2fa1-41d2-883f-0016d3cca427',
+      type: 'squat',
+      view: 'frontal',
+      createdAt: now,
+      status: 'completed',
+      summary: { id: 'a1', type: 'squat', status: 'completed' },
+      record: { id: 'a1', type: 'squat', painReported: true },
+      replayChunks: 1,
+      replayEncoding: 'zlib+json',
+    });
+    await db.doc(`users/${ALICE}/assessments/a1/replay/0`).set({ i: 0, data: 'compressed-bytes' });
+    await db.doc(`users/${ALICE}/routines/r1`).set({ id: 'r1', createdAt: now, source: 'planner' });
+    await db.doc(`users/${ALICE}/routineLogs/l1`).set({ id: 'l1', routineId: 'r1', startedAt: now });
+    // The review as the API stores it: with the internal grantId the API never returns.
+    await db.doc(`users/${ALICE}/reviews/rv1`).set({
+      id: 'rv1',
+      assessmentId: 'a1',
+      createdAt: now,
+      decision: 'agree',
+      rationale: 'Looks controlled.',
+      reviewerLabel: 'Your clinician',
+      grantId: GRANT.isoExpiry,
+    });
     await db.doc(`users/${BOB}`).set({ profile: { displayName: 'Bob' }, createdAt: now });
 
-    const { clinicianUid: _unbound, ...unclaimed } = passportGrant();
     const grants: Record<string, DocData> = {
-      [GRANT.active]: passportGrant(),
-      [GRANT.expired]: passportGrant({ expiresAt: Timestamp.fromMillis(Date.now() - DAY_MS) }),
-      [GRANT.revoked]: passportGrant({ status: 'revoked' }),
-      [GRANT.unclaimed]: unclaimed,
-      [GRANT.otherClinician]: passportGrant({ clinicianUid: CLIN_OTHER }),
-      // ISO strings are the wire format, not the storage format: the rules require a timestamp.
-      [GRANT.stringExpiry]: passportGrant({ expiresAt: new Date(Date.now() + 7 * DAY_MS).toISOString() }),
+      [GRANT.isoExpiry]: passportGrant(),
+      [GRANT.timestampExpiry]: passportGrant({
+        id: GRANT.timestampExpiry,
+        expiresAt: firebase.firestore.Timestamp.fromMillis(Date.now() + 7 * DAY_MS),
+      }),
     };
     for (const [id, data] of Object.entries(grants)) {
       await db.doc(`passports/${id}`).set(data);
-      await db.doc(`passports/${id}/notes/n1`).set({ text: 'Clinician note', createdAt: now });
+      await db.doc(`passports/${id}/notes/n1`).set({ id: 'n1', text: 'Clinician note', createdAt: now });
     }
   });
 }
@@ -126,144 +157,84 @@ describe.skipIf(!EMULATOR_AVAILABLE)('firestore.rules (Firestore emulator)', () 
   });
 
   describe('users/{uid} and everything below it', () => {
-    it('lets the owner read their profile document', async () => {
-      await assertSucceeds(signedInAs(ALICE).doc(`users/${ALICE}`).get());
-    });
-
-    it('lets the owner read documents in their subcollections at any depth', async () => {
-      const db = signedInAs(ALICE);
-      await assertSucceeds(db.doc(`users/${ALICE}/assessments/a1`).get());
-      await assertSucceeds(db.doc(`users/${ALICE}/routineLogs/l1`).get());
-      await assertSucceeds(db.doc(`users/${ALICE}/routines/r1/history/h1`).get());
-    });
-
-    it('lets the owner list their own subcollections', async () => {
-      await assertSucceeds(signedInAs(ALICE).collection(`users/${ALICE}/assessments`).get());
-      await assertSucceeds(signedInAs(ALICE).collection(`users/${ALICE}/routineLogs`).orderBy('startedAt', 'desc').get());
-    });
-
-    it('denies another signed-in user', async () => {
-      const db = signedInAs(BOB);
+    it('denies the owner direct reads of their own profile and data (the API serves them)', async () => {
+      const db = owner();
       await assertFails(db.doc(`users/${ALICE}`).get());
       await assertFails(db.doc(`users/${ALICE}/assessments/a1`).get());
-      await assertFails(db.collection(`users/${ALICE}/assessments`).get());
+      await assertFails(db.doc(`users/${ALICE}/assessments/a1/replay/0`).get());
+      await assertFails(db.doc(`users/${ALICE}/routines/r1`).get());
+      await assertFails(db.doc(`users/${ALICE}/routineLogs/l1`).get());
     });
 
-    it('denies unauthenticated clients', async () => {
-      await assertFails(anonymous().doc(`users/${ALICE}`).get());
-      await assertFails(anonymous().doc(`users/${ALICE}/assessments/a1`).get());
+    it('denies the owner the stored review, which holds the internal grantId', async () => {
+      await assertFails(owner().doc(`users/${ALICE}/reviews/rv1`).get());
+      await assertFails(owner().collection(`users/${ALICE}/reviews`).get());
     });
 
-    it('denies listing the users collection', async () => {
-      await assertFails(signedInAs(ALICE).collection('users').get());
+    it('denies the owner listing their own subcollections', async () => {
+      await assertFails(owner().collection(`users/${ALICE}/assessments`).get());
+      await assertFails(owner().collection(`users/${ALICE}/routineLogs`).orderBy('startedAt', 'desc').get());
     });
 
-    it('denies a verified clinician direct access to athlete data (the API mediates it)', async () => {
-      await assertFails(clinician().doc(`users/${ALICE}`).get());
-      await assertFails(clinician().doc(`users/${ALICE}/assessments/a1`).get());
-    });
-  });
-
-  describe('client writes', () => {
-    it('denies the owner creating, updating or deleting their profile', async () => {
-      const db = signedInAs(ALICE);
-      await assertFails(db.doc(`users/${ALICE}`).set({ profile: { displayName: 'Mallory' } }));
-      await assertFails(db.doc(`users/${ALICE}`).update({ 'profile.displayName': 'Mallory' }));
-      await assertFails(db.doc(`users/${ALICE}`).delete());
-      await assertFails(signedInAs('new-user-uid').doc('users/new-user-uid').set({ createdAt: 'now' }));
-    });
-
-    it('denies the owner writing their own subcollections', async () => {
-      const db = signedInAs(ALICE);
-      await assertFails(db.doc(`users/${ALICE}/assessments/forged`).set({ type: 'squat', status: 'completed' }));
-      await assertFails(db.doc(`users/${ALICE}/assessments/a1`).update({ status: 'completed' }));
-      await assertFails(db.doc(`users/${ALICE}/assessments/a1`).delete());
-      await assertFails(db.collection(`users/${ALICE}/routineLogs`).add({ startedAt: 'now' }));
-    });
-
-    it('denies creating or changing passports, including by the bound clinician', async () => {
-      await assertFails(signedInAs(ALICE).doc('passports/forged').set(passportGrant()));
-      await assertFails(clinician().doc(`passports/${GRANT.active}`).update({ status: 'active' }));
-      await assertFails(clinician().doc(`passports/${GRANT.expired}`).update({ expiresAt: 'later' }));
-      await assertFails(clinician().doc(`passports/${GRANT.active}`).delete());
-    });
-
-    it('denies writing clinician notes from a client, even for an open grant', async () => {
-      const notes = clinician().collection(`passports/${GRANT.active}/notes`);
-      await assertFails(notes.add({ text: 'Written from the browser' }));
-      await assertFails(notes.doc('n1').update({ text: 'Edited' }));
-      await assertFails(notes.doc('n1').delete());
-    });
-
-    it('denies unauthenticated writes and writes to unknown collections', async () => {
-      await assertFails(anonymous().doc(`users/${ALICE}`).set({ profile: {} }));
-      await assertFails(signedInAs(ALICE).doc('settings/global').set({ open: true }));
+    it('denies other signed-in users, verified clinicians and unauthenticated clients', async () => {
+      for (const db of [signedInAs(BOB), clinician(), anonymous()]) {
+        await assertFails(db.doc(`users/${ALICE}`).get());
+        await assertFails(db.doc(`users/${ALICE}/assessments/a1`).get());
+        await assertFails(db.collection(`users/${ALICE}/assessments`).get());
+      }
+      await assertFails(owner().collection('users').get());
     });
   });
 
   describe('passports/{grantId} and passports/{grantId}/notes/**', () => {
-    it('lets the bound, verified clinician read an active, unexpired grant and its notes', async () => {
-      const db = clinician();
-      await assertSucceeds(db.doc(`passports/${GRANT.active}`).get());
-      await assertSucceeds(db.doc(`passports/${GRANT.active}/notes/n1`).get());
-      await assertSucceeds(db.collection(`passports/${GRANT.active}/notes`).get());
+    it('denies the bound, verified clinician the grant and its notes, whatever the type of expiresAt', async () => {
+      for (const id of Object.values(GRANT)) {
+        await assertFails(clinician().doc(`passports/${id}`).get());
+        await assertFails(clinician().doc(`passports/${id}/notes/n1`).get());
+        await assertFails(clinician().collection(`passports/${id}/notes`).get());
+      }
     });
 
-    it('denies an expired grant and its notes', async () => {
-      await assertFails(clinician().doc(`passports/${GRANT.expired}`).get());
-      await assertFails(clinician().doc(`passports/${GRANT.expired}/notes/n1`).get());
-      await assertFails(clinician().collection(`passports/${GRANT.expired}/notes`).get());
+    it('denies the owner and unauthenticated clients, and any listing', async () => {
+      await assertFails(owner().doc(`passports/${GRANT.isoExpiry}`).get());
+      await assertFails(owner().doc(`passports/${GRANT.isoExpiry}/notes/n1`).get());
+      await assertFails(owner().collection('passports').where('ownerUid', '==', ALICE).get());
+      await assertFails(clinician().collection('passports').where('clinicianUid', '==', CLIN).get());
+      await assertFails(anonymous().doc(`passports/${GRANT.isoExpiry}`).get());
+    });
+  });
+
+  describe('client writes', () => {
+    it('denies the owner creating, updating or deleting their profile and data', async () => {
+      const db = owner();
+      await assertFails(db.doc(`users/${ALICE}`).set({ profile: { displayName: 'Mallory' } }));
+      await assertFails(db.doc(`users/${ALICE}`).update({ 'profile.displayName': 'Mallory' }));
+      await assertFails(db.doc(`users/${ALICE}`).delete());
+      await assertFails(db.doc(`users/${ALICE}/assessments/forged`).set({ type: 'squat', status: 'completed' }));
+      await assertFails(db.doc(`users/${ALICE}/reviews/rv1`).delete());
+      await assertFails(db.collection(`users/${ALICE}/routineLogs`).add({ startedAt: 'now' }));
+      await assertFails(signedInAs('new-user-uid').doc('users/new-user-uid').set({ createdAt: 'now' }));
     });
 
-    it('denies a revoked grant and its notes', async () => {
-      await assertFails(clinician().doc(`passports/${GRANT.revoked}`).get());
-      await assertFails(clinician().doc(`passports/${GRANT.revoked}/notes/n1`).get());
+    it('denies creating or changing passports and notes, including by the bound clinician', async () => {
+      await assertFails(owner().doc('passports/forged').set(passportGrant({ id: 'forged' })));
+      await assertFails(owner().doc(`passports/${GRANT.isoExpiry}`).update({ status: 'revoked' }));
+      await assertFails(clinician().doc(`passports/${GRANT.isoExpiry}`).update({ expiresAt: 'later' }));
+      await assertFails(clinician().doc(`passports/${GRANT.isoExpiry}`).delete());
+      const notes = clinician().collection(`passports/${GRANT.isoExpiry}/notes`);
+      await assertFails(notes.add({ text: 'Written from the browser' }));
+      await assertFails(notes.doc('n1').update({ text: 'Edited' }));
     });
 
-    it('denies a grant bound to a different clinician', async () => {
-      await assertFails(clinician(CLIN).doc(`passports/${GRANT.otherClinician}`).get());
-      await assertFails(clinician(CLIN).doc(`passports/${GRANT.otherClinician}/notes/n1`).get());
-      await assertFails(clinician(CLIN_OTHER).doc(`passports/${GRANT.active}`).get());
-    });
-
-    it('denies a grant that no clinician has claimed yet', async () => {
-      await assertFails(clinician().doc(`passports/${GRANT.unclaimed}`).get());
-      await assertFails(clinician().doc(`passports/${GRANT.unclaimed}/notes/n1`).get());
-    });
-
-    it('denies a grant whose expiry is not stored as a timestamp', async () => {
-      await assertFails(clinician().doc(`passports/${GRANT.stringExpiry}`).get());
-    });
-
-    it('denies notes under a grant that does not exist', async () => {
-      await assertFails(clinician().doc(`passports/${GRANT.missing}/notes/n1`).get());
-    });
-
-    it('denies clinicians whose verification claims are missing or malformed', async () => {
-      const path = `passports/${GRANT.active}`;
-      await assertFails(signedInAs(CLIN, { role: 'clinician', clinicianVerified: false }).doc(path).get());
-      await assertFails(signedInAs(CLIN, { role: 'clinician' }).doc(path).get());
-      await assertFails(signedInAs(CLIN, { role: 'clinician', clinicianVerified: 'true' }).doc(path).get());
-      await assertFails(signedInAs(CLIN, { role: 'athlete', clinicianVerified: true }).doc(path).get());
-      await assertFails(signedInAs(CLIN).doc(path).get());
-      await assertFails(signedInAs(CLIN, { role: 'clinician', clinicianVerified: false }).doc(`${path}/notes/n1`).get());
-    });
-
-    it('denies the owner and unauthenticated clients direct reads (owners use the API)', async () => {
-      await assertFails(signedInAs(ALICE).doc(`passports/${GRANT.active}`).get());
-      await assertFails(signedInAs(ALICE).doc(`passports/${GRANT.active}/notes/n1`).get());
-      await assertFails(anonymous().doc(`passports/${GRANT.active}`).get());
-    });
-
-    it('denies unconstrained listing of passports, even for a verified clinician', async () => {
-      await assertFails(clinician().collection('passports').get());
-      await assertFails(signedInAs(ALICE).collection('passports').where('ownerUid', '==', ALICE).get());
+    it('denies unauthenticated writes and writes to unknown collections', async () => {
+      await assertFails(anonymous().doc(`users/${ALICE}`).set({ profile: {} }));
+      await assertFails(owner().doc('settings/global').set({ open: true }));
     });
   });
 
   describe('default deny', () => {
     it('denies reads of collections that have no rule', async () => {
-      await assertFails(signedInAs(ALICE).doc('settings/global').get());
+      await assertFails(owner().doc('settings/global').get());
       await assertFails(clinician().collection('auditLog').get());
     });
   });

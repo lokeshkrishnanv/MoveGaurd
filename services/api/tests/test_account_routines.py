@@ -59,8 +59,8 @@ def test_delete_account_requires_recent_auth_and_confirmation(harness):
     done = client.request("DELETE", "/v1/me", json={"confirm": "DELETE"}, headers=auth("athlete_a"))
     assert done.status_code == 200 and done.json() == {"deleted": True}
     assert harness.accounts.deleted == ["athleteA"]
-    assert harness.store.get_user("athleteA") is None and harness.store.list_assessments("athleteA") == []
-    assert harness.store.list_grants_for_owner("athleteA") == []
+    assert harness.store.get_user("athleteA") is None and harness.store.list_assessments("athleteA", limit=10) == []
+    assert harness.store.list_grants_for_owner("athleteA", limit=10) == []
 
 
 def test_baselines_rules_and_comparison(harness):

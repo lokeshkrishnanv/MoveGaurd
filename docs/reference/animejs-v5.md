@@ -634,6 +634,9 @@ A custom main loop (`engine.useDefaultMainLoop = false` with `engine.update(perf
 **Draggable:**
 - It uses mouse and touch events, and ignores only range inputs on grab. During a drag it sets inline `touch-action`, `pointer-events: none` and `z-index`.
 - `velocity` is an unsigned magnitude that is often 0 at release.
+- Calling `revert()` during an active touch drag leaves its scroll-blocking touch listeners on the trigger, so the page can no longer scroll. Call `handleUp()` first while `grabbed` (see `apps/landing/src/hero/drag.ts`).
+- Browsers send compatibility mouse events after a touch tap, which start a second grab. Ignore mouse presses shortly after a touch.
+- In jsdom, `requestAnimationFrame` timestamps come from a different clock and stall the engine; `apps/landing/src/hero/drag.test.ts` works around it with `vi.hoisted`.
 
 **Three.js adapter:** forgetting the import does nothing and raises no error; opacity needs `transparent`; shared materials change together; Group opacity does nothing; keep a single three copy.
 

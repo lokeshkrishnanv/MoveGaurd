@@ -1,7 +1,8 @@
 /**
  * Pointer input for the hanging object, in canvas px: grab (hit test against the projected object), drag
  * via the swing controller's spring, release with momentum, tap = push, and a gentle bounded influence of
- * nearby mouse movement. Pure TypeScript; the Hero feeds it DOM pointer events.
+ * nearby mouse movement. Pure TypeScript: the anime.js Draggable (drag.ts) feeds it grabs, drags and
+ * releases, and the hero's pointermove feeds the cursor influence.
  */
 import type { ObjectHit } from './bridge';
 import type { SwingController } from './physics/swing';
@@ -89,7 +90,10 @@ export class PointerSwing {
     if (!press) return;
     this.press = null;
     this.swing.release();
-    const tap = !press.moved && time - press.time <= TAP_MS;
+    // A release away from the press point is never a tap, even when no movement was reported on the way
+    // (the Draggable reports none until the pointer first moves sideways).
+    const moved = press.moved || Math.hypot(p.x - press.start.x, p.y - press.start.y) > TAP_SLOP;
+    const tap = !moved && time - press.time <= TAP_MS;
     if (!tap) return;
     const h = this.hit();
     // Side of the object's axis that was tapped (screen px): tapping its right side pushes it left.

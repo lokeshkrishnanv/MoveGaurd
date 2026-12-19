@@ -11,13 +11,14 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject, type SyntheticEvent } from 'react';
 import type { ModelQuality, VariationId } from '../models';
 import { createBridge, restWipe, stepAnalysis, writeClip } from './bridge';
+import { createObjectDrag, INTERACTIVE } from './drag';
 import { HeroContent, TITLE_ID } from './HeroContent';
 import { PointerSwing } from './interaction';
 import { computeLayout, swingAmplitudes, type HeroLayout, type HeroMode, type LayoutMeasure } from './layout';
 import { metaForLabel } from './objectLabel';
 import { setAccentVars, useHeroMotion, type MotionCallbacks } from './useHeroMotion';
 import { DEFAULT_VARIATION, HERO_VARIATIONS } from './variations';
-import type { Rect } from './wipe/geometry';
+import type { Rect, Vec2 } from './wipe/geometry';
 import './hero.css';
 
 const HeroScene = lazy(() => import('./scene/HeroScene'));
@@ -28,7 +29,30 @@ const STACKED_WINDOW_TOP = 56;
 const READY_TIMEOUT_MS = 6000;
 /** Longest wait for an incoming variation's meshes before the switch runs anyway (ms). */
 const SWITCH_WAIT_MS = 1200;
-const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="tab"], [tabindex]:not([tabindex="-1"])';
+
+/** Client px to canvas px (the wipe window), or null before the first layout. */
+function clientToCanvas(root: HTMLElement, layout: HeroLayout | null, x: number, y: number): Vec2 | null {
+  if (!layout) return null;
+  const r = root.getBoundingClientRect();
+  return { x: x - r.left - layout.window.x, y: y - r.top - layout.window.y };
+}
+
+/** Grab cursor on the hero: over the object (hover), holding it (drag) or neither. */
+function setGrab(root: HTMLElement, state: '' | 'hover' | 'drag'): void {
+  if (state) root.setAttribute('data-grab', state);
+  else root.removeAttribute('data-grab');
+}
+
+function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const on = () => setVisible(document.visibilityState !== 'hidden');
+    on();
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return visible;
+}
 
 function useMediaQuery(query: string): boolean {
   const get = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
@@ -114,6 +138,7 @@ export default function Hero() {
   const layerBRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const onScreen = useOnScreen(rootRef);
+  const pageVisible = usePageVisible();
 
   const [selected, setSelected] = useState<VariationId>(DEFAULT_VARIATION);
   const [shown, setShown] = useState<VariationId>(DEFAULT_VARIATION);
@@ -271,42 +296,34 @@ export default function Hero() {
     };
   }, [quality]);
 
-  // ── Pointer input (grab, drag, release, tap, cursor influence) ──
-  const toCanvas = (e: PointerEvent) => {
-    const r = rootRef.current!.getBoundingClientRect();
-    const w = bridge.layout?.window ?? { x: 0, y: 0 };
-    return { x: e.clientX - r.left - w.x, y: e.clientY - r.top - w.y };
-  };
-  const grabState = (state: '' | 'hover' | 'drag') => {
+  // ── Pointer input ──
+  // Grab, drag, release and tap come from the anime.js Draggable (drag.ts), which only reports the gesture:
+  // the simulation moves the object. It exists while the scene draws the object on screen in a visible
+  // page, and is rebuilt for each shown variation; each cleanup ends an active grab with its momentum.
+  useEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
-    if (state) root.setAttribute('data-grab', state);
-    else root.removeAttribute('data-grab');
-  };
-  const onPointerDown = (e: PointerEvent<HTMLElement>) => {
-    if (!objectAvailable || !bridge.layout || e.button > 0) return;
-    if ((e.target as Element).closest?.(INTERACTIVE)) return;
-    if (pointer.down(toCanvas(e), e.pointerType, e.timeStamp)) {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      if (e.pointerType === 'mouse') e.preventDefault();
-      grabState('drag');
-    }
-  };
+    const trigger = layerARef.current;
+    if (!root || !trigger || !objectAvailable || !sceneLive || !onScreen || !pageVisible) return;
+    const drag = createObjectDrag({
+      trigger,
+      pointer,
+      toCanvas: (x, y) => clientToCanvas(root, bridge.layout, x, y),
+      onHold: (held) => setGrab(root, held ? 'drag' : ''),
+    });
+    return () => drag.dispose();
+  }, [bridge, pointer, objectAvailable, sceneLive, onScreen, pageVisible, shown]);
+
+  // The hover cursor and the gentle cursor influence; while the object is held, the Draggable reports the pointer.
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
-    if (!objectAvailable || !bridge.layout) return;
-    const p = toCanvas(e);
+    const root = rootRef.current;
+    if (!root || !objectAvailable || pointer.dragging) return;
+    const p = clientToCanvas(root, bridge.layout, e.clientX, e.clientY);
+    if (!p) return;
     pointer.move(p, e.pointerType, e.timeStamp);
-    if (!pointer.dragging && e.pointerType === 'mouse') {
+    if (e.pointerType === 'mouse') {
       const over = !(e.target as Element).closest?.(INTERACTIVE) && pointer.isOver(p, e.pointerType);
-      grabState(over ? 'hover' : '');
+      setGrab(root, over ? 'hover' : '');
     }
-  };
-  const endPointer = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
-    if (!pointer.dragging) return;
-    if (cancelled) pointer.cancel();
-    else pointer.up(toCanvas(e), e.timeStamp);
-    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    grabState('');
   };
 
   // ── Mirror hover and keyboard focus onto the State B twin (State B is visual only) ──
@@ -367,13 +384,9 @@ export default function Hero() {
       className="mg-hero"
       aria-labelledby={TITLE_ID}
       data-variation={selected}
-      onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={(e) => endPointer(e, false)}
-      onPointerCancel={(e) => endPointer(e, true)}
-      onLostPointerCapture={(e) => endPointer(e, true)}
       onPointerLeave={() => {
-        if (!pointer.dragging) grabState('');
+        if (!pointer.dragging && rootRef.current) setGrab(rootRef.current, '');
       }}
       onFocus={(e) => mirror(e, 'data-mirror-focus', focusVisible(e))}
       onBlur={(e) => mirror(e, 'data-mirror-focus', false)}

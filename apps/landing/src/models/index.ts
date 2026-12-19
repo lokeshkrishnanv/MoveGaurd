@@ -4,7 +4,7 @@
  */
 export type { ModelMeta, ModelQuality, RenderMode, VariationId, VariationModelProps } from './types';
 export { KNEE_SPECIMEN_META, MODEL_META, VARIATION_IDS } from './meta';
-export { VariationModel, preloadVariation, preloadKneeSpecimen } from './VariationModel';
+export { VariationModel, preloadVariation, preloadKneeSpecimen, isVariationReady, useVariationReady } from './VariationModel';
 export { KneeJoint, type KneeJointProps } from './anatomy/knee/KneeJoint';
 export { PlaceholderModel } from './PlaceholderModel';
 export {

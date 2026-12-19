@@ -4,11 +4,11 @@
  * the model components load lazily.
  */
 import type { ModelMeta, VariationId } from '../models';
-import { KNEE_SPECIMEN_META, MODEL_META } from '../models/meta';
+import { MODEL_META } from '../models/meta';
 
-/** The knee variation shows the knee joint specimen (the hero's signature object); the others MODEL_META. */
+/** Framing of the object a variation shows (04 Knee Alignment: the frontal knee alignment model). */
 export function objectMeta(id: VariationId): ModelMeta {
-  return id === 'knee-alignment' ? KNEE_SPECIMEN_META : MODEL_META[id];
+  return MODEL_META[id];
 }
 
 /** Human-readable name of the object shown for a variation (for the text alternative). */

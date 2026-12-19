@@ -79,7 +79,12 @@ export const BEATS = {
   readouts: [0.635, 0.67, 0.74, 0.77] as const,
   settle: [0.76, 0.9] as const,
   cardsOut: [0.77, 0.88] as const,
+  /** The flex cables sit just under the display: they drop behind the device, then move out sideways. */
+  flexBack: [0.755, 0.8] as const,
+  flexOut: [0.79, 0.88] as const,
   cardsMorph: [0.82, 0.9] as const,
   exerciseSwap: [0.8, 0.86] as const,
   connectors: [0.88, 0.95] as const,
+  /** Stage-4 measurement chip: in once the composition has settled, then kept to the end. */
+  measures: [0.86, 0.92] as const,
 } as const;

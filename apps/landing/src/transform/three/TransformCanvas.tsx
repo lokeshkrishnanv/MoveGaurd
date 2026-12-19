@@ -255,10 +255,12 @@ function applyPart(id: PartId, h: PartHandle, s: SceneState): void {
   if (h.card) {
     const face = PART_FACE[id as CardPartId];
     const m = ps.morph;
-    const fade = smooth(m, 0.15, 0.85);
-    h.body.scale.set(lerp(1, CARD.w / face[0], m), lerp(1, CARD.h / face[1], m), 1);
-    h.body.visible = fade < 0.999;
-    for (const mat of h.fade) mat.opacity = 1 - fade;
+    const fade = smooth(m, 0.1, 0.6);
+    // The physical part cross-fades out at its own size while the card grows from its outline: never a
+    // stretched board, cable or connector poking out of the card frame.
+    const bodyOut = smooth(m, 0.05, 0.5);
+    h.body.visible = bodyOut < 0.999;
+    for (const mat of h.fade) mat.opacity = 1 - bodyOut;
     const cg = h.card.group;
     cg.visible = fade > 0.001;
     cg.scale.set(lerp(face[0] / CARD.w, 1, m), lerp(face[1] / CARD.h, 1, m), 1);

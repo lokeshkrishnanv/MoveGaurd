@@ -124,6 +124,9 @@ export const SKELETON_SCALE = 1.55;
 const SKELETON_ON_DEVICE: Vec3 = [-0.02, -0.66, 0.17];
 const SKELETON_YAW = -0.32;
 
+/** How far (device units) the flex cables drop behind their home before they leave the device. */
+export const FLEX_BACK_Z = 0.22;
+
 export interface PartDef {
   home: Vec3;
   explodeZ: number;
@@ -397,9 +400,14 @@ export function sceneAt(pIn: number, opts: SceneOptions = {}): SceneState {
 
   const parts = {} as Record<PartId, PartState>;
   for (const id of PART_IDS) {
-    // Card parts that leave in stage 4 (back glass, flex) keep their exploded spacing while they slide out.
-    const leave = id === 'back' || id === 'flex' ? smooth(p, BEATS.cardsOut[0], BEATS.cardsOut[0] + 0.05) * 0.35 : 0;
-    const local = localPartPose(id, explode, layout, p, leave);
+    // The back glass keeps its exploded spacing while it slides out in stage 4. The flex cables lie just
+    // under the display, so they first drop behind the device (never across the screen) before leaving.
+    const leave = id === 'back' ? smooth(p, BEATS.cardsOut[0], BEATS.cardsOut[0] + 0.05) * 0.35 : 0;
+    let local = localPartPose(id, explode, layout, p, leave);
+    if (id === 'flex') {
+      const back = FLEX_BACK_Z * smooth(p, BEATS.flexBack[0], BEATS.flexBack[1]);
+      local = { ...local, pos: [local.pos[0], local.pos[1], local.pos[2] - back] };
+    }
     parts[id] = { ...composePose(device, local), opacity: 1, morph: 0 };
   }
 
@@ -419,10 +427,16 @@ export function sceneAt(pIn: number, opts: SceneOptions = {}): SceneState {
     const target = blendPose(c.stage3!, c.stage4, settle);
     parts.battery = { ...blendPose(parts.battery, target, w), opacity: 1, morph: smooth(p, BEATS.batteryMorph[0], BEATS.batteryMorph[1]) };
   }
-  // Back glass -> Risk Passport preview, flex cables -> progress chart (stage 4).
+  // Back glass -> Risk Passport preview, flex cables -> progress chart (stage 4). Both leave from behind
+  // the display: they move out first and come forward to the card plane only in the second half of the
+  // move, once clear of the phone's outline.
   for (const id of ['back', 'flex'] as const) {
-    const w = smoother(p, BEATS.cardsOut[0], BEATS.cardsOut[1]);
-    parts[id] = { ...blendPose(parts[id], layout.cards[id].stage4, w), opacity: 1, morph: smooth(p, BEATS.cardsMorph[0], BEATS.cardsMorph[1]) };
+    const w = id === 'flex' ? smoother(p, BEATS.flexOut[0], BEATS.flexOut[1]) : smoother(p, BEATS.cardsOut[0], BEATS.cardsOut[1]);
+    const from = parts[id];
+    const to = layout.cards[id].stage4;
+    const pose = blendPose(from, to, w);
+    const pos: Vec3 = w > 0 && w < 1 ? [pose.pos[0], pose.pos[1], lerp(from.pos[2], to.pos[2], smooth(w, 0.5, 1))] : pose.pos;
+    parts[id] = { ...pose, pos, opacity: 1, morph: smooth(p, BEATS.cardsMorph[0], BEATS.cardsMorph[1]) };
   }
   // Processing module: flies to the right knee and becomes the movement features.
   {
@@ -456,6 +470,8 @@ export function sceneAt(pIn: number, opts: SceneOptions = {}): SceneState {
   const readouts = window4(p, ...BEATS.readouts);
   labels.kneeL = { opacity: readouts, anchor: transformPoint(skeletonPose, [j[lk * 3]!, j[lk * 3 + 1]!, j[lk * 3 + 2]!]) };
   labels.kneeR = { opacity: readouts, anchor: transformPoint(skeletonPose, [j[rk * 3]!, j[rk * 3 + 1]!, j[rk * 3 + 2]!]) };
+  // Stage 4 keeps one readable measurement, anchored at the knee it describes.
+  labels.measures = { opacity: smooth(p, BEATS.measures[0], BEATS.measures[1]), anchor: labels.kneeR.anchor };
 
   return {
     p,

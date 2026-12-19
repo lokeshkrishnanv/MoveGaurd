@@ -10,14 +10,14 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject, type SyntheticEvent } from 'react';
 import type { ModelQuality, VariationId } from '../models';
-import { createBridge, writeClip } from './bridge';
+import { createBridge, restWipe, stepAnalysis, writeClip } from './bridge';
 import { HeroContent, TITLE_ID } from './HeroContent';
 import { PointerSwing } from './interaction';
 import { computeLayout, swingAmplitudes, type HeroLayout, type HeroMode, type LayoutMeasure } from './layout';
 import { metaForLabel } from './objectLabel';
 import { setAccentVars, useHeroMotion, type MotionCallbacks } from './useHeroMotion';
 import { DEFAULT_VARIATION, HERO_VARIATIONS } from './variations';
-import { halfPlanePolygon, pointOnLine, toClipPath, type Rect } from './wipe/geometry';
+import type { Rect } from './wipe/geometry';
 import './hero.css';
 
 const HeroScene = lazy(() => import('./scene/HeroScene'));
@@ -92,7 +92,7 @@ function measure(root: HTMLElement, layerA: HTMLElement): LayoutMeasure | null {
   return { mode, hero: { width, height }, window, stage, sweep: mode === 'wide' ? intro : statement, statement };
 }
 
-function useQuality(): { quality: ModelQuality; dprMax: number; markSoftware: () => void } {
+function useQuality(shown: RefObject<VariationId>): { quality: ModelQuality; dprMax: number; markSoftware: () => void } {
   const coarse = useMediaQuery('(pointer: coarse)');
   const small = useMediaQuery('(max-width: 767px)');
   const [software, setSoftware] = useState(false);
@@ -101,10 +101,10 @@ function useQuality(): { quality: ModelQuality; dprMax: number; markSoftware: ()
   // Software renderer: switch to the light meshes, but only once they are built, so the object never blinks out.
   const markSoftware = useCallback(() => {
     import('../models')
-      .then((m) => m.preloadKneeSpecimen('low'))
+      .then((m) => m.preloadVariation(shown.current, 'low'))
       .catch(() => undefined)
       .finally(() => setSoftware(true));
-  }, []);
+  }, [shown]);
   return { quality: low ? 'low' : 'high', dprMax: small || coarse ? 1.5 : 2, markSoftware };
 }
 
@@ -114,21 +114,23 @@ export default function Hero() {
   const layerBRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const onScreen = useOnScreen(rootRef);
-  const { quality, dprMax, markSoftware } = useQuality();
 
   const [selected, setSelected] = useState<VariationId>(DEFAULT_VARIATION);
   const [shown, setShown] = useState<VariationId>(DEFAULT_VARIATION);
   const [appear, setAppear] = useState(1);
   const [analysisOn, setAnalysisOn] = useState(false);
   const [objectAvailable, setObjectAvailable] = useState(true);
-  /** The default object's meshes are built (or the wait timed out): mount the scene so cord and object appear together. */
+  /** The default object's meshes are built (or the wait timed out): mount the scene. */
   const [objectReady, setObjectReady] = useState(false);
+  /** The scene draws the cord with its object (bridge.live): the object controls work from then on. */
+  const [sceneLive, setSceneLive] = useState(false);
   const [layout, setLayout] = useState<HeroLayout | null>(null);
 
   const bridge = useMemo(() => createBridge(reducedMotion), []); // eslint-disable-line react-hooks/exhaustive-deps
   const selectedRef = useRef(selected);
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  const { quality, dprMax, markSoftware } = useQuality(shownRef);
   const amps = layout ? swingAmplitudes(layout) : null;
   const ampsRef = useRef(amps);
   ampsRef.current = amps;
@@ -162,11 +164,12 @@ export default function Hero() {
       last = key;
       bridge.layout = next;
       setLayout(next);
-      // Static wipe for the current angle (also the honest fallback when WebGL is unavailable).
-      const theta = bridge.swing.pendulum.state.theta;
-      const p = { x: next.anchor.x + next.window.x, y: next.anchor.y + next.window.y };
-      const hang = pointOnLine(p, theta, next.cordLength);
-      writeClip(bridge, toClipPath(halfPlanePolygon(next.window, p, hang, -1)));
+      // Until the scene draws, the wipe is static at the current angle (and the analysis view, if on):
+      // written before paint, so the first frame already shows it.
+      if (!bridge.live) {
+        const amount = stepAnalysis(bridge, 0, bridge.swing.reducedMotion);
+        writeClip(bridge, restWipe(next, bridge.swing.pendulum.state.theta, amount));
+      }
     };
     update();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
@@ -182,6 +185,22 @@ export default function Hero() {
     };
   }, [bridge]);
 
+  // While the scene is not drawing (loading, a model still building, WebGL unavailable) the DOM draws the
+  // wipe: the line at its current angle plus the analysis-view slide, so the toggle is never a dead control.
+  useEffect(() => {
+    if (sceneLive || !layout) return;
+    let raf = 0;
+    let last = -1;
+    const frame = (now: number) => {
+      if (bridge.live) return;
+      const amount = stepAnalysis(bridge, last < 0 ? 0 : (now - last) / 1000, reducedMotion);
+      last = now;
+      writeClip(bridge, restWipe(layout, bridge.swing.pendulum.state.theta, amount));
+      if (bridge.analysisProgress !== (bridge.analysis ? 1 : 0)) raf = window.requestAnimationFrame(frame);
+    };
+    frame(performance.now());
+    return () => window.cancelAnimationFrame(raf);
+  }, [bridge, layout, sceneLive, analysisOn, reducedMotion]);
 
   // Motion: intro and variation switches (anime.js). Callbacks read the latest values through a ref.
   const callbacks = useRef<MotionCallbacks>({
@@ -213,14 +232,15 @@ export default function Hero() {
       };
       const timer = window.setTimeout(go, SWITCH_WAIT_MS);
       import('../models')
-        .then((m) => (id === 'knee-alignment' ? m.preloadKneeSpecimen(qualityRef.current) : m.preloadVariation(id, qualityRef.current)))
+        .then((m) => m.preloadVariation(id, qualityRef.current))
         .then(go, go);
     },
     [motion],
   );
 
-  // Warm the meshes: the default specimen first, then the other variations when the browser is idle.
-  // The scene mounts once the specimen is ready (or after READY_TIMEOUT_MS), so the cord never hangs empty.
+  // Warm the meshes: the shown variation first, then the others when the browser is idle. The scene
+  // mounts once the first is ready (or after READY_TIMEOUT_MS); either way the rig hangs its cord only
+  // together with a built object (useVariationReady in the scene).
   useEffect(() => {
     let cancelled = false;
     const ready = () => {
@@ -229,8 +249,9 @@ export default function Hero() {
     const readyTimer = window.setTimeout(ready, READY_TIMEOUT_MS);
     void import('./scene/HeroScene').catch(() => undefined);
     const models = import('../models');
-    models.then((m) => m.preloadKneeSpecimen(quality)).then(ready, ready);
-    const ids = HERO_VARIATIONS.map((v) => v.id).filter((id) => id !== 'knee-alignment');
+    const first = shownRef.current;
+    models.then((m) => m.preloadVariation(first, quality)).then(ready, ready);
+    const ids = HERO_VARIATIONS.map((v) => v.id).filter((id) => id !== first);
     let i = 0;
     const idle = (fn: () => void) =>
       typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 2500 }) : window.setTimeout(fn, 400);
@@ -305,11 +326,16 @@ export default function Hero() {
     }
   };
 
-  // ── Object controls ──
-  const push = () => bridge.swing.push(-1, amps?.push ?? 0.25);
-  const nudge = (direction: -1 | 1) => bridge.swing.push(direction, amps?.nudge ?? 0.08);
-  // Analysis view: the edge slides across the whole hero (scene frame loop) while the object stays in its
-  // zone, fully visible; a small push keeps it alive (no push under reduced motion).
+  // ── Object controls (they act on the object only once the scene draws it) ──
+  const push = () => {
+    if (bridge.live) bridge.swing.push(-1, amps?.push ?? 0.25);
+  };
+  const nudge = (direction: -1 | 1) => {
+    if (bridge.live) bridge.swing.push(direction, amps?.nudge ?? 0.08);
+  };
+  // Analysis view: the edge slides across the whole hero (scene frame loop, or the DOM driver above while
+  // the scene is not drawing) while the object stays in its zone, fully visible; a small push keeps it
+  // alive (no push under reduced motion).
   const toggleAnalysis = () => {
     const on = !analysisOn;
     setAnalysisOn(on);
@@ -324,6 +350,7 @@ export default function Hero() {
     objectLabel,
     analysisOn,
     objectAvailable,
+    objectLive: sceneLive,
     onSelect: select,
     onPush: push,
     onNudge: nudge,
@@ -373,6 +400,7 @@ export default function Hero() {
               dprMax={dprMax}
               onUnavailable={() => setObjectAvailable(false)}
               onSoftwareRenderer={markSoftware}
+              onLiveChange={setSceneLive}
             />
           </Suspense>
         </div>

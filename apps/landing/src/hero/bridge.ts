@@ -4,7 +4,7 @@
  */
 import type { HeroLayout } from './layout';
 import { SwingController } from './physics/swing';
-import { CLIP_NONE, type Vec2 } from './wipe/geometry';
+import { CLIP_NONE, halfPlanePolygon, pointOnLine, toClipPath, type Vec2 } from './wipe/geometry';
 
 /** Projected object for pointer hit tests (canvas px). */
 export interface ObjectHit {
@@ -33,6 +33,11 @@ export interface HeroBridge {
   analysis: boolean;
   /** Progress of that slide, 0 (edge on the cord) .. 1 (whole window State B); advanced by the frame loop. */
   analysisProgress: number;
+  /**
+   * The 3D scene is drawing the cord with its object and owns the physics and the wipe. While false
+   * (scene loading, meshes building, WebGL unavailable) the hero draws the wipe itself (`restWipe`).
+   */
+  live: boolean;
 }
 
 export function createBridge(reducedMotion: boolean): HeroBridge {
@@ -44,6 +49,7 @@ export function createBridge(reducedMotion: boolean): HeroBridge {
     hit: { valid: false, top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 }, radius: 0, anchor: { x: 0, y: 0 }, lengthPx: 1 },
     analysis: false,
     analysisProgress: 0,
+    live: false,
   };
 }
 
@@ -78,4 +84,19 @@ export function clearShift(p: Vec2, q: Vec2, height: number, margin = 24): numbe
   const dy = q.y - p.y;
   const xAt = (y: number) => (Math.abs(dy) < 1e-6 ? p.x : p.x + ((q.x - p.x) * (y - p.y)) / dy);
   return Math.max(0, Math.max(xAt(0), xAt(height)) + margin);
+}
+
+/**
+ * The wipe drawn without the 3D scene: the line through the anchor at swing angle `theta` (no
+ * out-of-plane swing), slid toward screen-left by the eased analysis amount (0..1, see stepAnalysis),
+ * exactly as the scene draws it. Returns the State B clip-path in hero px.
+ */
+export function restWipe(layout: HeroLayout, theta: number, analysisAmount: number): string {
+  const win = layout.window;
+  const p = layout.anchor;
+  const q = pointOnLine(p, theta, layout.cordLength);
+  const shift = analysisAmount > 0 ? analysisAmount * clearShift(p, q, win.height) : 0;
+  const ep = { x: p.x - shift + win.x, y: p.y + win.y };
+  const eq = { x: q.x - shift + win.x, y: q.y + win.y };
+  return toClipPath(halfPlanePolygon(win, ep, eq, -1));
 }

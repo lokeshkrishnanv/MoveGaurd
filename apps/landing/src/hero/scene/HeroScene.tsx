@@ -8,7 +8,7 @@ import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type 
 import { getCurrentTheme, subscribeTheme, type ThemeName } from '@moveguard/ui';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { KneeJoint, StudioLighting, VariationModel, type ModelQuality, type VariationId } from '../../models';
+import { StudioLighting, useVariationReady, VariationModel, type ModelQuality, type VariationId } from '../../models';
 import { objectMeta } from '../objectLabel';
 import { clearShift, stepAnalysis, writeClip, type HeroBridge } from '../bridge';
 import { canvasToWorld, modelScale, physicsFor, type HeroLayout } from '../layout';
@@ -66,14 +66,7 @@ function ModelPair({ id, planes, appear, quality, reducedMotion }: ModelPairProp
   // On the light analysis surface, bright accents (lemon, mint, sky) wash out: use the accessible ink shade
   // for lines/markers and the base accent as the secondary colour.
   const analysis = theme === 'light' ? { ...common, accent: v.ink, secondaryAccent: v.accent } : common;
-  if (id === 'knee-alignment') {
-    return (
-      <>
-        <KneeJoint mode="anatomy" clippingPlanes={planes.listA} {...common} />
-        <KneeJoint mode="analysis" clippingPlanes={planes.listB} {...analysis} />
-      </>
-    );
-  }
+  // Every variation shows its own model; 04 Knee Alignment is the frontal knee with the knee-in angle.
   return (
     <>
       <VariationModel id={id} mode="anatomy" clippingPlanes={planes.listA} {...common} />
@@ -89,10 +82,29 @@ interface RigProps {
   appear: number;
   quality: ModelQuality;
   reducedMotion: boolean;
+  /**
+   * The rig started (true) or stopped (false) drawing the cord with its object. Until it is live the
+   * hero keeps the wipe, physics and controls on the DOM side.
+   */
+  onLiveChange: (live: boolean) => void;
 }
 
-function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: RigProps) {
+function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion, onLiveChange }: RigProps) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  // The cord, fixture and hit area exist only together with the object: never a cord hanging empty
+  // while the shown model's meshes are still being built (slow devices, a switch to an unbuilt model).
+  const modelReady = useVariationReady(shown, quality);
+  const live = useRef(false);
+  const setLive = (on: boolean) => {
+    if (live.current === on) return;
+    live.current = on;
+    bridge.live = on;
+    if (!on) bridge.hit.valid = false;
+    onLiveChange(on);
+  };
+  const setLiveRef = useRef(setLive);
+  setLiveRef.current = setLive;
+  useEffect(() => () => setLiveRef.current(false), []);
   const planes = useMemo<Planes>(() => {
     const a = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
     const b = a.clone().negate();
@@ -134,6 +146,11 @@ function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: 
   }, [bridge, layout, meta, scale]);
 
   useFrame((state, delta) => {
+    if (!modelReady) {
+      // Not drawing: the hero's DOM side keeps the wipe at rest (and runs the analysis slide).
+      setLive(false);
+      return;
+    }
     const { anchor, hang, dir, up, eye, probe, bottom, ndc, edgeA, edgeB } = tmp;
     const swing = bridge.swing;
     swing.update(delta);
@@ -204,16 +221,22 @@ function PendulumRig({ bridge, layout, shown, appear, quality, reducedMotion }: 
     const win = layout.window;
     const poly = halfPlanePolygon(win, { x: EP.x + win.x, y: EP.y + win.y }, { x: EQ.x + win.x, y: EQ.y + win.y }, -1);
     writeClip(bridge, toClipPath(poly));
+    // This frame draws the cord with its object: the controls may act on it from now on.
+    setLive(true);
   }, -4);
 
   const fx = 7 / layout.ppu;
   return (
     <>
-      <group ref={fixture}>
-        <mesh geometry={fixtureGeometry} material={steel} scale={[fx, 4 / layout.ppu, fx]} position={[0, 2 / layout.ppu, 0]} />
-        <mesh geometry={fixtureEye} material={steel} scale={2.6 / layout.ppu} position={[0, -2.2 / layout.ppu, 0]} />
-      </group>
-      <mesh ref={cord} geometry={cordGeometry} material={steel} frustumCulled={false} />
+      {modelReady ? (
+        <>
+          <group ref={fixture}>
+            <mesh geometry={fixtureGeometry} material={steel} scale={[fx, 4 / layout.ppu, fx]} position={[0, 2 / layout.ppu, 0]} />
+            <mesh geometry={fixtureEye} material={steel} scale={2.6 / layout.ppu} position={[0, -2.2 / layout.ppu, 0]} />
+          </group>
+          <mesh ref={cord} geometry={cordGeometry} material={steel} frustumCulled={false} />
+        </>
+      ) : null}
       <group ref={rig}>
         <group ref={twist}>
           <group scale={scale}>

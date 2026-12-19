@@ -119,11 +119,34 @@
 }
 
 .mg-hero__stage {
+  position: relative;
   grid-area: stage;
   justify-self: end;
   width: 56%;
   height: clamp(250px, 66vw, 400px);
   margin-top: 64px;
+}
+
+/* Empty object zone while the 3D model is prepared: shown only if that takes a while (slow devices). */
+.mg-hero__loading {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mg-font-mono);
+  font-size: var(--mg-type-eyebrow);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--mg-text-muted);
+  opacity: 0;
+  animation: mg-hero-loading-in 480ms var(--mg-ease-standard) 1.2s forwards;
+}
+
+@keyframes mg-hero-loading-in {
+  to {
+    opacity: 1;
+  }
 }
 
 .mg-hero__statement {
@@ -242,6 +265,10 @@
   color: var(--hero-accent-fg);
 }
 
+.mg-hero__figure[data-object-unavailable] {
+  visibility: hidden;
+}
+
 /* ───────────── Variation selector, caption and object controls ───────────── */
 
 .mg-hero__tabs {
@@ -333,6 +360,20 @@
   border-radius: var(--mg-radius-1);
 }
 
+/* All captions share one cell (the tallest sets the height); only the shown one is visible. */
+.mg-hero__caption-stack {
+  display: grid;
+}
+
+.mg-hero__caption-item {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.mg-hero__caption-item[data-current] {
+  visibility: visible;
+}
+
 .mg-hero__caption-name {
   margin: 0;
   color: var(--hero-accent-fg);
@@ -388,6 +429,18 @@
 .mg-hero__control[data-mirror-hover] {
   border-color: var(--mg-line-strong);
   background: color-mix(in srgb, var(--mg-text) 6%, transparent);
+}
+
+/* Push waits for the 3D model (aria-disabled keeps it focusable, with the reason as its description). */
+.mg-hero__control[aria-disabled='true'] {
+  color: var(--mg-text-muted);
+  cursor: progress;
+}
+
+.mg-hero__control[aria-disabled='true']:hover,
+.mg-hero__control[aria-disabled='true'][data-mirror-hover] {
+  border-color: var(--mg-line);
+  background: transparent;
 }
 
 .mg-hero__control-icon {
@@ -516,11 +569,6 @@
   }
 }
 
-@media (min-width: 900px) and (min-aspect-ratio: 1/1) and (max-height: 760px) {
-  .mg-hero__caption-text {
-    display: none;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .mg-hero__tab,
@@ -528,5 +576,10 @@
   .mg-hero__control,
   .mg-hero__toggle-mark::after {
     transition: none;
+  }
+
+  /* Same delay (fast devices never see it), no fade. */
+  .mg-hero__loading {
+    animation-duration: 1ms;
   }
 }

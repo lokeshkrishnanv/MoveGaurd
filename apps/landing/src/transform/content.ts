@@ -59,7 +59,8 @@ export type LabelId =
   | 'electronics'
   | 'landmarks'
   | 'kneeL'
-  | 'kneeR';
+  | 'kneeR'
+  | 'measures';
 
 export interface LabelCopy {
   id: LabelId;
@@ -80,10 +81,15 @@ export const LABELS: Record<LabelId, LabelCopy> = {
   landmarks: { id: 'landmarks', text: '33 landmarks', short: '33 landmarks', detail: 'Pose skeleton' },
   kneeL: { id: 'kneeL', text: 'L knee', short: 'L knee' },
   kneeR: { id: 'kneeR', text: 'R knee', short: 'R knee' },
+  /** Stage 4: the measurement stays readable in the final composition. */
+  measures: { id: 'measures', text: 'Knee flexion', short: 'Knee flexion', detail: 'R knee drifts inward · example' },
 };
 
-/** Visible note that the numbers in the scene are illustrative, never a live measurement. */
+/** Short note that the numbers in the scene are illustrative, never a live measurement. */
 export const EXAMPLE_NOTE = 'Example values';
+
+/** Visible caption on the 3D view from stage 3 on, where the example numbers and cards appear. */
+export const EXAMPLE_CAPTION = 'Illustration with example values, not a live analysis';
 
 export const CANVAS_DESCRIPTION =
   'Animated 3D illustration. A smartphone turns to show its camera, then separates into its outer casing, back glass, lens elements, lens assembly, image sensor, processing module, battery, display and flex cables. Light passes through the lens onto the sensor, whose pixels become the 33 points of a human pose skeleton in a squat. Knee angles, a risk category card and a plain-language explanation appear. Finally the parts settle into a MoveGuard overview: the skeleton on the phone screen, a risk assessment card, an exercise recommendation with a looping demonstration figure, a progress chart and a Risk Passport preview. All values shown are examples.';

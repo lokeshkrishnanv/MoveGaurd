@@ -256,6 +256,10 @@ interface CardFrame {
   pal: Palette;
 }
 
+/** Size (texture px at k = 1) of the example tags and "not a live result" notes on the cards. */
+const TAG_PX = 32;
+const NOTE_PX = 32;
+
 function cardBase(f: CardFrame, eyebrow: string, tag: string): void {
   const { ctx, W, H, k, pal } = f;
   ctx.clearRect(0, 0, W, H);
@@ -270,16 +274,16 @@ function cardBase(f: CardFrame, eyebrow: string, tag: string): void {
   ctx.fillStyle = pal.muted;
   ctx.font = `500 ${24 * k}px ${MONO}`;
   drawTracked(ctx, eyebrow.toUpperCase(), 48 * k, 74 * k, 0.08 * 24 * k);
-  // Example tag, top right.
-  ctx.font = `500 ${20 * k}px ${MONO}`;
-  const tw = ctx.measureText(tag.toUpperCase()).width + 0.06 * 20 * k * tag.length;
-  const x = W - 48 * k - tw - 28 * k;
-  roundRect(ctx, x, 44 * k, tw + 28 * k, 40 * k, 20 * k);
+  // Example tag, top right: large enough to read on the small cards (the section also captions it).
+  ctx.font = `600 ${TAG_PX * k}px ${MONO}`;
+  const tw = ctx.measureText(tag.toUpperCase()).width + 0.06 * TAG_PX * k * tag.length;
+  const x = W - 48 * k - tw - 32 * k;
+  roundRect(ctx, x, 36 * k, tw + 32 * k, 54 * k, 27 * k);
   ctx.strokeStyle = pal.line;
   ctx.lineWidth = 2 * k;
   ctx.stroke();
   ctx.fillStyle = pal.muted;
-  drawTracked(ctx, tag.toUpperCase(), x + 14 * k, 71 * k, 0.06 * 20 * k);
+  drawTracked(ctx, tag.toUpperCase(), x + 16 * k, 74 * k, 0.06 * TAG_PX * k);
 }
 
 function drawTracked(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, tracking: number): void {
@@ -361,9 +365,9 @@ function drawRisk(f: CardFrame): void {
   ctx.moveTo(48 * k, 412 * k);
   ctx.lineTo(W - 48 * k, 412 * k);
   ctx.stroke();
-  ctx.font = `500 ${22 * k}px ${MONO}`;
+  ctx.font = `600 ${NOTE_PX * k}px ${MONO}`;
   ctx.fillStyle = pal.muted;
-  ctx.fillText(c.note, 48 * k, 462 * k);
+  ctx.fillText(c.note, 48 * k, 470 * k);
 }
 
 function drawExplanation(f: CardFrame): void {
@@ -379,9 +383,9 @@ function drawExplanation(f: CardFrame): void {
   ctx.moveTo(48 * k, 412 * k);
   ctx.lineTo(W - 48 * k, 412 * k);
   ctx.stroke();
-  ctx.font = `500 ${22 * k}px ${MONO}`;
+  ctx.font = `600 ${NOTE_PX * k}px ${MONO}`;
   ctx.fillStyle = pal.muted;
-  ctx.fillText(c.note, 48 * k, 462 * k);
+  ctx.fillText(c.note, 48 * k, 470 * k);
 }
 
 /** Left area reserved for the looping 3D demonstration figure (card-local fraction of the width). */

@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { useSyncExternalStore, type ComponentType } from 'react';
 import { JumpLandingModel, SquatModel, SymmetryModel } from './anatomy/assembly/AssemblyModels';
 import { JUMP_LANDING_DEF } from './anatomy/assembly/limbRig';
 import { SQUAT_DEF, SYMMETRY_DEF } from './anatomy/assembly/pelvisRig';
@@ -10,7 +10,7 @@ import { FatigueDriftModel } from './figures/FatigueDriftModel';
 import { getFigureGeometry } from './figures/geometry';
 import { RunningModel } from './figures/RunningModel';
 import { getPlacement, type FigureId } from './figures/specs';
-import { loadMeshGeometry, preloadMeshes } from './mesh/geometryCache';
+import { getCachedGeometry, loadMeshGeometry, preloadMeshes, subscribeMeshCache } from './mesh/geometryCache';
 import { PassportObject } from './passport/PassportObject';
 import { getPassportTextures } from './passport/textures';
 import { PlaceholderModel } from './PlaceholderModel';
@@ -80,6 +80,22 @@ export function preloadVariation(id: VariationId, quality: ModelQuality = 'high'
   const def = RIGS[id];
   if (!def) return Promise.resolve();
   return Promise.all(partsFor(def, quality).map((p) => loadMeshGeometry(p.job, partQuality(p, quality)))).then(() => undefined);
+}
+
+/**
+ * True when a variation's model can draw at once at `quality`: every mesh it renders is cached. The
+ * figures and the passport build synchronously on first use, so they are always ready.
+ */
+export function isVariationReady(id: VariationId, quality: ModelQuality = 'high'): boolean {
+  const def = RIGS[id];
+  if (!def) return true;
+  return partsFor(def, quality).every((p) => getCachedGeometry(p.job, partQuality(p, quality)) !== undefined);
+}
+
+/** `isVariationReady`, re-rendering when it changes (a mesh finished). */
+export function useVariationReady(id: VariationId, quality: ModelQuality = 'high'): boolean {
+  const ready = () => isVariationReady(id, quality);
+  return useSyncExternalStore(subscribeMeshCache, ready, ready);
 }
 
 /** Preload the hero's default knee specimen. */

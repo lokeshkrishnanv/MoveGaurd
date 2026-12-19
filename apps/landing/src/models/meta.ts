@@ -49,7 +49,7 @@ export const MODEL_META: Record<VariationId, ModelMeta> = {
     width: 1.2,
     inertia: 1,
     defaultYaw: -0.3,
-    label: 'Anatomical knee joint specimen',
+    label: 'Anatomical knee joint seen from the front, with the knee-in angle marked',
   },
   symmetry: {
     id: 'symmetry',

@@ -7,7 +7,7 @@
 import { Suspense, lazy, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { animate, createScope, onScroll, utils } from 'animejs';
 import { ErrorBoundary, useTheme } from '@moveguard/ui';
-import { CANVAS_DESCRIPTION, LABELS, PIPELINE_STEPS, SECTION_EYEBROW, SECTION_TITLE, STAGE_COPY, type LabelId } from './content';
+import { CANVAS_DESCRIPTION, EXAMPLE_CAPTION, EXAMPLE_NOTE, LABELS, PIPELINE_STEPS, SECTION_EYEBROW, SECTION_TITLE, STAGE_COPY, type LabelId } from './content';
 import { STAGES, pipelineCount, pipelineOpacityAt, stageAt } from './scene/stages';
 import { detectQuality, useInView, useMediaQuery, useReducedMotion } from './hooks';
 import { LINK_COUNT_STATIC } from './linkCount';
@@ -67,6 +67,7 @@ function LabelLayer({ layerRef, compact }: { layerRef: RefObject<HTMLDivElement 
       {LABEL_IDS.map((id) => {
         const l = LABELS[id];
         const knee = id === 'kneeL' || id === 'kneeR';
+        const measures = id === 'measures';
         return (
           <div key={id} className="tf-label" data-label={id} data-side="right" style={{ opacity: 0 }}>
             <div className="tf-label__box">
@@ -78,14 +79,40 @@ function LabelLayer({ layerRef, compact }: { layerRef: RefObject<HTMLDivElement 
                     <span data-knee-value={id === 'kneeL' ? 'left' : 'right'} />
                   </>
                 ) : null}
+                {measures && !compact ? (
+                  <>
+                    {' '}
+                    <span data-knee-values="" />
+                  </>
+                ) : null}
               </span>
+              {/* Narrow screens: the measurement chip stacks its values so it fits beside the phone. */}
+              {measures && compact ? (
+                <span className="tf-label__title">
+                  <span data-knee-values="" />
+                </span>
+              ) : null}
               {knee ? <span className="tf-label__detail">{id === 'kneeR' ? 'Inward drift · example' : 'Example value'}</span> : null}
-              {!knee && l.detail && !compact ? <span className="tf-label__detail">{l.detail}</span> : null}
+              {/* The measurement chip always says it is an example. */}
+              {measures ? <span className="tf-label__detail">{compact ? EXAMPLE_NOTE : l.detail}</span> : null}
+              {!knee && !measures && l.detail && !compact ? <span className="tf-label__detail">{l.detail}</span> : null}
             </div>
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** First stage whose scene shows example numbers (knee angles, risk, plan, trend, passport). */
+const EXAMPLE_STAGE = 2;
+
+/** Visible caption over the 3D view: the values on screen are examples, not a live analysis. */
+function ExampleNote({ visible }: { visible?: boolean }) {
+  return (
+    <p className="tf__example-note" data-example-note data-visible={visible ? '' : undefined}>
+      {EXAMPLE_CAPTION}
+    </p>
   );
 }
 
@@ -114,6 +141,7 @@ function PinnedStages() {
     if (!section) return;
     const stages = Array.from(section.querySelectorAll<HTMLElement>('[data-stage]'));
     const ticks = Array.from(section.querySelectorAll<HTMLElement>('[data-tick]'));
+    const note = section.querySelector<HTMLElement>('[data-example-note]');
     const steps = Array.from(section.querySelectorAll<HTMLElement>('[data-step]'));
     let lastStage = -1;
     let lastSteps = -1;
@@ -124,6 +152,7 @@ function PinnedStages() {
       lastStage = next;
       stages.forEach((el, i) => el.toggleAttribute('data-active', i === next));
       ticks.forEach((el, i) => el.toggleAttribute('data-active', i === next));
+      note?.toggleAttribute('data-visible', next >= EXAMPLE_STAGE);
       if (prev < 0) {
         stages.forEach((el, i) => utils.set(el, { opacity: i === next ? 1 : 0, y: 0 }));
         return;
@@ -207,6 +236,7 @@ function PinnedStages() {
               </ErrorBoundary>
             ) : null}
             <LabelLayer layerRef={overlayRef} compact={compact} />
+            <ExampleNote />
           </div>
           <p className="mg-visually-hidden">{CANVAS_DESCRIPTION}</p>
           <Pipeline listRef={pipelineRef} />
@@ -218,7 +248,7 @@ function PinnedStages() {
 
 // ───────────────────────── reduced motion: four still stages ─────────────────────────
 
-function StillView({ p, compact }: { p: number; compact: boolean }) {
+function StillView({ p, compact, exampleNote }: { p: number; compact: boolean; exampleNote: boolean }) {
   const { theme } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -234,6 +264,7 @@ function StillView({ p, compact }: { p: number; compact: boolean }) {
         </ErrorBoundary>
       ) : null}
       <LabelLayer layerRef={overlayRef} compact={compact} />
+      {exampleNote ? <ExampleNote visible /> : null}
     </div>
   );
 }
@@ -258,7 +289,7 @@ function StaticStages() {
               <p className="tf__body">{s.body}</p>
               {s.index === 2 ? <Pipeline allActive /> : null}
             </div>
-            <StillView p={STAGES[s.index]!.keyP} compact={compact} />
+            <StillView p={STAGES[s.index]!.keyP} compact={compact} exampleNote={s.index >= EXAMPLE_STAGE} />
           </li>
         ))}
       </ol>

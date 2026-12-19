@@ -189,6 +189,11 @@ export function useMeshCacheVersion(): number {
   return useSyncExternalStore(subscribe, getVersion, getVersion);
 }
 
+/** Calls `listener` whenever a mesh finishes; returns the unsubscribe function. */
+export function subscribeMeshCache(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
 export interface MeshRequest {
   id: string;
   quality: ModelQuality;

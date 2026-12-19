@@ -262,7 +262,8 @@
   text-transform: uppercase;
   color: var(--mg-text);
 }
-.tf-label__title [data-knee-value] {
+.tf-label__title [data-knee-value],
+.tf-label__title [data-knee-values] {
   color: var(--tf-tech);
   font-variant-numeric: tabular-nums;
 }
@@ -271,6 +272,35 @@
   font-size: 0.6875rem;
   letter-spacing: 0.02em;
   color: var(--mg-text-muted);
+}
+
+/* Example-values caption: over the bottom-left of the 3D view, from stage 3 on. */
+.tf__example-note {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 10px;
+  font-family: var(--mg-font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--mg-text-muted);
+  background: color-mix(in srgb, var(--tf-label-bg) 88%, transparent);
+  border: 1px solid var(--mg-line);
+  border-radius: var(--mg-radius-1);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--mg-dur-base) var(--mg-ease-standard);
+}
+.tf__example-note[data-visible] {
+  opacity: 1;
+}
+.tf__still .tf__example-note {
+  left: var(--mg-space-3);
+  bottom: var(--mg-space-3);
+  max-width: calc(100% - 2 * var(--mg-space-3));
 }
 
 /* ───────────────────────── static mode (reduced motion) ───────────────────────── */
@@ -379,3 +409,61 @@
   }
 }
 
+
+/* ───────────────────────── short landscape screens (phones turned sideways) ─────────────────────────
+   Two columns so the pinned canvas keeps most of the height, compact type so the stage copy fits
+   between the fixed header and the bottom edge, and the stage ticks back in flow under the copy. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .tf__sticky {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: var(--mg-space-5);
+    row-gap: 0;
+    padding-top: calc(var(--lp-header-h, 64px) + var(--mg-space-2));
+    padding-bottom: var(--mg-space-2);
+  }
+  .tf__copy {
+    justify-content: center;
+    gap: var(--mg-space-3);
+  }
+  .tf__copy > .tf__kicker {
+    display: none;
+  }
+  .tf__eyebrow {
+    margin-bottom: var(--mg-space-1);
+  }
+  .tf__stage .tf__eyebrow {
+    padding-right: 0;
+  }
+  .tf__heading {
+    font-size: clamp(1.25rem, 0.75rem + 2.2vh + 0.6vw, 1.75rem);
+    max-width: none;
+  }
+  .tf__body {
+    margin-top: var(--mg-space-2);
+    font-size: var(--mg-type-body-s);
+    line-height: 1.45;
+    max-width: none;
+  }
+  .tf__ticks {
+    position: static;
+    gap: var(--mg-space-1);
+  }
+  .tf__tick {
+    min-width: 1.75rem;
+    height: 1.375rem;
+    padding-inline: 6px;
+    font-size: 0.6875rem;
+  }
+  .tf__visual {
+    gap: var(--mg-space-1);
+  }
+  .tf-pipeline__step {
+    font-size: 0.625rem;
+    letter-spacing: 0.02em;
+  }
+  .tf-pipeline__step + .tf-pipeline__step::before {
+    width: 10px;
+    margin-inline: 5px;
+  }
+}

@@ -10,6 +10,9 @@ export const HERO_COPY = {
   explainerId: 'movement-analysis',
   pushLabel: 'Push the model',
   pushHint: 'Arrow keys nudge it left or right.',
+  /** Shown in the empty object zone while the 3D model is still being prepared (slow devices). */
+  loadingLabel: 'Loading the 3D model',
+  loadingHint: 'The 3D model is still loading.',
   analysisToggle: 'Show analysis view',
   selectorLabel: 'MoveGuard capabilities',
 } as const;
@@ -36,11 +39,12 @@ export const STATEMENTS: Record<HeroLayer, HeroStatement> = {
   },
 };
 
-/** Figure label beside the object: names the anatomy view and marks the analysis view as an illustration. */
-export function figureLabel(layer: HeroLayer, index: string): { index: string; kind: string; note: string } {
-  return layer === 'a'
-    ? { index: `Fig. ${index}`, kind: 'Anatomy', note: 'Anatomical model' }
-    : { index: `Fig. ${index}`, kind: 'Illustration', note: 'Not a live analysis' };
+/**
+ * Figure label beside the object: what the object is and that it is an illustration. The text is the same
+ * on both layers (only the colours differ), so wherever the wipe edge crosses it, it still reads correctly.
+ */
+export function figureLabel(variation: { index: string; figure: string }): { index: string; kind: string; note: string } {
+  return { index: `Fig. ${variation.index}`, kind: variation.figure, note: 'Illustration, not a live analysis' };
 }
 
 /** Text alternative for the decorative 3D canvas. */

@@ -7,7 +7,8 @@
  */
 import { useLayoutEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from 'react';
 import { MeshBasicMaterial, MeshStandardMaterial, type Group, type Material, type Texture } from 'three';
-import { CAMERA_XY, CARD, PHONE, SENSOR_ACTIVE_HALF, SENSOR_FACE_Z, type CardPartId, type PartId } from '../scene/sceneAt';
+import { CARD, PHONE, SENSOR_ACTIVE_HALF, SENSOR_FACE_Z, type CardPartId, type PartId } from '../scene/sceneAt';
+import { FLASH_R, FLASH_XY, LENS_COVERS, LENS_COVER_R, PLATEAU_XY, SENSOR_DOT_R, SENSOR_DOT_XY } from './plateau';
 import { box, lensElement, rim, ring, roundedPlane, slab, zCylinder, type Quality } from './geometry';
 import { disposeAll, fadeCopies, type DeviceMaterials } from './materials';
 import type { CardKind } from './textures';
@@ -90,9 +91,15 @@ export function DisplayPart({ reg, q, mats }: PartProps) {
   );
 }
 
+/** Antenna band inlay depth into the frame wall, and how far its face stands proud of the wall. */
+const BAND_DEPTH = 0.022;
+const BAND_PROUD = 0.0006;
+
 export function FramePart({ reg, q, mats }: PartProps) {
   const hw = PHONE.w / 2;
   const hh = PHONE.h / 2;
+  const bandX = hw - BAND_DEPTH / 2 + BAND_PROUD;
+  const bandY = hh - BAND_DEPTH / 2 + BAND_PROUD;
   return (
     <PartShell reg={reg} id="frame">
       <mesh geometry={ring(PHONE.w, PHONE.h, PHONE.r, 0.022, 0.082, 0.006, q)} material={mats.aluminium} />
@@ -102,20 +109,21 @@ export function FramePart({ reg, q, mats }: PartProps) {
       <mesh geometry={box(0.012, 0.06, 0.03)} material={mats.aluminium} position={[-hw - 0.004, 0.47, 0]} />
       <mesh geometry={box(0.012, 0.11, 0.03)} material={mats.aluminium} position={[-hw - 0.004, 0.32, 0]} />
       <mesh geometry={box(0.012, 0.11, 0.03)} material={mats.aluminium} position={[-hw - 0.004, 0.18, 0]} />
-      {/* Antenna bands. */}
+      {/* Antenna bands: inlaid in the frame wall, their outer face flush with it (a hair proud, so the
+          two faces never z-fight), instead of ticks standing off the edge. */}
       {[
-        [hw, hh - 0.14],
-        [-hw, hh - 0.14],
-        [hw, -hh + 0.14],
-        [-hw, -hh + 0.14],
+        [bandX, hh - 0.14],
+        [-bandX, hh - 0.14],
+        [bandX, -hh + 0.14],
+        [-bandX, -hh + 0.14],
       ].map(([x, y], i) => (
-        <mesh key={i} geometry={box(0.026, 0.008, 0.06)} material={mats.band} position={[x!, y!, 0]} />
+        <mesh key={i} geometry={box(BAND_DEPTH, 0.008, 0.06)} material={mats.band} position={[x!, y!, 0]} />
       ))}
       {[
-        [0.18, hh],
-        [-0.18, -hh],
+        [0.18, bandY],
+        [-0.18, -bandY],
       ].map(([x, y], i) => (
-        <mesh key={`tb${i}`} geometry={box(0.008, 0.026, 0.06)} material={mats.band} position={[x!, y!, 0]} />
+        <mesh key={`tb${i}`} geometry={box(0.008, BAND_DEPTH, 0.06)} material={mats.band} position={[x!, y!, 0]} />
       ))}
     </PartShell>
   );
@@ -231,25 +239,21 @@ function CardPart({ reg, id, q, fade, card, children }: { reg: Registry; id: Car
 export function BackPart({ reg, q, mats, card }: CardPartProps) {
   const f = useMemo(() => fadeCopies(mats, ['frosted', 'plateau', 'coverRing', 'coverGlass', 'flash'] as const), [mats]);
   useLayoutEffect(() => () => disposeAll(f), [f]);
-  const px = CAMERA_XY[0] - 0.065;
-  const py = CAMERA_XY[1] - 0.07;
-  const covers: [number, number][] = [
-    [CAMERA_XY[0], CAMERA_XY[1]],
-    [CAMERA_XY[0], CAMERA_XY[1] - 0.14],
-    [CAMERA_XY[0] - 0.135, CAMERA_XY[1] - 0.07],
-  ];
+  const [px, py] = PLATEAU_XY;
+  const covers = LENS_COVERS;
   return (
     <CardPart reg={reg} id="back" q={q} fade={Object.values(f)} card={card}>
       <mesh geometry={slab(0.712, 1.492, 0.098, 0.008, 0.002, q)} material={f.frosted} />
       <mesh geometry={slab(0.33, 0.33, 0.085, 0.012, 0.003, q)} material={f.plateau} position={[px, py, -0.0095]} />
       {covers.map(([x, y], i) => (
         <group key={i} position={[x, y, -0.022]}>
-          <mesh geometry={zCylinder(0.056, 0.056, 0.014, false, q)} material={f.coverRing} />
+          <mesh geometry={zCylinder(LENS_COVER_R, LENS_COVER_R, 0.014, false, q)} material={f.coverRing} />
           <mesh geometry={zCylinder(0.045, 0.045, 0.004, false, q)} material={f.coverGlass} position={[0, 0, -0.0075]} />
         </group>
       ))}
-      <mesh geometry={zCylinder(0.02, 0.02, 0.004, false, q)} material={f.flash} position={[px + 0.095, py + 0.1, -0.0165]} />
-      <mesh geometry={zCylinder(0.015, 0.015, 0.004, false, q)} material={f.coverGlass} position={[px + 0.095, py - 0.1, -0.0165]} />
+      {/* Flash and sensor dot on free plateau space, clear of the 0.056 lens covers. */}
+      <mesh geometry={zCylinder(FLASH_R, FLASH_R, 0.004, false, q)} material={f.flash} position={[FLASH_XY[0], FLASH_XY[1], -0.0165]} />
+      <mesh geometry={zCylinder(SENSOR_DOT_R, SENSOR_DOT_R, 0.004, false, q)} material={f.coverGlass} position={[SENSOR_DOT_XY[0], SENSOR_DOT_XY[1], -0.0165]} />
     </CardPart>
   );
 }

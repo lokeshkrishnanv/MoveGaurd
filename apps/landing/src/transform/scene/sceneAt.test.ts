@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { CARD_PARTS, PART_IDS, sceneAt, writePoints, type SceneState } from './sceneAt';
+import { CARD_PARTS, PART_FACE, PART_IDS, PARTS, PHONE, sceneAt, writePoints, type SceneState } from './sceneAt';
 import { PIPELINE_AT, STAGES, pipelineCount, stageAt } from './stages';
 import { buildPointLayout, exampleSkeleton, particlesPerBone } from './skeleton';
 import { dist3 } from './math';
@@ -61,7 +61,11 @@ describe('stage boundaries', () => {
     expect(s3.miniFigure).toBe(1);
     expect(s3.exerciseSwap).toBe(1);
     expect(s3.pipelineOpacity).toBe(0);
-    expect(Object.values(s3.labels).every((l) => l.opacity === 0)).toBe(true);
+    // The final composition keeps one readable measurement (the stage-3 labels are gone).
+    expect(s3.labels.measures.opacity).toBe(1);
+    expect(Object.entries(s3.labels).every(([id, l]) => id === 'measures' || l.opacity === 0)).toBe(true);
+    expect(s2.labels.measures.opacity).toBe(0);
+    expect(s1.labels.measures.opacity).toBe(0);
   });
 
   it('reveals pipeline steps in order', () => {
@@ -191,4 +195,30 @@ describe('sensor points', () => {
       prevPos.set(pos);
     }
   });
+});
+
+describe('stage 4 hand-over', () => {
+  /** World point -> device-local coordinates (inverse device pose). */
+  const toDevice = (s: SceneState, world: readonly [number, number, number]) => {
+    const m = new Matrix4().compose(new Vector3(...s.device.pos), new Quaternion(...s.device.quat), new Vector3(...s.device.scale));
+    return new Vector3(...world).applyMatrix4(m.invert());
+  };
+
+  for (const compact of [false, true]) {
+    it(`${compact ? 'compact' : 'wide'}: the flex cables leave behind the display, never across the screen`, () => {
+      const halfW = PART_FACE.flex[0] / 2;
+      const displayBack = PARTS.display.home[2];
+      let checked = 0;
+      for (const p of samples(800).filter((q) => q >= 0.74 && q <= 0.9)) {
+        const s = sceneAt(p, { compact });
+        const local = toDevice(s, s.parts.flex.pos);
+        // While any of it is within the phone's outline, it must be behind the display.
+        if (Math.abs(local.x) - halfW < PHONE.w / 2 && Math.abs(local.y) - PART_FACE.flex[1] / 2 < PHONE.h / 2) {
+          expect(local.z, `p=${p.toFixed(4)}`).toBeLessThan(displayBack);
+          checked++;
+        }
+      }
+      expect(checked).toBeGreaterThan(10);
+    });
+  }
 });

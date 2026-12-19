@@ -1,14 +1,11 @@
-/** "Privacy and responsible AI": lab-dark editorial section with a data-flow strip and six principles. */
+/**
+ * "Privacy and responsible AI": lab-dark editorial section with a data-flow strip (including the optional,
+ * button-triggered AI coach branch) and six principles.
+ */
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { PRIVACY_POINTS, SECTIONS } from './content';
+import { PRIVACY_FLOW, PRIVACY_POINTS, SECTIONS } from './content';
 import { useReveal } from '../lib/motion';
-
-const FLOW: readonly { label: string; where: string; text: string }[] = [
-  { label: 'Camera frames', where: 'Your browser', text: 'Analysed in memory, never recorded or uploaded.' },
-  { label: '33 keypoints per frame', where: 'Your browser', text: 'Position and visibility of each body landmark.' },
-  { label: 'Measurements and results', where: 'This device', text: 'Saved in browser storage until you delete them.' },
-];
 
 export function PrivacySection() {
   const root = useRef<HTMLElement>(null);
@@ -41,9 +38,9 @@ export function PrivacySection() {
           </div>
         </div>
 
-        <ol className="lp-privacy__flow" aria-label="Where your data goes in this device-only version">
-          {FLOW.map((f, i) => (
-            <li key={f.label} className="lp-privacy__flow-step" data-reveal={i}>
+        <ol className="lp-privacy__flow" aria-label="Where your data goes in the hosted version">
+          {PRIVACY_FLOW.map((f, i) => (
+            <li key={f.label} className="lp-privacy__flow-step" data-optional={f.optional ? 'true' : undefined} data-reveal={i}>
               <span className="lp-privacy__flow-where mg-eyebrow">{f.where}</span>
               <span className="lp-privacy__flow-label">{f.label}</span>
               <span className="lp-privacy__flow-text">{f.text}</span>

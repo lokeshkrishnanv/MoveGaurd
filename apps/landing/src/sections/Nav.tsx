@@ -1,7 +1,8 @@
 /**
- * Site header: logo, section links with active-section indication, search, theme switch and "Open the app".
- * Floats as a light plate over the hero (always legible on both hero states) and becomes a solid bar with a
- * hairline after the hero. Below 1200 px the links move into an accessible menu.
+ * Site header: logo, section links with active-section indication, search, theme switch and "Get started".
+ * Transparent at rest over the hero (its text tokens contrast with both hero states in both themes) and a solid
+ * bar with a hairline as soon as the page scrolls, on other routes and while the menu is open, at every width.
+ * Below 1200 px the links move into an accessible menu.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -22,7 +23,10 @@ function isMacLike(): boolean {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 }
 
-/** True once the hero has scrolled under the header (home route only; other routes are always solid). */
+/** Scroll distance (px) after which the home header turns solid, so hero content never slides under bare links. */
+export const SOLID_AFTER_PX = 8;
+
+/** True once the home page has scrolled away from rest (other routes are always solid). */
 function useSolidHeader(isHome: boolean): boolean {
   const [solid, setSolid] = useState(!isHome);
   useEffect(() => {
@@ -30,18 +34,10 @@ function useSolidHeader(isHome: boolean): boolean {
       setSolid(true);
       return;
     }
-    const hero = document.getElementById('home');
-    if (!hero || typeof IntersectionObserver === 'undefined') {
-      const onScroll = () => setSolid(window.scrollY > window.innerHeight * 0.8);
-      onScroll();
-      window.addEventListener('scroll', onScroll, { passive: true });
-      return () => window.removeEventListener('scroll', onScroll);
-    }
-    const observer = new IntersectionObserver(([entry]) => setSolid(!entry?.isIntersecting), {
-      rootMargin: '-72px 0px 0px 0px',
-    });
-    observer.observe(hero);
-    return () => observer.disconnect();
+    const onScroll = () => setSolid(window.scrollY > SOLID_AFTER_PX);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, [isHome]);
   return solid;
 }
@@ -145,7 +141,7 @@ export function Nav({ onOpenSearch }: NavProps) {
           </button>
           <ThemeToggle size="sm" className="lp-header__theme" />
           <AppLinkButton size="sm" className="lp-header__cta">
-            Open the app
+            Get started
           </AppLinkButton>
           <button
             ref={buttonRef}
@@ -180,7 +176,7 @@ export function Nav({ onOpenSearch }: NavProps) {
             <ThemeToggle size="sm" />
           </div>
           <AppLinkButton size="md" className="lp-menu__cta" onClick={() => setOpen(false)}>
-            Open the app
+            Get started
           </AppLinkButton>
         </div>
       </div>

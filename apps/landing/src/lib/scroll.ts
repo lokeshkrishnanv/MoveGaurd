@@ -9,6 +9,19 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
+ * The element id a location hash points at ("#faq-video" gives "faq-video"). A malformed percent-escape (such as
+ * "#%" or "#%E0") is returned as typed instead of throwing a URIError, so a crafted link can never crash a page.
+ */
+export function idFromHash(hash: string): string {
+  const raw = hash.replace(/^#/, '');
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
  * Scrolls an element into view (smooth unless reduced motion is preferred or `instant` is set) and moves keyboard
  * focus to it without a second jump. The sticky header is accounted for by `scroll-padding-top` on <html>.
  */
@@ -38,7 +51,7 @@ function offsetFromAnchor(el: HTMLElement): number {
 export function useHashScroll(): void {
   const location = useLocation();
   useEffect(() => {
-    const id = decodeURIComponent(location.hash.replace(/^#/, ''));
+    const id = idFromHash(location.hash);
     if (!id) {
       if (location.key !== 'default') window.scrollTo({ top: 0 });
       return;

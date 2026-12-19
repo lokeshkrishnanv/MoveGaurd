@@ -24,4 +24,7 @@
   }
   document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.style.colorScheme = theme;
+  // Browser UI colour follows the chosen theme, not only the system one (same values as THEME_COLORS in @moveguard/ui).
+  var metas = document.querySelectorAll('meta[name="theme-color"]');
+  for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', theme === 'dark' ? '#161513' : '#fbf8f2');
 })();

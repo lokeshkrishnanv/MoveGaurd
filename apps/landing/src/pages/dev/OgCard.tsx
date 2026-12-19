@@ -1,6 +1,7 @@
 /**
- * Dev-only renderers for the social card (1200×630) and the Apple touch icon (180×180), opened from
- * apps/landing/og.html and captured with scripts/shoot.mjs. Not imported by the site.
+ * Dev-only renderers for the social card (1200×630) and the square app icons (Apple touch icon 180×180, web app
+ * manifest 192×192 and 512×512), opened from apps/landing/og.html and captured with scripts/shoot.mjs. Not
+ * imported by the site.
  */
 import { Logo, PoseCanvas, type PoseAnnotation } from '@moveguard/ui';
 import { applyFraming, computeDemo, displayFraming } from '../../sections/demo/demoModel';
@@ -34,10 +35,14 @@ export function OgCard() {
   );
 }
 
-export function TouchIcon() {
+/**
+ * Square icon: the logo mark on the ivory page colour, filling about 71 % of the square (inside the 80 % safe
+ * zone of maskable icons, so the same file also works as a maskable manifest icon).
+ */
+export function TouchIcon({ size = 180 }: { size?: number }) {
   return (
-    <div className="og-icon">
-      <Logo variant="mark" size={128} decorative />
+    <div className="og-icon" style={{ width: size, height: size }}>
+      <Logo variant="mark" size={Math.round((size * 128) / 180)} decorative />
     </div>
   );
 }

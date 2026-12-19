@@ -25,11 +25,14 @@ export function HeroFallback() {
   );
 }
 
-export function SectionFallback({ id, title }: { id: string; title: string }) {
+const ILLUSTRATION_FAILED = 'This interactive illustration could not be displayed in this browser. The rest of the page works as usual.';
+
+/** Stands in for a section that failed to render; keeps its id so links to it still land. */
+export function SectionFallback({ id, title, text = ILLUSTRATION_FAILED }: { id: string; title: string; text?: string }) {
   return (
     <section id={id} className="lp-section lp-section-fallback" aria-label={title}>
       <div className="lp-container">
-        <p className="lp-body-l">This interactive illustration could not be displayed in this browser. The rest of the page works as usual.</p>
+        <p className="lp-body-l">{text}</p>
       </div>
     </section>
   );

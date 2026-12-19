@@ -73,14 +73,49 @@ describe('mobile navigation menu', () => {
     expect(screen.getByTestId('location').textContent).toBe('/#faq');
   });
 
-  it('offers search from the menu and shows a single primary app action per bar', () => {
+  it('offers search from the menu and shows a single primary "Get started" action per bar', () => {
     const { button, searches } = setup();
     fireEvent.click(button);
-    const appLinks = screen.getAllByRole('link', { name: 'Open the app' });
+    const appLinks = screen.getAllByRole('link', { name: 'Get started' });
     expect(appLinks.length).toBe(2); // header bar + menu
-    expect(appLinks[0]!.getAttribute('href')).toMatch(/^http:\/\/localhost:5174\//);
-    expect(screen.queryByText(/sign in|get started|create account/i)).toBeNull();
+    for (const link of appLinks) expect(link.getAttribute('href')).toMatch(/^http:\/\/localhost:5174\/(\?|$)/);
+    expect(screen.queryByText(/sign in|open the app|create account/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Search the site' }));
     expect(searches()).toBe(1);
+  });
+});
+
+describe('header surface', () => {
+  const header = () => document.querySelector('header.lp-header')!;
+  function scrollTo(y: number) {
+    Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+    fireEvent.scroll(window);
+  }
+
+  afterEach(() => {
+    cleanup();
+    scrollTo(0);
+    document.documentElement.classList.remove('lp-scroll-lock');
+  });
+
+  it('is transparent at rest on the home page and solid as soon as the page scrolls', () => {
+    scrollTo(0);
+    setup('/');
+    expect(header().getAttribute('data-solid')).toBe('false');
+    scrollTo(20);
+    expect(header().getAttribute('data-solid')).toBe('true');
+    scrollTo(0);
+    expect(header().getAttribute('data-solid')).toBe('false');
+  });
+
+  it('is solid on other pages and while the menu is open', () => {
+    scrollTo(0);
+    setup('/privacy');
+    expect(header().getAttribute('data-solid')).toBe('true');
+    cleanup();
+    const { button } = setup('/');
+    expect(header().getAttribute('data-solid')).toBe('false');
+    fireEvent.click(button);
+    expect(header().getAttribute('data-solid')).toBe('true');
   });
 });

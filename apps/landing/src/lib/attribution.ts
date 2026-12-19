@@ -2,7 +2,8 @@
  * Privacy-conscious campaign attribution (docs/ARCHITECTURE.md §7).
  * utm_* parameters of the landing URL are stored in sessionStorage only after the visitor allows
  * "attribution" in cookie preferences, and removed as soon as that consent is withdrawn.
- * appLink() (config.ts) forwards whatever is stored to the app. Page-view statistics (analytics.ts) never receive them.
+ * appLink() (config.ts) forwards what is stored to the app, together with mg_attr=1, while consent holds; the app
+ * records utm_* only when that marker is present. Page-view statistics (analytics.ts) never receive them.
  */
 import { hasAttributionConsent, subscribeConsent } from '@moveguard/ui';
 import { ATTRIBUTION_STORAGE_KEY } from '../config';

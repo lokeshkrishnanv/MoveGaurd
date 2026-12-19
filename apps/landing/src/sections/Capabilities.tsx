@@ -1,12 +1,11 @@
 /**
  * Core capabilities, deliberately varied: a lead feature with a live skeleton loop, an assessment strip built
  * from the real protocols, an editorial list with small diagrams, a measurement table built from the analysis
- * layout, and an "after the assessment" row.
+ * layout, and a numbered "after the assessment" sequence (when each step happens, no decorative icons).
  */
 import { useRef, type ReactNode } from 'react';
 import { getCue, getProtocol, metricLabel, METRIC_LAYOUT, type AssessmentType, type MetricId, type MetricUnit } from '@moveguard/core';
-import { ProgressIcon, RoutineIcon, SpeakerIcon } from '@moveguard/ui';
-import { CAPABILITIES, SECTIONS, type Capability } from './content';
+import { CAPABILITIES, SECTIONS, SPOKEN_CUE_EXAMPLES, type Capability } from './content';
 import { RigLoop } from './capabilities/RigLoop';
 import { AsymmetryDiagram, FatigueDiagram, KneeDiagram, LandingDiagram } from './capabilities/Diagrams';
 import { useReveal } from '../lib/motion';
@@ -37,6 +36,13 @@ const TYPE_SHORT: Record<AssessmentType, string> = {
   single_leg_squat: 'Single-leg squat',
   running: 'Running',
 };
+
+/** What follows a result, in order, with when each step happens. */
+export const AFTER_STEPS: readonly { capability: string; when: string }[] = [
+  { capability: 'exercises', when: 'Straight after your result' },
+  { capability: 'coaching', when: 'During assessments and routines' },
+  { capability: 'progress', when: 'A few weeks later' },
+];
 
 const TABLE_METRICS: readonly MetricId[] = [
   'knee_in_angle_peak',
@@ -85,9 +91,7 @@ export function Capabilities() {
   useReveal(root);
   const s = SECTIONS.features;
   const tracking = cap('tracking');
-  const coachingCues = ['knees_aligned', 'softer_landing', 'hips_level']
-    .map((id) => getCue(id)?.text)
-    .filter((t): t is string => !!t);
+  const coachingCues = SPOKEN_CUE_EXAMPLES.map((id) => getCue(id)?.text).filter((t): t is string => !!t);
   const rows = measurementRows();
 
   return (
@@ -192,32 +196,32 @@ export function Capabilities() {
         {/* After the assessment */}
         <div className="lp-caps__after">
           <h3 className="lp-caps__subhead mg-eyebrow">05 · After the assessment</h3>
-          <ul className="lp-caps__after-list">
-            <li id={`capability-${cap('exercises').id}`} data-reveal={0}>
-              <RoutineIcon size={28} className="lp-caps__icon" />
-              <h4 className="lp-caps__after-title">{cap('exercises').title}</h4>
-              <p>{cap('exercises').text}</p>
-            </li>
-            <li id={`capability-${cap('coaching').id}`} data-reveal={1}>
-              <SpeakerIcon size={28} className="lp-caps__icon" />
-              <h4 className="lp-caps__after-title">{cap('coaching').title}</h4>
-              <p>{cap('coaching').text}</p>
-              {coachingCues.length > 0 && (
-                <ul className="lp-caps__cues" aria-label="Examples of spoken cues">
-                  {coachingCues.map((c) => (
-                    <li key={c} className="mg-data">
-                      “{c}”
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-            <li id={`capability-${cap('progress').id}`} data-reveal={2}>
-              <ProgressIcon size={28} className="lp-caps__icon" />
-              <h4 className="lp-caps__after-title">{cap('progress').title}</h4>
-              <p>{cap('progress').text}</p>
-            </li>
-          </ul>
+          <ol className="lp-caps__after-list">
+            {AFTER_STEPS.map(({ capability, when }, i) => {
+              const c = cap(capability);
+              return (
+                <li key={c.id} id={`capability-${c.id}`} className="lp-caps__after-step" data-reveal={i}>
+                  <span className="lp-caps__after-num mg-data" aria-hidden="true">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <p className="lp-caps__after-when">{when}</p>
+                  <div className="lp-caps__after-body">
+                    <h4 className="lp-caps__after-title">{c.title}</h4>
+                    <p>{c.text}</p>
+                    {c.id === 'coaching' && coachingCues.length > 0 && (
+                      <ul className="lp-caps__cues" aria-label="Examples of spoken cues">
+                        {coachingCues.map((text) => (
+                          <li key={text} className="mg-data">
+                            “{text}”
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       </div>
     </section>

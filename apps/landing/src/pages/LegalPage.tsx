@@ -1,21 +1,24 @@
 /** Shared layout for the privacy policy and the terms: title, last updated, editor's note, contents, print. */
 import { Link } from 'react-router';
-import { LEGAL_LAST_UPDATED, SUPPORT_EMAIL } from '../config';
-import { usePageMeta } from '../lib/meta';
+import { formatLegalDate, SUPPORT_EMAIL } from '../config';
+import { usePageMeta, type PageMeta } from '../lib/meta';
 import { useHashScroll } from '../lib/scroll';
 import type { LegalSection } from './legalContent';
 
 export interface LegalPageProps {
+  /** Visible page heading */
   title: string;
-  description: string;
-  path: string;
+  /** Document title, description and path (PAGE_META in pageMeta.ts) */
+  meta: PageMeta;
+  /** ISO date (yyyy-mm-dd) of the last content change, from LEGAL_UPDATED in config.ts */
+  updated: string;
   intro: string;
   sections: readonly LegalSection[];
   related: { label: string; to: string };
 }
 
-export function LegalPage({ title, description, path, intro, sections, related }: LegalPageProps) {
-  usePageMeta({ title: `${title} | MoveGuard`, description, path });
+export function LegalPage({ title, meta, updated, intro, sections, related }: LegalPageProps) {
+  usePageMeta(meta);
   useHashScroll();
   return (
     <article className="lp-legal" aria-labelledby="legal-title">
@@ -26,7 +29,7 @@ export function LegalPage({ title, description, path, intro, sections, related }
             {title}
           </h1>
           <p className="lp-legal__updated mg-data">
-            Last updated: <time dateTime="2026-12-14">{LEGAL_LAST_UPDATED}</time>
+            Last updated: <time dateTime={updated}>{formatLegalDate(updated)}</time>
           </p>
           <p className="lp-body-l lp-legal__intro">{intro}</p>
           <div className="lp-legal__note" role="note">

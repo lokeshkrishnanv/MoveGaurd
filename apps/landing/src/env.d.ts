@@ -6,6 +6,8 @@ declare const __MG_APP_URL__: string;
 
 interface ImportMetaEnv {
   readonly VITE_SUPPORT_EMAIL?: string;
+  /** "true" in Vercel builds (scripts/deploy-vercel.mjs): mounts Vercel Web Analytics, whose script exists only there. */
+  readonly VITE_VERCEL_ANALYTICS?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;

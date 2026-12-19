@@ -120,6 +120,11 @@ section[tabindex='-1']:focus,
     border-radius var(--mg-dur-base) var(--mg-ease-standard),
     max-width var(--mg-dur-slow) var(--mg-ease-emphasized);
 }
+/* At rest over the hero the bar is transparent at every width; the search and menu buttons keep their own surfaces. */
+.lp-header[data-solid='false'] .lp-header__bar {
+  background-color: transparent;
+  border-color: transparent;
+}
 .lp-header[data-solid='true'] {
   padding: 0;
   background: var(--mg-bg);
@@ -291,14 +296,16 @@ section[tabindex='-1']:focus,
   .lp-header {
     padding: 0;
   }
-  .lp-header .lp-header__bar,
-  .lp-header[data-solid='true'] .lp-header__bar {
+  .lp-header .lp-header__bar {
     max-width: none;
     padding-inline: var(--mg-margin);
     border-radius: 0;
     border-width: 0 0 1px;
+  }
+  .lp-header[data-solid='true'] .lp-header__bar {
+    max-width: none;
     border-color: var(--mg-line);
-    background: color-mix(in srgb, var(--mg-bg) 96%, transparent);
+    background-color: color-mix(in srgb, var(--mg-bg) 96%, transparent);
   }
   .lp-header[data-solid='true'] {
     border-bottom: 0;
@@ -573,4 +580,34 @@ section[tabindex='-1']:focus,
 }
 .lp-section-fallback {
   min-height: 30vh;
+}
+/* Plain header and footer, used only if the real ones fail to render (sections/ChromeFallbacks.tsx). */
+.lp-chrome-fallback {
+  border-bottom: 1px solid var(--mg-line);
+  background: var(--mg-bg);
+}
+.lp-chrome-fallback--footer {
+  border-top: 1px solid var(--mg-line);
+  border-bottom: 0;
+}
+.lp-chrome-fallback__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mg-space-3) var(--mg-space-6);
+  min-height: var(--lp-header-h);
+  padding-block: var(--mg-space-3);
+}
+.lp-chrome-fallback__brand {
+  display: inline-flex;
+  color: var(--mg-text);
+}
+.lp-chrome-fallback__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mg-space-2) var(--mg-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

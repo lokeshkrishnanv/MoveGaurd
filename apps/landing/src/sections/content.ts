@@ -40,7 +40,8 @@ export const SECTIONS = {
     id: 'privacy',
     eyebrow: 'Privacy and responsible AI',
     title: 'Your camera video stays on your device.',
-    summary: 'On-device video processing, keypoint-based analysis, no video uploads, transparent confidence, user control and physiotherapist involvement.',
+    summary:
+      'On-device video processing, keypoint-based analysis, no video uploads, what the optional AI coach sends, transparent confidence, user control, and physiotherapist sharing, which is not available yet.',
   },
   about: {
     id: 'about',
@@ -143,7 +144,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     id: 'coaching',
     title: 'Live audio coaching',
-    text: 'Spoken cues guide your setup, count repetitions and remind you of form during assessments and routines, so you can keep your eyes off the screen.',
+    text: 'During assessments, spoken cues guide your setup, count repetitions and point out form. During routines, they announce sets, rests and side switches, so you can keep your eyes off the screen.',
   },
   {
     id: 'progress',
@@ -189,18 +190,21 @@ export interface PrivacyPoint {
   text: string;
 }
 
+/** Plain statement used wherever physiotherapist sharing is mentioned: it needs cloud accounts, which are not deployed. */
+export const PHYSIO_SHARING_UNAVAILABLE = 'Sharing results with a physiotherapist is not available in the hosted version yet.';
+
 export const PRIVACY_POINTS: readonly PrivacyPoint[] = [
   {
     title: 'On-device video processing',
-    text: 'MediaPipe pose tracking runs inside your browser. Camera frames are analysed in memory and are never recorded.',
+    text: 'MediaPipe pose tracking runs inside your browser. Camera frames are analysed in memory and are never recorded or stored.',
   },
   {
     title: 'Keypoint-based analysis',
-    text: 'The analysis works with 33 body keypoints per frame (position and visibility), not with images of you.',
+    text: 'Measurements, scores, routines and progress are worked out in your browser from 33 body keypoints per frame (position and visibility), not from images of you.',
   },
   {
     title: 'No video uploads',
-    text: 'In this device-only version, everything stays in your browser. With a cloud account, only keypoints and measurements are sent to the MoveGuard server, never video.',
+    text: 'Video is never uploaded. Your profile, assessments and routines are saved only in this browser, and MoveGuard has no account or server copy of them. The optional AI coach sends a summary of a result only when you press one of its buttons on a results page, and it never sends video, keypoints or your name.',
   },
   {
     title: 'Transparent confidence',
@@ -208,11 +212,32 @@ export const PRIVACY_POINTS: readonly PrivacyPoint[] = [
   },
   {
     title: 'You stay in control',
-    text: 'Download or delete your data from Settings at any time. Sharing is always opt-in and can be revoked.',
+    text: 'Download or delete your data from Settings at any time. The AI coach runs only when you ask it to, and every other feature works without it.',
   },
   {
     title: 'Physiotherapist involvement',
-    text: 'With a cloud account, results can be shared with manually verified physiotherapists, who can add notes and a review without altering the original result.',
+    text: `${PHYSIO_SHARING_UNAVAILABLE} It is designed for cloud accounts: you would choose which results to share with a manually verified physiotherapist, who could add notes and a review without changing your result, and you could revoke access at any time.`,
+  },
+];
+
+export interface PrivacyFlowStep {
+  label: string;
+  where: string;
+  text: string;
+  /** Happens only when the person asks for it (shown as an optional branch of the flow) */
+  optional?: boolean;
+}
+
+/** Where data goes in the hosted (device-only) app, including the optional, button-triggered AI coach. */
+export const PRIVACY_FLOW: readonly PrivacyFlowStep[] = [
+  { label: 'Camera frames', where: 'Your browser', text: 'Analysed in memory, never recorded or uploaded.' },
+  { label: '33 keypoints per frame', where: 'Your browser', text: 'Position and visibility of each body landmark.' },
+  { label: 'Measurements and results', where: 'This browser', text: 'Saved in browser storage until you delete them. There is no account or server copy.' },
+  {
+    label: 'AI coach summary',
+    where: 'Only if you ask',
+    text: 'Explain or Ask sends a summary of one result, and your question, through MoveGuard to Google Gemini. Listen sends the answer text to ElevenLabs. Neither request is stored by MoveGuard.',
+    optional: true,
   },
 ];
 
@@ -220,8 +245,18 @@ export const AUDIENCES: readonly { title: string; text: string }[] = [
   { title: 'Students', text: 'who play sport at school or university and want feedback without special equipment.' },
   { title: 'Athletes', text: 'who want to keep an eye on landing and running mechanics between coaching sessions.' },
   { title: 'Gym-goers', text: 'who train on their own and want an objective look at their squat.' },
-  { title: 'Physiotherapists', text: 'who want measured movement data that their clients can collect at home.' },
+  {
+    title: 'Physiotherapists',
+    text: `who want measured movement data that their clients can collect at home. ${PHYSIO_SHARING_UNAVAILABLE}`,
+  },
 ];
+
+/**
+ * Example spoken cues shown under "Live audio coaching". Each one is a cue the app actually speaks: knees_aligned and
+ * softer_landing are form cues during assessments (apps/app/src/features/assessment/capture/cues.ts), rest_30s is a
+ * routine-player cue (apps/app/src/features/exercises/RoutinePlayerPage.tsx). content.test.ts checks both files.
+ */
+export const SPOKEN_CUE_EXAMPLES = ['knees_aligned', 'softer_landing', 'rest_30s'] as const;
 
 export const CYCLE: readonly string[] = ['Scan', 'Analyse', 'Understand', 'Correct', 'Coach', 'Re-test', 'Track'];
 

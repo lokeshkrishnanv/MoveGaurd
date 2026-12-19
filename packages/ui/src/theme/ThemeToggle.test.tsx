@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOT_COUNT, getDotPlan, moonPoints, solveAssignment, sunPoints, sunrisePoints } from './dotPlan';
-import { THEME_STORAGE_KEY, setTheme } from './theme';
+import { THEME_COLORS, THEME_STORAGE_KEY, setTheme } from './theme';
 import { ThemeToggle } from './ThemeToggle';
 import { ThemeToggleArt } from './ThemeToggleArt';
 import { createThemeToggleMotion } from './themeToggleMotion';
@@ -101,6 +101,30 @@ describe('<ThemeToggle>', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'dark' }));
     });
     expect(screen.getByRole('switch', { name: 'Dark theme' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('points the browser UI colour (meta theme-color) at the active theme on every toggle', async () => {
+    // index.html carries one theme-color meta per system scheme; both must follow the chosen theme.
+    const metas = (['light', 'dark'] as const).map((scheme) => {
+      const meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.media = `(prefers-color-scheme: ${scheme})`;
+      meta.content = THEME_COLORS[scheme];
+      document.head.appendChild(meta);
+      return meta;
+    });
+    try {
+      const user = userEvent.setup();
+      render(<ThemeToggle />);
+      const toggle = screen.getByRole('switch', { name: 'Dark theme' });
+      await user.click(toggle);
+      expect(metas.map((m) => m.content)).toEqual([THEME_COLORS.dark, THEME_COLORS.dark]);
+      await user.click(toggle);
+      expect(metas.map((m) => m.content)).toEqual([THEME_COLORS.light, THEME_COLORS.light]);
+      expect(THEME_COLORS).toEqual({ light: '#fbf8f2', dark: '#161513' });
+    } finally {
+      metas.forEach((m) => m.remove());
+    }
   });
 
   it('draws a 40 to 60 dot matrix of real elements, hidden from assistive technology', () => {

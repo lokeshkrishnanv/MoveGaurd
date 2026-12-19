@@ -1,7 +1,10 @@
 <!doctype html>
-<!-- Dev-only page (not part of the production build): renders the social card and the Apple touch icon.
+<!-- Dev-only page (not part of the production build): renders the social card and the square app icons.
      Capture with: node scripts/shoot.mjs --url http://localhost:4188/og.html --width 1200 --height 630 --out apps/landing/public/og-image.png
-                   node scripts/shoot.mjs --url "http://localhost:4188/og.html?icon" --width 180 --height 180 --out apps/landing/public/apple-touch-icon.png -->
+                   node scripts/shoot.mjs --url "http://localhost:4188/og.html?icon" --width 180 --height 180 --out apps/landing/public/apple-touch-icon.png
+                   node scripts/shoot.mjs --url "http://localhost:4188/og.html?icon=192" --width 192 --height 192 --out apps/landing/public/icon-192.png
+                   node scripts/shoot.mjs --url "http://localhost:4188/og.html?icon=512" --width 512 --height 512 --out apps/landing/public/icon-512.png
+     Copy the PNG icons to apps/app/public as well (both sites use the same icons). -->
 <html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
@@ -27,8 +30,10 @@
       import { createElement } from 'react';
       import { createRoot } from 'react-dom/client';
       import { OgCard, TouchIcon } from '/src/pages/dev/OgCard.tsx';
-      const icon = new URLSearchParams(location.search).has('icon');
-      createRoot(document.getElementById('og-root')).render(createElement(icon ? TouchIcon : OgCard));
+      const params = new URLSearchParams(location.search);
+      const icon = params.has('icon');
+      const size = Number(params.get('icon')) || 180;
+      createRoot(document.getElementById('og-root')).render(icon ? createElement(TouchIcon, { size }) : createElement(OgCard));
     </script>
   </body>
 </html>

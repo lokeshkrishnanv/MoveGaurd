@@ -1,6 +1,8 @@
 /**
  * Privacy policy and terms of service, written to match the implementation (docs/ARCHITECTURE.md, docs/API.md,
- * docs/ANALYSIS_SPEC.md, apps/app storage). Shared with the site search index.
+ * docs/ANALYSIS_SPEC.md, apps/app storage, and the optional AI coach: apps/app/src/services/ai/coach-input.ts,
+ * apps/app/api/coach.ts and apps/app/api/tts.ts). Shared with the site search index.
+ * When the privacy text changes, update PRIVACY_UPDATED in ../config.ts; when the terms change, TERMS_UPDATED.
  * The operating entity's legal name and contact details are deliberately not invented: the pages show an
  * editor's note until they are completed and reviewed by counsel.
  */
@@ -20,8 +22,9 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: 'summary',
     title: 'Summary',
     blocks: [
-      p('MoveGuard analyses your movement from body keypoints that are computed on your own device. Camera video is never recorded or uploaded.'),
-      p('The hosted version of MoveGuard runs in device-only mode: there is no account or sign-in, and your profile, assessments, results and routines are stored only in your browser on the device you use.'),
+      p('MoveGuard analyses your movement from body keypoints that are computed on your own device. Camera video is never recorded, stored or uploaded.'),
+      p('The hosted version of MoveGuard runs in device-only mode: there is no account or sign-in, and your profile, assessments, results and routines are stored only in your browser on the device you use. MoveGuard has no server copy of them.'),
+      p('The AI coach on a results page is optional. Only when you press one of its buttons is an anonymous summary of that one assessment sent through MoveGuard’s server function to Google Gemini, and, if you choose to listen, the coach’s answer text to ElevenLabs. Video, keypoints and your name are never sent.'),
       p('MoveGuard does not use advertising or analytics cookies and does not sell personal data.'),
     ],
   },
@@ -31,10 +34,10 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     blocks: [
       p('MoveGuard has two modes. Which one you use determines where your data is stored.'),
       ul(
-        'Device-only mode (the hosted version): no account, no server. All data stays in your browser’s storage on this device and is labelled “On this device only” in the app.',
+        'Device-only mode (the hosted version): no account, and no server copy of your data. Your profile, assessments and routines stay in your browser’s storage on this device and are labelled “On this device only” in the app.',
         'Cloud account mode (not enabled in the hosted version): you sign in with an email address and password, and your data is stored by the MoveGuard server so that it is available on several devices and can be shared with a physiotherapist.',
       ),
-      p('The sections on cloud accounts, optional services and sharing describe how those features work when they are enabled. None of them is active in device-only mode.'),
+      p('In device-only mode, information about an assessment leaves your device only if you use the optional AI coach, described below. The sections on cloud accounts and sharing describe how those features would work once they are enabled; neither is active in the hosted version.'),
     ],
   },
   {
@@ -42,7 +45,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     title: 'Camera and video',
     blocks: [
       p('The camera is used only while you run an assessment, after your browser asks for permission. MediaPipe pose tracking runs inside your browser and converts each camera frame into 33 body keypoints (position and visibility). The frames themselves are processed in memory and discarded.'),
-      p('MoveGuard never records, stores or uploads camera video or images. The skeleton replay you see in your results is drawn from keypoints, not from video.'),
+      p('MoveGuard never records, stores or uploads camera video or images. Pose detection, quality checks, measurements, scoring, routines and progress all run in your browser. The skeleton replay you see in your results is drawn from keypoints, not from video.'),
       p('The pose-tracking model files are downloaded from the MoveGuard website when you first start an assessment. Your camera frames are not sent anywhere to do this.'),
     ],
   },
@@ -50,7 +53,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: 'on-device',
     title: 'Data stored on your device',
     blocks: [
-      p('In device-only mode, MoveGuard stores the following in your browser. It never leaves the device unless you download it yourself.'),
+      p('In device-only mode, MoveGuard stores the following in your browser (IndexedDB) and nowhere else. Apart from the summary that the optional AI coach sends when you use it, none of it leaves the device unless you download it yourself.'),
       ul(
         'Device profile: the name and preferences you enter (activity, experience level, units, reassessment interval).',
         'Assessments: recorded keypoints with timings, the measurements computed from them, results, explanations and baselines.',
@@ -58,7 +61,21 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
         'Interrupted sessions: a recording in progress is checkpointed so it can be recovered after an interruption.',
         'Audio preferences and, where used, cached spoken cues.',
       ),
-      p('Technical storage used: the IndexedDB databases “moveguard-local”, “moveguard-sessions” and “moveguard-audio”, and keys starting with “mg-” in local and session storage, for example “mg-theme” (light or dark theme), “mg-consent” (your cookie preferences on this website) and “mg-attribution” (campaign parameters, only with your consent).'),
+      p('Technical storage used: the IndexedDB databases “moveguard-local”, “moveguard-sessions” and “moveguard-audio”, and keys starting with “mg-” in local and session storage, for example “mg-theme” (light or dark theme), “mg-consent” (your cookie preferences on this website), “mg-ai-coach-ack” (that you have read the AI coach notice), “mg-passport-report-options” (your Risk Passport report choices, for this visit only) and “mg-attribution” (campaign parameters, for this visit only and only with your consent). A device profile never keeps campaign parameters.'),
+    ],
+  },
+  {
+    id: 'ai-coach',
+    title: 'Optional AI coach',
+    blocks: [
+      p('A results page can offer an AI coach that explains the result, answers questions about it and reads its answers aloud. It is optional: nothing is sent until you press one of its buttons, and every other part of MoveGuard works without it.'),
+      ul(
+        'Explain and Ask: an anonymous summary of that one assessment is sent to MoveGuard’s server function, which forwards it to Google Gemini to write the answer. The summary contains the assessment type and camera view, the score, category and confidence, the movement findings and measured values, whether you reported pain, and the IDs of the exercises in your routine. Ask also sends the question you type and the recent conversation.',
+        'Listen: the coach’s answer text is sent to ElevenLabs to turn it into speech.',
+        'Never sent: camera video, body keypoints, the movement replay, your name or profile, dates or record IDs.',
+        'Experimental squat-form model (not enabled in the hosted version): if the operator enables it, the camera view and a few numbers derived from a squat result (repetition duration, knee bend on each side, hip drop, the difference between sides, and knee spacing or trunk lean) are sent through MoveGuard’s server function to the service that runs the model, which returns a form label shown separately from your score.',
+      ),
+      p('MoveGuard’s server functions do not store these requests. Google and ElevenLabs process them under their own terms.'),
     ],
   },
   {
@@ -72,33 +89,23 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
         'Assessments: body keypoints with timings and the video frame size, never video. The server recomputes the measurements, the score and the explanation from these keypoints.',
         'Results, baselines, routines, routine logs and, if you share results, physiotherapist notes and reviews.',
       ),
-      p('Only you can read your data. Every request is authenticated, and browsers can never write to the database directly: all writes go through the server after authorisation checks.'),
-    ],
-  },
-  {
-    id: 'optional-services',
-    title: 'Optional services',
-    blocks: [
-      p('Two optional services can be enabled by the operator of a cloud deployment. They are not used in device-only mode.'),
-      ul(
-        'Written explanations (Google Gemini): the server sends the assessment type, the movement findings with their sides and the measured values. No video, audio, keypoints, name or email address is sent. If the generated text does not match the measurements, it is discarded and a template explanation is used instead.',
-        'Cloud voices (ElevenLabs): the server sends the identifier of a catalogued coaching cue and a voice identifier to generate speech. No recordings of you are sent.',
-      ),
+      p('Only you can read your data. Every request is authenticated, and browsers never read or write the database directly: all access goes through the server after authorisation checks.'),
     ],
   },
   {
     id: 'microphone',
-    title: 'Microphone and voice commands',
+    title: 'Microphone, voice commands and spoken cues',
     blocks: [
-      p('Where the app offers voice commands, they are optional and push-to-talk: the microphone listens only after you press the button, for a short moment. MoveGuard does not record or store audio.'),
-      p('Voice commands use your browser’s speech recognition. Some browsers process speech on the device; others, such as Google Chrome, send the audio to the browser vendor’s speech service to transcribe it. The app tells you which applies before you turn voice commands on.'),
+      p('Voice commands are optional. The microphone listens only after you press the microphone button, for one short window of up to about 6 seconds; there is no continuous recording, and MoveGuard does not record or store audio.'),
+      p('Voice commands use your browser’s speech recognition. When the browser cannot recognise speech on the device, it may send the short recording to the browser maker’s online speech service (Google Chrome does this, for example), and MoveGuard asks for a one-time opt-in before that happens.'),
+      p('Spoken coaching cues are fixed phrases, played from pre-recorded audio files on the MoveGuard website or with a voice built into your device or browser. Playing them sends no information about your movement.'),
     ],
   },
   {
     id: 'cookies',
     title: 'Cookies, local storage and attribution',
     blocks: [
-      p('This website and the app do not set advertising or analytics cookies and do not load third-party trackers. To count visits, they use Vercel Web Analytics from our hosting provider, which works without cookies and records anonymous page views (the page visited, the referring website, and country, browser and device type); identifiers and campaign parameters are removed from page addresses before they are sent. They store a small number of essential preferences in your browser, such as the theme and your cookie choice.'),
+      p('This website and the app do not set advertising or analytics cookies and do not load third-party trackers. To count visits, they use Vercel Web Analytics from our hosting provider, which works without cookies and records anonymous page views (the page visited, the referring website, and country, browser and device type); identifiers, campaign parameters and share tokens are removed from page addresses before they are sent. They store a small number of essential preferences in your browser, such as the theme and your cookie choice.'),
       p('If you allow “attribution” in the cookie preferences, campaign parameters in the address you arrived from (utm_source, utm_medium, utm_campaign, utm_term and utm_content) are kept in session storage for this visit and passed to the app when you open it. With a cloud account they are saved once in your profile. Without your consent they are ignored, and withdrawing consent deletes them from this browser.'),
       p('You can change your choice at any time with “Cookie preferences” in the footer.'),
     ],
@@ -107,7 +114,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: 'sharing',
     title: 'Sharing with physiotherapists',
     blocks: [
-      p('Sharing is available only with a cloud account, and only when you choose it. You select which results to share, which profile details to include and how long the link stays valid (1 to 90 days).'),
+      p('Sharing is not available in the hosted version yet. It needs a cloud account, and it would happen only when you choose it: you would select which results to share, which profile details to include and how long the link stays valid (1 to 90 days).'),
       ul(
         'The share link contains a random token. The server stores only a fingerprint (hash) of it, and the token sits in the part of the address that browsers do not send to servers.',
         'Only a physiotherapist whose credentials have been verified manually can open a shared report, and the first verified physiotherapist to claim a link is the only one who can use it.',
@@ -122,6 +129,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     blocks: [
       ul(
         'Device-only mode: until you delete it in Settings or clear this site’s data in your browser.',
+        'AI coach requests: not stored by MoveGuard’s server functions. Google and ElevenLabs handle them under their own terms.',
         'Cloud accounts: until you delete an assessment or your account. Deleting your account removes your stored data, revokes your share links and deletes your sign-in account.',
         'Campaign parameters: for the current browser session only, unless saved to a cloud profile as described above.',
       ),
@@ -135,7 +143,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
         'Access and export: “Download my data” in Settings saves all of your MoveGuard data as a file.',
         'Deletion: “Delete all my data” in Settings removes everything (on this device, or from your cloud account).',
         'Correction: you can edit your profile in Settings at any time.',
-        'Consent: you can change cookie preferences in the footer, and you can revoke share links whenever you like.',
+        'Consent: you can change cookie preferences in the footer at any time, and you decide whether to use the AI coach. With a cloud account, you can revoke share links whenever you like.',
       ),
       p('Depending on where you live, you may have further rights under data-protection law, such as the right to object to processing or to complain to a supervisory authority.'),
     ],
@@ -166,7 +174,7 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: 'changes',
     title: 'Changes to this policy',
     blocks: [
-      p('If this policy changes, the “Last updated” date at the top changes too. Material changes are announced in the app before they take effect, and cloud account holders are asked to accept the new version.'),
+      p('If this policy changes, the “Last updated” date at the top changes too.'),
     ],
   },
   {

@@ -1,12 +1,15 @@
 /**
  * Product demonstration: an interactive simulated assessment. Scenarios are synthesised with fixed seeds and
- * analysed lazily (when the section nears the viewport) by the real @moveguard/core code.
+ * analysed lazily (when the section nears the viewport) by the real @moveguard/core code. Everything here is
+ * visibly labelled as demonstration data: a note above the scenarios, a "Simulated" tag on the replay, a
+ * "Demonstration result" panel title and the score caption.
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { findThreshold, type MetricId } from '@moveguard/core';
 import {
   AngleReadout,
   ConfidenceMeter,
+  InfoIcon,
   PoseReplay,
   ScoreDial,
   Switch,
@@ -16,7 +19,9 @@ import {
 import { SECTIONS } from './content';
 import {
   computeDemo,
+  DEMO_DATA_LABEL,
   DEMO_SCENARIOS,
+  DEMO_SCORE_SOURCE,
   frameAt,
   metric,
   type DemoResult,
@@ -30,6 +35,9 @@ const DEFAULT_SCENARIO: DemoScenarioId = 'knee-in';
 const ARC_MIN_DEG = 3;
 
 const fmtIn = (v: number) => (v >= 0 ? `${Math.round(v)}° in` : `${Math.round(-v)}° out`);
+
+/** Visible caption under the demo score: where the score comes from, and that the data is simulated. */
+export const DEMO_SCORE_CAPTION = `${DEMO_SCORE_SOURCE} · simulated data`;
 
 function flagThreshold(result: DemoResult): number {
   return findThreshold('knee_in_angle_peak' as MetricId, result.scenario.type)?.concernStart ?? 8;
@@ -52,6 +60,7 @@ const ResultSummary = memo(function ResultSummary({ result }: { result: DemoResu
         score={risk.score ?? null}
         category={risk.category ?? null}
         source={risk.source}
+        sourceLabel={DEMO_SCORE_CAPTION}
         size={156}
         title="Demonstration risk indicator"
       />
@@ -246,6 +255,13 @@ export function Demo() {
           </p>
         </header>
 
+        <p className="lp-demo__label" role="note">
+          <InfoIcon size={20} />
+          <span>
+            <strong>{DEMO_DATA_LABEL}.</strong> Score source: {DEMO_SCORE_SOURCE}.
+          </span>
+        </p>
+
         <fieldset className="lp-demo__scenarios">
           <legend className="lp-demo__legend">Scenario</legend>
           {DEMO_SCENARIOS.map((sc, i) => (
@@ -271,27 +287,33 @@ export function Demo() {
         ) : (
           <div className="lp-demo__grid">
             <div className="lp-demo__replay">
-              <PoseReplay
-                key={result.scenario.id}
-                fps={result.replay.fps}
-                t={result.replay.t}
-                landmarks={result.display}
-                keyFrames={result.keyMoments}
-                video={result.replay.video}
-                annotate={annotate}
-                fit="cover"
-                label={`Skeleton replay: ${result.scenario.label} (simulated)`}
-                initialFrame={initialFrameOf(result)}
-                loop
-                onFrameChange={setFrame}
-              />
+              <div className="lp-demo__stage">
+                <span className="lp-demo__tag">Simulated</span>
+                <PoseReplay
+                  key={result.scenario.id}
+                  fps={result.replay.fps}
+                  t={result.replay.t}
+                  landmarks={result.display}
+                  keyFrames={result.keyMoments}
+                  video={result.replay.video}
+                  annotate={annotate}
+                  fit="cover"
+                  label={`Skeleton replay: ${result.scenario.label} (simulated)`}
+                  initialFrame={initialFrameOf(result)}
+                  loop
+                  onFrameChange={setFrame}
+                />
+              </div>
               <div className="lp-demo__toggles">
                 <Switch size="sm" label="Hip–knee–ankle lines" checked={lines} onCheckedChange={setLines} />
                 <Switch size="sm" label="Knee-in angle arcs" checked={arcs} onCheckedChange={setArcs} />
               </div>
               <LiveReadout result={result} frame={frame} />
             </div>
-            <div className="lp-demo__panel">
+            <div className="lp-demo__panel" role="group" aria-labelledby="demo-result-title">
+              <h3 id="demo-result-title" className="lp-demo__panel-title">
+                Demonstration result
+              </h3>
               <ResultSummary result={result} />
               <Measurements result={result} />
             </div>

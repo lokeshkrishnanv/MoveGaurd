@@ -5,10 +5,11 @@ import { Accordion, CopyButton, type AccordionItem } from '@moveguard/ui';
 import { SECTIONS } from './content';
 import { FAQ_ITEMS, faqAnchor } from './faqContent';
 import { useReveal } from '../lib/motion';
+import { idFromHash } from '../lib/scroll';
 
-/** The FAQ item id addressed by a location hash, or null. */
+/** The FAQ item id addressed by a location hash, or null (also for malformed escapes such as "#%"). */
 export function faqIdFromHash(hash: string): string | null {
-  const id = decodeURIComponent(hash.replace(/^#/, ''));
+  const id = idFromHash(hash);
   return FAQ_ITEMS.some((f) => faqAnchor(f.slug) === id) ? id : null;
 }
 
@@ -70,8 +71,8 @@ export function Faq() {
             {s.title}
           </h2>
           <p className="lp-faq__intro">
-            Answers describe the hosted version, which runs entirely on your device without an account. Each question has its own link you can
-            copy and share.
+            Answers describe the hosted version, which needs no account and keeps your results in your browser. An optional AI coach can explain
+            a result when you ask it to. Each question has its own link you can copy and share.
           </p>
         </header>
         <Accordion items={items} value={open} onValueChange={setOpen} headingLevel={3} className="lp-faq__list" />

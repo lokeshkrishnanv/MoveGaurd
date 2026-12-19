@@ -1,6 +1,7 @@
 /**
  * Landing-site shell: skip link, header, routes (/, /privacy, /terms, *), footer and site-wide features
  * (search, cookie consent, back to top, scroll progress, offline indicator, first-load screen).
+ * Every piece of chrome sits in its own error boundary, so one failing widget cannot blank the page.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
@@ -13,6 +14,7 @@ import { Nav } from './sections/Nav';
 import { Footer } from './sections/Footer';
 import { FirstLoadScreen, FloatingContact } from './sections/SiteChrome';
 import { SearchDialog } from './search/SearchDialog';
+import { FooterFallback, HeaderFallback, Isolated } from './sections/ChromeFallbacks';
 import { startAttribution } from './lib/attribution';
 
 /** The query string the visitor landed with (attribution is captured from it only after consent). */
@@ -41,8 +43,12 @@ export default function App() {
   return (
     <>
       <SkipLink href="#main">Skip to content</SkipLink>
-      <ScrollProgress />
-      <Nav onOpenSearch={openSearch} />
+      <Isolated>
+        <ScrollProgress />
+      </Isolated>
+      <Isolated fallback={<HeaderFallback />}>
+        <Nav onOpenSearch={openSearch} />
+      </Isolated>
       <main id="main" tabIndex={-1}>
         <ErrorBoundary resetKeys={[location.pathname]} title="This page could not be displayed" body="Reload the page, or go back to the home page.">
           <Routes>
@@ -53,13 +59,29 @@ export default function App() {
           </Routes>
         </ErrorBoundary>
       </main>
-      <Footer />
-      <BackToTop focusTargetId="main" hideOver=".tf--pinned" />
-      <OfflineIndicator offlineMessage="You are offline. This page stays readable; opening the app needs a connection." />
-      <FloatingContact />
-      <CookieConsent privacyHref="/privacy" />
-      <SearchDialog open={searchOpen} onClose={closeSearch} />
-      {STARTED_ON_HOME && <FirstLoadScreen />}
+      <Isolated fallback={<FooterFallback />}>
+        <Footer />
+      </Isolated>
+      <Isolated>
+        <BackToTop focusTargetId="main" hideOver=".tf--pinned" />
+      </Isolated>
+      <Isolated>
+        <OfflineIndicator offlineMessage="You are offline. This page stays readable; opening the app needs a connection." />
+      </Isolated>
+      <Isolated>
+        <FloatingContact />
+      </Isolated>
+      <Isolated>
+        <CookieConsent privacyHref="/privacy" />
+      </Isolated>
+      <Isolated>
+        <SearchDialog open={searchOpen} onClose={closeSearch} />
+      </Isolated>
+      {STARTED_ON_HOME && (
+        <Isolated>
+          <FirstLoadScreen />
+        </Isolated>
+      )}
     </>
   );
 }

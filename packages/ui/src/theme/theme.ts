@@ -32,6 +32,22 @@ export function getCurrentTheme(): ThemeName {
   return getStoredTheme() ?? getSystemTheme();
 }
 
+/** Browser UI colour (`<meta name="theme-color">`) for each theme: the page background tokens (--mg-bg). */
+export const THEME_COLORS: Readonly<Record<ThemeName, string>> = { light: '#fbf8f2', dark: '#161513' };
+
+/**
+ * Points every `<meta name="theme-color">` at the active theme's background, so the browser's address and tab bars
+ * follow the chosen theme rather than the system setting. (The media-query metas in index.html only cover the time
+ * before a theme is known.)
+ */
+export function applyThemeColor(theme: ThemeName): void {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => meta.setAttribute('content', THEME_COLORS[theme]));
+}
+
+// The pre-paint script may have applied a stored or ?theme= choice that differs from the system setting.
+if (typeof document !== 'undefined') applyThemeColor(getCurrentTheme());
+
 type Listener = (theme: ThemeName) => void;
 const listeners = new Set<Listener>();
 
@@ -64,6 +80,7 @@ export function setTheme(theme: ThemeName, options: { animate?: boolean; persist
     }
     root.setAttribute('data-theme', theme);
     root.style.colorScheme = theme;
+    applyThemeColor(theme);
   }
   if (persist) {
     try {

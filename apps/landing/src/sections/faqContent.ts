@@ -1,6 +1,6 @@
 /**
- * FAQ answers, grounded in the implementation (docs/ANALYSIS_SPEC.md, docs/API.md, apps/app settings) and
- * in the hosted demo's device-only mode. Deep links: #faq-<slug>.
+ * FAQ answers, grounded in the implementation (docs/ANALYSIS_SPEC.md, docs/API.md, apps/app settings, and the AI coach
+ * summary in apps/app/src/services/ai/coach-input.ts) and in the hosted app's device-only mode. Deep links: #faq-<slug>.
  */
 export interface FaqItem {
   slug: string;
@@ -16,7 +16,7 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     question: 'What is MoveGuard?',
     answer: [
       'MoveGuard is a movement-screening web app. It uses your device camera to track 33 body landmarks while you land from a jump, squat or run, measures patterns such as knee alignment, how softly you land and differences between your left and right sides, explains them in plain language and suggests corrective exercises.',
-      'This hosted version runs in device-only mode: you do not need an account, and everything stays in your browser on this device.',
+      'This hosted version needs no account: your profile, assessments and routines are saved only in your browser on this device. Nothing about your movement leaves the device unless you use the optional AI coach on a results page, which sends a summary of that result and any question you type, never video or keypoints.',
     ],
   },
   {
@@ -46,8 +46,9 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     slug: 'video',
     question: 'Does video leave the device?',
     answer: [
-      'No. Camera frames are processed in memory by your browser and are never recorded or uploaded.',
-      'In this hosted demo, the keypoints, measurements and results are saved only in your browser’s storage on this device. Cloud accounts, which would send keypoints and measurements (never video) to the MoveGuard server, are part of the architecture but are not enabled here.',
+      'No. Camera frames are processed in memory by your browser and are never recorded or uploaded. Keypoints, measurements and results are saved only in your browser’s storage on this device, and MoveGuard has no account or server copy of them.',
+      'The AI coach is optional and runs only when you press Explain, Ask or Listen on a results page. Explain and Ask send an anonymous summary of that one assessment to MoveGuard’s server function, which forwards it to Google Gemini: the assessment type and camera view, the score, category and confidence, the movement findings and measured values, whether you reported pain, and the IDs of your routine exercises. Ask also sends your question and the recent conversation. Listen sends the coach’s answer text to ElevenLabs to turn it into speech.',
+      'Video, keypoints, the movement replay, your name and profile, dates and record IDs are never sent. MoveGuard’s server functions do not store these requests; Google and ElevenLabs process them under their own terms.',
     ],
     link: { label: 'Read the privacy policy', href: '/privacy' },
   },
@@ -71,8 +72,8 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     slug: 'physiotherapists',
     question: 'Can physiotherapists review results?',
     answer: [
-      'MoveGuard is designed so you can share selected results with a manually verified physiotherapist through a time-limited link that you can revoke at any time. They can add notes and record their own review without changing your original result.',
-      'Sharing needs a cloud account, so it is not available in this device-only demo.',
+      'Not in the hosted version yet. Sharing results with a physiotherapist needs a cloud account, which this version does not offer.',
+      'It is designed so that you choose which results to share with a manually verified physiotherapist, through a time-limited link that you can revoke at any time. They could add notes and record their own review without changing your original result.',
     ],
   },
   {

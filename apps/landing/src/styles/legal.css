@@ -175,6 +175,36 @@
   }
 }
 
+/* Crash page: shown by the root error boundary when the site shell itself fails (pages/CrashPage.tsx). */
+.lp-crash {
+  min-height: 100dvh;
+  display: grid;
+  align-items: center;
+  padding-block: 64px;
+}
+.lp-crash__inner {
+  display: grid;
+  gap: var(--mg-space-5);
+  justify-items: start;
+}
+.lp-crash__logo {
+  display: inline-flex;
+  color: var(--mg-text);
+}
+.lp-crash__title {
+  font-family: var(--mg-font-display);
+  font-size: var(--mg-type-display-m);
+  line-height: 1.04;
+  font-weight: 450;
+  max-width: 18ch;
+}
+.lp-crash__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mg-space-3) var(--mg-space-6);
+}
+
 /* Print: clean documents (legal pages, FAQ answers) without site chrome. */
 @media print {
   .lp-header,

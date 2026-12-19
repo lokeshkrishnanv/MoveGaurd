@@ -16,7 +16,7 @@ export function FinalCta() {
         <div className="lp-cta__side" data-reveal>
           <p className="lp-body-l">{CTA.text}</p>
           <AppLinkButton size="lg">{CTA.action}</AppLinkButton>
-          <p className="lp-cta__note">No account needed. Your data stays on your device.</p>
+          <p className="lp-cta__note">No account needed. Video never leaves your device, and your results are saved only in this browser.</p>
         </div>
       </div>
     </section>
